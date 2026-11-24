@@ -14,18 +14,31 @@
 
 ## Table of Contents
 
-- [Overview](#overview)
-- [Features](#features)
-- [Architecture](#architecture)
-- [Technology Stack](#technology-stack)
-- [Prerequisites](#prerequisites)
-- [Getting Started](#getting-started)
-- [Sprint Analytics](#sprint-analytics)
-- [Authentication](#authentication)
-- [API Documentation](#api-documentation)
-- [Useful URLs](#useful-urls)
-- [Project Structure](#project-structure)
-- [Security Notes](#security-notes)
+- [agile Project](#agile-project)
+  - [Table of Contents](#table-of-contents)
+  - [Overview](#overview)
+  - [Features](#features)
+  - [Architecture](#architecture)
+    - [Components](#components)
+  - [Technology Stack](#technology-stack)
+  - [Prerequisites](#prerequisites)
+  - [Getting Started](#getting-started)
+    - [1. Clone the repository](#1-clone-the-repository)
+    - [2. Start the application](#2-start-the-application)
+    - [3. Verify the services](#3-verify-the-services)
+    - [4. Stop the application](#4-stop-the-application)
+  - [Sprint Analytics](#sprint-analytics)
+    - [Metric rules (WF-2)](#metric-rules-wf-2)
+    - [Sprint lifecycle and report](#sprint-lifecycle-and-report)
+    - [Sprint burndown chart (WF-3)](#sprint-burndown-chart-wf-3)
+      - [Point DTO structure](#point-dto-structure)
+      - [Calculation rules](#calculation-rules)
+    - [Shared analytics conventions](#shared-analytics-conventions)
+    - [Shared analytics conventions](#shared-analytics-conventions-1)
+  - [Authentication](#authentication)
+    - [Realm configuration](#realm-configuration)
+    - [Sample accounts](#sample-accounts)
+    - [Sprint Burnup (WF-4)](#sprint-burnup-wf-4)
 
 ## Overview
 
@@ -217,11 +230,16 @@ Each element in the returned list contains:
 
 - Burndown and burnup use `Issue.lastModifiedDate` for completion of DONE issues and the current sum of
   sprint issue estimations as scope; historical scope changes are not reconstructed.
-- Sprint comparisons filter `startDate` inclusively between `from` and `to`; `from > to` is HTTP 400.
-  Results are ordered by ascending `startDate`.
-- Planned endpoints are `/api/analytics/sprints/{id}/burnup`,
-  `/api/analytics/projects/{id}/sprints?from=&to=`, and `/api/analytics/projects/{id}/sprints/export.csv`;
-  the report and burndown endpoints above are implemented.
+### Shared analytics conventions
+- Burndown and burnup use `Issue.lastModifiedDate` for completion of DONE issues and the current sum of
+  sprint issue estimations as scope; historical scope changes are not reconstructed.
+- Sprint comparison lists project sprints with `completedIssueCount`, `incompleteIssueCount`, `velocity`,
+  lifecycle `status` (`PLANNED`, `ACTIVE`, `DONE`), and `estimationUnit` `STORY_POINTS`.
+- Optional query parameters `from` and `to` (`yyyy-MM-dd`) filter by `Sprint.startDate` inclusively:
+  a sprint is included when its `startDate` falls within `[from, to]`. If either parameter is present,
+  sprints without `startDate` are excluded. When both are omitted, all project sprints are returned.
+  `from` after `to` returns HTTP 400. Results are ordered by ascending `startDate`, then `sprintId`.
+- `GET /api/analytics/projects/{projectId}/sprints` returns the filtered comparison as JSON.
 
 ## Authentication
 

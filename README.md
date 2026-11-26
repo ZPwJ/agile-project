@@ -122,6 +122,7 @@ To run the stack in the background:
 ```bash
 docker compose -f compose.yaml up --build -d
 ```
+
 ### 3. Verify the services
 
 Once the services have started, the main endpoints are:
@@ -135,7 +136,7 @@ Once the services have started, the main endpoints are:
 
 The API may require authentication for protected endpoints.
 
-### 4. Stop the application
+### 5. Stop the application
 
 ```bash
 docker compose -f compose.yaml down

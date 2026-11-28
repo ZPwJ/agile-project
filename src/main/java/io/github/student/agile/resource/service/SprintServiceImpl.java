@@ -144,7 +144,7 @@ public class SprintServiceImpl implements SprintService {
     @Override
     public void deleteSprint(Integer sprintID) {
 
-        Sprint sprintToBeDeleted = sprintRepository.findById(sprintID)
+        Sprint sprintToBeDeleted = sprintRepository.findByIdForUpdate(sprintID)
                 .orElseThrow(() -> new RuntimeException(SPRINT_DOES_NOT_EXISTS));
 
         if (!sprintToBeDeleted.getSprintIssues().isEmpty()) {
@@ -164,9 +164,10 @@ public class SprintServiceImpl implements SprintService {
     @Override
     public void addIssueToSprint(Integer issueID, Integer sprintID) {
 
+        Optional<Sprint> lockedSprint = sprintRepository.findByIdForUpdate(sprintID);
         Issue issue = issueRepository.findById(issueID)
                 .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
-        Sprint sprint = sprintRepository.findById(sprintID)
+        Sprint sprint = lockedSprint
                 .orElseThrow(() -> new RuntimeException(SPRINT_DOES_NOT_EXISTS));
         if (TRUE.equals(sprint.getIsDone())) {
             throw new RuntimeException(FINISHED_SPRINT_CANNOT_BE_EXTENDED);
@@ -202,7 +203,7 @@ public class SprintServiceImpl implements SprintService {
     @Override
     public void deleteIssueFromSprint(Integer sprintID, Integer issueID) {
 
-        Sprint sprint = sprintRepository.findById(sprintID)
+        Sprint sprint = sprintRepository.findByIdForUpdate(sprintID)
                 .orElseThrow(() -> new RuntimeException(SPRINT_DOES_NOT_EXISTS));
         Issue issue = issueRepository.findById(issueID)
                 .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
@@ -263,14 +264,14 @@ public class SprintServiceImpl implements SprintService {
     @Override
     public void stopSprint(Integer projectID) {
 
-        // taken before the issues are read, so that events recorded while stopping fall after the end of the sprint
-        Instant endedAt = Instant.now();
-
         Project project = projectRepository.findById(projectID)
                 .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
 
-        Sprint updated = sprintRepository.findByActiveAndProject(TRUE, project)
+        Sprint updated = sprintRepository.findWithLockByActiveAndProject(TRUE, project)
                 .orElseThrow(() -> new RuntimeException(NO_ACTIVE_SPRINT_IN_PROJECT));
+
+        // taken under the lock: changes made before it are older than the end, later ones see a finished sprint
+        Instant endedAt = Instant.now();
 
         Pair<Set<Issue>, Set<Issue>> dividedSet = splitSetIntoTwoSubSets(updated.getSprintIssues(), issue -> issue.getIssueStatus().getId().equals(DONE.getStatusID()));
         Set<Issue> doneIssues = dividedSet.getKey();

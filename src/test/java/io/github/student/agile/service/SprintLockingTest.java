@@ -28,11 +28,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 import javax.sql.DataSource;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntity;
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
@@ -43,6 +45,7 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISS
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_TESTS;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
+import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.ADDED;
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.COMMITTED;
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.COMPLETED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -201,6 +204,44 @@ public class SprintLockingTest {
         assertEquals(List.of(COMMITTED), eventTypes(sprintID));
     }
 
+    @Test
+    public void startingWaitsForAddingAndCommitsTheAddedIssue() throws Exception {
+
+        //given
+        Integer plannedIssueID = createIssue(TO_DO);
+        Integer addedIssueID = createIssue(TO_DO);
+        Integer sprintID = createPlannedSprintWith(plannedIssueID);
+
+        //when
+        Future<?> start = transaction.execute(status -> {
+            sprintService.addIssueToSprint(addedIssueID, sprintID);
+            return startAndAwaitLock(() -> sprintService.startSprint(sprintID));
+        });
+        start.get(LIMIT.toSeconds(), TimeUnit.SECONDS);
+
+        //then
+        assertEquals(Map.of(plannedIssueID, COMMITTED, addedIssueID, COMMITTED), eventTypeByIssue(sprintID));
+    }
+
+    @Test
+    public void addingWaitsForStartingAndIsRecordedAsAdded() throws Exception {
+
+        //given
+        Integer plannedIssueID = createIssue(TO_DO);
+        Integer addedIssueID = createIssue(TO_DO);
+        Integer sprintID = createPlannedSprintWith(plannedIssueID);
+
+        //when
+        Future<?> add = transaction.execute(status -> {
+            sprintService.startSprint(sprintID);
+            return startAndAwaitLock(() -> sprintService.addIssueToSprint(addedIssueID, sprintID));
+        });
+        add.get(LIMIT.toSeconds(), TimeUnit.SECONDS);
+
+        //then
+        assertEquals(Map.of(plannedIssueID, COMMITTED, addedIssueID, ADDED), eventTypeByIssue(sprintID));
+    }
+
     private Future<?> whileSprintIsBeingStopped(Runnable operation) {
 
         return transaction.execute(status -> {
@@ -240,6 +281,13 @@ public class SprintLockingTest {
 
     private Integer startSprintWith(Integer... issueIDs) {
 
+        Integer sprintID = createPlannedSprintWith(issueIDs);
+        sprintService.startSprint(sprintID);
+        return sprintID;
+    }
+
+    private Integer createPlannedSprintWith(Integer... issueIDs) {
+
         Sprint sprint = sprintRepository.save(createSprintEntity(project, Boolean.FALSE));
         for (Integer issueID : issueIDs) {
             Issue issue = issueRepository.findById(issueID).orElseThrow();
@@ -247,7 +295,6 @@ public class SprintLockingTest {
             issue.setSprint(sprint);
             issueRepository.save(issue);
         }
-        sprintService.startSprint(sprint.getId());
         return sprint.getId();
     }
 
@@ -256,6 +303,12 @@ public class SprintLockingTest {
         Issue issue = issueRepository.findById(issueID).orElseThrow();
         assertEquals(expectedStatus.getStatusID(), issue.getIssueStatus().getId());
         assertNull(issue.getSprint());
+    }
+
+    private Map<Integer, SprintIssueEventType> eventTypeByIssue(Integer sprintID) {
+
+        return sprintEventReader.findBySprintIDs(List.of(sprintID)).stream()
+                .collect(Collectors.toMap(SprintIssueEvent::getIssueID, SprintIssueEvent::getType));
     }
 
     private List<SprintIssueEventType> eventTypes(Integer sprintID) {

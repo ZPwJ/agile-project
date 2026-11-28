@@ -84,6 +84,7 @@ Zakończenie sprintu nie zapisuje zdarzeń, choć Issue #102 wymienia `stopSprin
 
 Poniższe operacje najpierw blokują wiersz sprintu (blokada pesymistyczna, w PostgreSQL `SELECT ... FOR NO KEY UPDATE`), a dopiero potem czytają jego zadania:
 
+- uruchomienie sprintu,
 - zakończenie sprintu,
 - każda zmiana statusu zadania,
 - dodanie zadania do sprintu i usunięcie go ze sprintu,
@@ -100,7 +101,7 @@ Skutki:
 
 Poza blokadą pozostają (wnioski z analizy kodu, nie odtworzone testem):
 
-- uruchomienie sprintu: zadanie dodane równocześnie ze startem może trafić do sprintu bez `COMMITTED` i `ADDED`, a dwa jednoczesne uruchomienia w jednym projekcie mogą oba się udać,
+- dwa jednoczesne uruchomienia różnych sprintów w jednym projekcie mogą oba się udać, bo każde blokuje inny wiersz,
 - edycja zadania (`updateIssue`) i przypisywanie osoby: grozi im utracona aktualizacja, opisana w ograniczeniach,
 - usunięcie z systemu zadania, które w tej samej chwili jest dodawane do sprintu.
 

@@ -88,6 +88,9 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         String path = request instanceof ServletWebRequest servletRequest
                 ? servletRequest.getRequest().getRequestURI()
                 : null;
+        if (statusCode.is5xxServerError()) {
+            log.error("Unexpected error on {}", path, ex);
+        }
         ApiErrorDTO error = ApiErrorDTO.of(statusCode, resolveMessage(ex, body, statusCode), path);
         return new ResponseEntity<>(error, headers, statusCode);
     }

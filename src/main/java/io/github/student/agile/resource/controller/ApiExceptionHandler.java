@@ -3,6 +3,7 @@ package io.github.student.agile.resource.controller;
 import io.github.student.agile.exception.definition.BusinessRuleException;
 import io.github.student.agile.exception.definition.ForbiddenOperationException;
 import io.github.student.agile.exception.definition.InvalidRequestException;
+import io.github.student.agile.exception.definition.NullIdentifierException;
 import io.github.student.agile.exception.definition.ResourceNotFoundException;
 import io.github.student.agile.resource.dto.ApiErrorDTO;
 import jakarta.servlet.http.HttpServletRequest;
@@ -12,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.lang.NonNull;
 import org.springframework.lang.Nullable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
@@ -57,12 +59,15 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     /** Thrown by {@code @PreAuthorize} when the user lacks the required role. */
     @ExceptionHandler(AccessDeniedException.class)
-    public ResponseEntity<ApiErrorDTO> handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
+    public ResponseEntity<ApiErrorDTO> handleAccessDenied(HttpServletRequest request) {
         return error(HttpStatus.FORBIDDEN, ACCESS_DENIED, request);
     }
 
-    /** Includes {@code NullIdentifierException}, which extends {@link IllegalArgumentException}. */
-    @ExceptionHandler({InvalidRequestException.class, IllegalArgumentException.class})
+    /**
+     * Invalid client input. Only our own exceptions are mapped here: a generic {@link IllegalArgumentException}
+     * thrown by a library would expose internal details and indicates a server bug, so it ends up as 500.
+     */
+    @ExceptionHandler({InvalidRequestException.class, NullIdentifierException.class})
     public ResponseEntity<ApiErrorDTO> handleBadRequest(RuntimeException ex, HttpServletRequest request) {
         return error(HttpStatus.BAD_REQUEST, ex.getMessage(), request);
     }
@@ -75,8 +80,10 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @Override
-    protected ResponseEntity<Object> handleExceptionInternal(Exception ex, @Nullable Object body, HttpHeaders headers,
-                                                             HttpStatusCode statusCode, WebRequest request) {
+    protected ResponseEntity<Object> handleExceptionInternal(@NonNull Exception ex, @Nullable Object body,
+                                                             @NonNull HttpHeaders headers,
+                                                             @NonNull HttpStatusCode statusCode,
+                                                             @NonNull WebRequest request) {
         String path = request instanceof ServletWebRequest servletRequest
                 ? servletRequest.getRequest().getRequestURI()
                 : null;

@@ -28,4 +28,7 @@ public interface ExceptionMessages {
     String UNEXPECTED_ERROR = "Unexpected server error";
     String ACCESS_DENIED = "Access denied";
     String AUTHENTICATION_REQUIRED = "Authentication is required";
+    String ISSUE_NAME_EMPTY = "Issue name cannot be empty";
+    String ISSUE_DESCRIPTION_EMPTY = "Issue description cannot be empty";
+    String COMMITMENT_RULE_DOES_NOT_EXISTS = "Commitment rule with given ID does not exists";
 }

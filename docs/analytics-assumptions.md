@@ -40,7 +40,7 @@ Zasady z tej części są przyjęte w implementacji (PR #174), do potwierdzenia 
 |---|---|
 | uruchomienie sprintu | `COMMITTED` dla każdego zadania, z czasem równym `startedAt` |
 | dodanie zadania do aktywnego sprintu | `ADDED` |
-| usunięcie zadania z aktywnego sprintu | `REMOVED`, dla sprintu, w którym zadanie faktycznie było |
+| usunięcie zadania z aktywnego sprintu | `REMOVED`; żądanie przez sprint, do którego zadanie nie należy, jest odrzucane |
 | usunięcie zadania z systemu, gdy jest w aktywnym sprincie | `REMOVED` (D4) |
 | przejście zadania do `DONE` | `COMPLETED` |
 | zakończenie sprintu (`stopSprint`) | brak zdarzeń |
@@ -48,6 +48,8 @@ Zasady z tej części są przyjęte w implementacji (PR #174), do potwierdzenia 
 - Dla sprintu nieaktywnego zdarzenia nie powstają (D6).
 - `stopSprint` nie zapisuje zdarzeń, inaczej niż w opisie Issue #102. Koniec historii wyznacza `endedAt`, a skład sprintu na koniec wynika ze zdarzeń.
 - Historia sprintu jest dostępna, gdy ma co najmniej jedno zdarzenie `COMMITTED` (D11).
+- Usunięcie zadania przez sprint, do którego nie należy (także gdy zadanie nie ma sprintu), jest odrzucane i niczego nie zmienia (D3) — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół.
+- Reguła dla czytających (zadania 08–11): zdarzenia z `occurredAt` późniejszym niż `endedAt` zakończonego sprintu pomijać. Zawęża to wyścig zakończenia sprintu ze zmianą statusu, ale go nie usuwa (`docs/schema-changes.md`). `SprintEventReader` jej nie egzekwuje i zwraca wszystkie zdarzenia — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół.
 
 ### Model danych
 
@@ -73,7 +75,7 @@ Zmiany modelu danych realizują zadania 05 (#101: pola `startedAt`, `endedAt`) i
 
 - **[WYMAGANIE]** Każdy punkt ma znacznik czasu i pozostałą pracę, a jednostka jest jednoznaczna. Punkty są chronologiczne, wartości nieujemne. Nie wolno przedstawiać wymyślonych danych jako rzeczywistych.
 - **[UZGODNIONE]** Pozostała praca = zakres w chwili t minus praca ukończona do chwili t. Dodanie zadania podnosi linię, usunięcie ją obniża. Wartości są nieujemne.
-- Zakres to suma `COMMITTED` i `ADDED` minus suma `REMOVED`, a praca ukończona to suma `COMPLETED`. Usunięcie ukończonego zadania odejmuje je także od pracy ukończonej (D2, D3) — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół. Przy nieujemnych estymacjach praca ukończona nie przekracza zakresu. Obliczenia należą do zadań 08–10.
+- Zakres to suma `COMMITTED` i `ADDED` minus suma `REMOVED`, a praca ukończona to suma `COMPLETED`. Usunięcie ukończonego zadania odejmuje je także od pracy ukończonej (D2, D3) — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół. Przy nieujemnych estymacjach praca ukończona nie przekracza zakresu. Obliczenia należą do zadań 08–10. Pomijanie zdarzeń po `endedAt` zakończonego sprintu: reguła dla czytających w sekcji 3.
 - **[UZGODNIONE]** Krok burndown: punkt początkowy plus jeden punkt na każdy dzień (stan na koniec dnia) od `startedAt` do `endedAt` (dla sprintu aktywnego do chwili bieżącej).
 - **[PROPOZYCJA]** Sprint bez zadań z estymacją: punkty istnieją, a pozostała praca wynosi 0.
 - **[DO USTALENIA]** Zgodność z regułą 2 z WF-3 (D10), format punktów (D14), sprint nieuruchomiony (D12).
@@ -211,8 +213,8 @@ W CSV kolumna `projectID` pochodzi z `SprintComparisonDTO.projectID`.
 |---|---|---|
 | D1 | #104 liczy velocity z zadań przypisanych do sprintu w statusie `DONE`, a koncepcja z #100 opiera historię i skład sprintu na dzienniku. Wyniki mogą się różnić. | Liczyć z dziennika: po zakończeniu sprintu zadania są od niego odpięte. Samo obliczanie należy do zadania 08 (#104) — przyjęte w implementacji (PR #173 i #174), do potwierdzenia przez zespół. |
 | D2 | Inna estymacja przy wejściu do zakresu i przy ukończeniu: pozostała praca nie spada do zera albo wychodzi ujemna. | Jedna wartość, z wejścia do zakresu: `REMOVED` i `COMPLETED` kopiują ją z ostatniego `COMMITTED` lub `ADDED`. Zmienia to ustalenie pomocnicze o wartości z chwili zdarzenia — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół. |
-| D3 | Usunięcie zadania `DONE` ze sprintu. | Zapisać `REMOVED`; przy liczeniu odjąć z zakresu i z pracy ukończonej — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół. |
-| D4 | Usunięcie zadania z systemu w trakcie sprintu (#102 nie wymienia `deleteIssue`). | `deleteIssue` zadania w aktywnym sprincie zapisuje `REMOVED`; dziennik przechowuje identyfikatory bez kluczy obcych — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół. |
+| D3 | Usunięcie zadania `DONE` ze sprintu. | Zapisać `REMOVED`; przy liczeniu odjąć z zakresu i z pracy ukończonej. Usunięcie zadania przez sprint, do którego nie należy, jest odrzucane — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół. |
+| D4 | Usunięcie zadania z systemu w trakcie sprintu (#102 nie wymienia `deleteIssue`). | `deleteIssue` zadania w aktywnym sprincie zapisuje `REMOVED` dla sprintu, do którego zadanie należy; dziennik przechowuje identyfikatory bez kluczy obcych — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół. |
 | D5 | Zmiany w zakończonym sprincie (zadania, edycja, kasowanie). | Ponowne uruchomienie i dodanie zadania są odrzucane, na razie z kodem 500 — przyjęte w implementacji (PR #173), do potwierdzenia przez zespół. Otwarte: edycja i usuwanie zakończonego sprintu oraz kod 409. |
 | D6 | Zdarzenia przed startem sprintu. | Zdarzenia powstają tylko dla aktywnego sprintu; stan na starcie to `COMMITTED` — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół. |
 | D7 | Dodanie do sprintu zadania, które już jest `DONE` (API na to pozwala). | Do sprintu nie można dodać zadania o statusie `DONE` — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół. |

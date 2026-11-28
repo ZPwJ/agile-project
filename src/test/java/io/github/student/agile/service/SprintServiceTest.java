@@ -13,6 +13,7 @@ import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.IssueStatusRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
+import io.github.student.agile.resource.service.SprintEventReader;
 import io.github.student.agile.resource.service.SprintService;
 import io.github.student.agile.resource.service.UserService;
 import jakarta.persistence.EntityManager;
@@ -58,6 +59,8 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.PRO
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_NAME_NOT_UNIQUE;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_START_DATE_IN_THE_FUTURE;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_WITH_DONE_ISSUE_CANNOT_BE_STARTED;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_WITH_ISSUE_FROM_ANOTHER_PROJECT_CANNOT_BE_STARTED;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_PROGRESS;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
@@ -92,6 +95,9 @@ public class SprintServiceTest {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private SprintEventReader sprintEventReader;
 
     @MockBean
     private UserService userService;
@@ -327,7 +333,7 @@ public class SprintServiceTest {
 
         //given
         Sprint sprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE));
-        Issue issue = issueRepository.save(createIssueEntityWithSprint(sprint));
+        Issue issue = issueRepository.save(createIssueOfProjectInSprint(defaultScrumProject, sprint));
         sprint.setSprintIssues(new HashSet<>(List.of(issue)));
         sprintRepository.save(sprint);
 
@@ -684,6 +690,53 @@ public class SprintServiceTest {
         assertNull(issue.getSprint());
     }
 
+    @Test
+    public void startSprint_throwsSprintWithDoneIssueExceptionTest() {
+
+        //given
+        Sprint sprint = saveSprintWithIssue();
+        Issue doneIssue = createIssueOfProjectInSprint(defaultScrumProject, sprint);
+        doneIssue.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
+        sprint.getSprintIssues().add(issueRepository.save(doneIssue));
+
+        //when
+        Exception exception = assertThrows(RuntimeException.class, () -> sprintService.startSprint(sprint.getId()));
+
+        //then
+        assertEquals(SPRINT_WITH_DONE_ISSUE_CANNOT_BE_STARTED, exception.getMessage());
+        assertSprintNotStarted(sprint);
+    }
+
+    @Test
+    public void startSprint_throwsSprintWithIssueFromAnotherProjectExceptionTest() {
+
+        //given
+        Sprint sprint = saveSprintWithIssue();
+        Project anotherProject = projectRepository.save(createProjectEntity());
+        sprint.getSprintIssues().add(issueRepository.save(createIssueOfProjectInSprint(anotherProject, sprint)));
+
+        //when
+        Exception exception = assertThrows(RuntimeException.class, () -> sprintService.startSprint(sprint.getId()));
+
+        //then
+        assertEquals(SPRINT_WITH_ISSUE_FROM_ANOTHER_PROJECT_CANNOT_BE_STARTED, exception.getMessage());
+        assertSprintNotStarted(sprint);
+    }
+
+    private void assertSprintNotStarted(Sprint sprint) {
+
+        assertFalse(sprint.getActive());
+        assertNull(sprint.getStartedAt());
+        assertTrue(sprintEventReader.findBySprintIDs(List.of(sprint.getId())).isEmpty());
+    }
+
+    private static Issue createIssueOfProjectInSprint(Project project, Sprint sprint) {
+
+        Issue issue = createIssueOfProject(project);
+        issue.setSprint(sprint);
+        return issue;
+    }
+
     private static Issue createIssueOfProject(Project project) {
 
         Issue issue = createIssueEntity();
@@ -694,7 +747,7 @@ public class SprintServiceTest {
     private Sprint saveSprintWithIssue() {
 
         Sprint sprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE));
-        Issue issue = issueRepository.save(createIssueEntityWithSprint(sprint));
+        Issue issue = issueRepository.save(createIssueOfProjectInSprint(defaultScrumProject, sprint));
         sprint.setSprintIssues(new HashSet<>(List.of(issue)));
         return sprintRepository.save(sprint);
     }

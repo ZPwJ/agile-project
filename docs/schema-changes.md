@@ -102,7 +102,7 @@ Alternatywą, której nie wdrożono, jest blokada pesymistyczna wiersza sprintu 
 - Zdarzenia zostają po usunięciu zadania, sprintu lub projektu.
 - Samo `COMMITTED` nie dowodzi, że historia jest pełna: po okresie działania starszej wersji może w niej być luka, a aplikacja jej nie oznacza.
 - Ujemna estymacja jest nadal przyjmowana przez aplikację i może dać ujemne sumy, także z wartości już zapisanych w zdarzeniach. Reguła dla nich jest do ustalenia.
-- Sprinty mogą zawierać zadania z innego projektu lub zadania `DONE` dodane przed tą zmianą. Takie dodania są teraz odrzucane, ale istniejące dane nie są poprawiane ani sprawdzane przy uruchomieniu sprintu: takie zadanie `DONE` dostanie `COMMITTED` bez `COMPLETED` i policzy się jako nieukończone, a zadanie z innego projektu trafi do historii sprintu.
+- Sprinty mogą zawierać zadania z innego projektu lub zadania `DONE` dodane przed tą zmianą. Takie dodania są teraz odrzucane, a sprintu z takim zadaniem nie da się uruchomić: trzeba je najpierw usunąć ze sprintu. Istniejące dane nie są poprawiane, więc sprint aktywny w chwili wdrożenia może je nadal zawierać.
 
 ### Sprawdzenie
 

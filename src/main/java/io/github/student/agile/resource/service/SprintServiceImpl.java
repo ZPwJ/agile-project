@@ -40,6 +40,8 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPR
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_NAME_NOT_UNIQUE;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_START_DATE_IN_THE_FUTURE;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_WITH_DONE_ISSUE_CANNOT_BE_STARTED;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_WITH_ISSUE_FROM_ANOTHER_PROJECT_CANNOT_BE_STARTED;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
 import static io.github.student.agile.utils.DateUtils.reduceTimeFromZonedDateTime;
@@ -172,10 +174,10 @@ public class SprintServiceImpl implements SprintService {
         if (!isNull(issue.getSprint())) {
             throw new RuntimeException(ISSUE_ALREADY_HAS_SPRINT);
         }
-        if (!Objects.equals(issue.getProjectID(), sprint.getProject().getId())) {
+        if (!belongsToProjectOf(issue, sprint)) {
             throw new RuntimeException(ISSUE_FROM_ANOTHER_PROJECT);
         }
-        if (nonNull(issue.getIssueStatus()) && DONE.getStatusID().equals(issue.getIssueStatus().getId())) {
+        if (isDone(issue)) {
             throw new RuntimeException(DONE_ISSUE_CANNOT_BE_ADDED_TO_SPRINT);
         }
 
@@ -245,6 +247,8 @@ public class SprintServiceImpl implements SprintService {
             throw new RuntimeException(validationResult.getValue());
         }
 
+        validateSprintScopeForStart(updated);
+
         if (isNull(updated.getStartDate())) {
             updated.setStartDate(ZonedDateTime.now());
         }
@@ -289,6 +293,27 @@ public class SprintServiceImpl implements SprintService {
         updated.setIsDone(TRUE);
         updated.setEndedAt(endedAt);
         sprintRepository.save(updated);
+    }
+
+    // issues assigned before addIssueToSprint rejected them must not get into the committed scope
+    private void validateSprintScopeForStart(Sprint sprint) {
+
+        for (Issue issue : sprint.getSprintIssues()) {
+            if (!belongsToProjectOf(issue, sprint)) {
+                throw new RuntimeException(SPRINT_WITH_ISSUE_FROM_ANOTHER_PROJECT_CANNOT_BE_STARTED);
+            }
+            if (isDone(issue)) {
+                throw new RuntimeException(SPRINT_WITH_DONE_ISSUE_CANNOT_BE_STARTED);
+            }
+        }
+    }
+
+    private boolean belongsToProjectOf(Issue issue, Sprint sprint) {
+        return Objects.equals(issue.getProjectID(), sprint.getProject().getId());
+    }
+
+    private boolean isDone(Issue issue) {
+        return nonNull(issue.getIssueStatus()) && DONE.getStatusID().equals(issue.getIssueStatus().getId());
     }
 
     private Pair<Boolean, String> validateSprintDatesForStart(Sprint sprint) {

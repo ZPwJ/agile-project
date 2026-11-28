@@ -27,4 +27,5 @@ public interface ExceptionMessages {
     String USERS_NUMBER_EXCEEDED = "The maximum number of users has been exceeded";
     String UNEXPECTED_ERROR = "Unexpected server error";
     String ACCESS_DENIED = "Access denied";
+    String AUTHENTICATION_REQUIRED = "Authentication is required";
 }

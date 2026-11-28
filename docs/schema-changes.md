@@ -93,6 +93,8 @@ Poniższe operacje najpierw blokują wiersz sprintu (blokada pesymistyczna, w Po
 
 Druga operacja na tym samym sprincie czeka na zakończenie pierwszej i widzi jej wynik. Przejście do `DONE` równoległe z zakończeniem sprintu albo zdąży przed nim i liczy się jako ukończone, albo zostaje odrzucone. `ended_at` jest pobierane po założeniu blokady, więc zdarzenia wcześniejszych operacji nie są od niego późniejsze. Operacje z listy zakładają blokadę sprintu przed zmianą zadań, w tej samej kolejności, dzięki czemu nie zakleszczają się z zakończeniem.
 
+Dodanie zadania do sprintu i usunięcie zadania z systemu po blokadzie sprintu blokują także wiersz zadania. Dzięki temu równoległe operacje na tym samym zadaniu, np. dodanie go do dwóch różnych sprintów, wykonują się po kolei, a druga widzi przypisanie z pierwszej. Kolejność blokad jest zawsze ta sama: najpierw sprint, potem zadanie.
+
 Skutki:
 
 - zmiany w obrębie jednego sprintu wykonują się po kolei,
@@ -102,8 +104,7 @@ Skutki:
 Poza blokadą pozostają (wnioski z analizy kodu, nie odtworzone testem):
 
 - dwa jednoczesne uruchomienia różnych sprintów w jednym projekcie mogą oba się udać, bo każde blokuje inny wiersz,
-- edycja zadania (`updateIssue`) i przypisywanie osoby: grozi im utracona aktualizacja, opisana w ograniczeniach,
-- usunięcie z systemu zadania, które w tej samej chwili jest dodawane do sprintu.
+- edycja zadania (`updateIssue`) i przypisywanie osoby: grozi im utracona aktualizacja, opisana w ograniczeniach.
 
 ### Ograniczenia
 
@@ -112,7 +113,7 @@ Poza blokadą pozostają (wnioski z analizy kodu, nie odtworzone testem):
 - Zdarzenia zostają po usunięciu zadania, sprintu lub projektu.
 - Samo `COMMITTED` nie dowodzi, że historia jest pełna: po okresie działania starszej wersji może w niej być luka, a aplikacja jej nie oznacza.
 - Aplikacja nadal przyjmuje ujemną estymację przy zapisie. Przy obliczeniach ujemna estymacja jest traktowana jak 0, także wartość już zapisana w zdarzeniach (uzgodnione w #172). `SprintEventReader` zwraca wartości zapisane, więc regułę stosuje czytający. Walidacja nowych wartości to sprawa #99.
-- Utracona aktualizacja (lost update) w `updateIssue` oraz przy przypisywaniu osoby (`assignCurrentUserToIssue`, `deleteUserToIssueAssignment`): operacje te zapisują cały wiersz zadania i nie blokują sprintu, więc wykonane równocześnie z zakończeniem sprintu mogą przywrócić zadaniu poprzedni sprint i status. Wniosek z analizy kodu, nie odtworzony testem.
+- Utracona aktualizacja (lost update) w `updateIssue` oraz przy przypisywaniu osoby (`assignCurrentUserToIssue`, `deleteUserToIssueAssignment`): operacje te zapisują cały wiersz zadania i nie blokują ani sprintu, ani zadania przed odczytem, więc wykonane równocześnie z zakończeniem sprintu, dodaniem zadania do sprintu lub usunięciem go ze sprintu mogą przywrócić zadaniu poprzedni sprint i status. Dziennik przestaje wtedy odpowiadać przypisaniu, np. zostaje `ADDED` bez `REMOVED`, choć zadania nie ma w sprincie. Wniosek z analizy kodu, nie odtworzony testem.
 - Sprinty mogą zawierać zadania z innego projektu lub zadania `DONE` dodane przed tą zmianą. Takie dodania są teraz odrzucane, a sprintu z takim zadaniem nie da się uruchomić: trzeba je najpierw usunąć ze sprintu. Istniejące dane nie są poprawiane, więc sprint aktywny w chwili wdrożenia może je nadal zawierać.
 
 ### Sprawdzenie

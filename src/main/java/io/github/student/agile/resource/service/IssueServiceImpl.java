@@ -140,7 +140,7 @@ public class IssueServiceImpl implements IssueService{
     public void deleteIssue(Integer issueID) {
 
         Optional<Integer> lockedSprintID = lockSprintOf(issueID);
-        Issue issue = issueRepository.findById(issueID)
+        Issue issue = issueRepository.findByIdForUpdate(issueID)
                 .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
         checkSprintIsLocked(issue, lockedSprintID);
 

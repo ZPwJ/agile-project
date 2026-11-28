@@ -165,7 +165,7 @@ public class SprintServiceImpl implements SprintService {
     public void addIssueToSprint(Integer issueID, Integer sprintID) {
 
         Optional<Sprint> lockedSprint = sprintRepository.findByIdForUpdate(sprintID);
-        Issue issue = issueRepository.findById(issueID)
+        Issue issue = issueRepository.findByIdForUpdate(issueID)
                 .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
         Sprint sprint = lockedSprint
                 .orElseThrow(() -> new RuntimeException(SPRINT_DOES_NOT_EXISTS));

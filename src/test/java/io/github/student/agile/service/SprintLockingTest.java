@@ -41,7 +41,9 @@ import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity
 import static io.github.student.agile.builder.SprintBuilder.createSprintEntity;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.FINISHED_SPRINT_CANNOT_BE_EXTENDED;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_EMPTY;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_ALREADY_HAS_SPRINT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_NOT_IN_SPRINT;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_SPRINT_CHANGED_MEANWHILE;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_TESTS;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
@@ -240,6 +242,73 @@ public class SprintLockingTest {
 
         //then
         assertEquals(Map.of(plannedIssueID, COMMITTED, addedIssueID, ADDED), eventTypeByIssue(sprintID));
+    }
+
+    @Test
+    public void addingToPlannedSprintWaitsForAddingToActiveOneAndIsRejected() throws Exception {
+
+        //given
+        Integer activeSprintID = startSprintWith(createIssue(TO_DO));
+        Integer plannedSprintID = createPlannedSprintWith();
+        Integer issueID = createIssue(TO_DO);
+
+        //when
+        Future<?> second = whileIssueIsBeingAdded(issueID, activeSprintID,
+                () -> sprintService.addIssueToSprint(issueID, plannedSprintID));
+
+        //then
+        assertEquals(ISSUE_ALREADY_HAS_SPRINT, failureOf(second));
+        assertEquals(activeSprintID, sprintOf(issueID));
+        assertEquals(ADDED, eventTypeByIssue(activeSprintID).get(issueID));
+        assertEquals(List.of(), eventTypes(plannedSprintID));
+    }
+
+    @Test
+    public void addingToActiveSprintWaitsForAddingToPlannedOneAndIsRejected() throws Exception {
+
+        //given
+        Integer activeSprintID = startSprintWith(createIssue(TO_DO));
+        Integer plannedSprintID = createPlannedSprintWith();
+        Integer issueID = createIssue(TO_DO);
+
+        //when
+        Future<?> second = whileIssueIsBeingAdded(issueID, plannedSprintID,
+                () -> sprintService.addIssueToSprint(issueID, activeSprintID));
+
+        //then
+        assertEquals(ISSUE_ALREADY_HAS_SPRINT, failureOf(second));
+        assertEquals(plannedSprintID, sprintOf(issueID));
+        assertEquals(List.of(COMMITTED), eventTypes(activeSprintID));
+        assertEquals(List.of(), eventTypes(plannedSprintID));
+    }
+
+    @Test
+    public void deletingIssueWaitsForAddingAndIsRejected() throws Exception {
+
+        //given
+        Integer activeSprintID = startSprintWith(createIssue(TO_DO));
+        Integer issueID = createIssue(TO_DO);
+
+        //when
+        Future<?> delete = whileIssueIsBeingAdded(issueID, activeSprintID, () -> issueService.deleteIssue(issueID));
+
+        //then
+        assertEquals(ISSUE_SPRINT_CHANGED_MEANWHILE, failureOf(delete));
+        assertEquals(activeSprintID, sprintOf(issueID));
+        assertEquals(ADDED, eventTypeByIssue(activeSprintID).get(issueID));
+        assertEquals(List.of(COMMITTED, ADDED), eventTypes(activeSprintID));
+    }
+
+    private Future<?> whileIssueIsBeingAdded(Integer issueID, Integer sprintID, Runnable operation) {
+
+        return transaction.execute(status -> {
+            sprintService.addIssueToSprint(issueID, sprintID);
+            return startAndAwaitLock(operation);
+        });
+    }
+
+    private Integer sprintOf(Integer issueID) {
+        return issueRepository.findById(issueID).orElseThrow().getSprint().getId();
     }
 
     private Future<?> whileSprintIsBeingStopped(Runnable operation) {

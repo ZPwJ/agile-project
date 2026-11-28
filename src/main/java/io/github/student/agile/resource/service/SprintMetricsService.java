@@ -1,9 +1,22 @@
 package io.github.student.agile.resource.service;
 
+import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.resource.domain.SprintIssueEvent;
+
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 public interface SprintMetricsService {
+
+    /** Reads and calculates metrics for one persisted sprint. */
+    SprintMetrics calculate(Sprint sprint);
+
+    /** Uses prefetched events, selecting the given sprint and applying its end time. */
+    SprintMetrics calculate(Sprint sprint, List<SprintIssueEvent> events);
+
+    /** Replays events of one sprint that have already been limited to the reporting period. */
+    SprintMetrics calculate(List<SprintIssueEvent> events);
 
     /**
      * Calculates metrics for one sprint. The map contains only issues in scope at the

@@ -101,7 +101,7 @@ Skutki:
 Poza blokadą pozostają (wnioski z analizy kodu, nie odtworzone testem):
 
 - uruchomienie sprintu: zadanie dodane równocześnie ze startem może trafić do sprintu bez `COMMITTED` i `ADDED`, a dwa jednoczesne uruchomienia w jednym projekcie mogą oba się udać,
-- edycja zadania i przypisywanie osoby: zapisują cały wiersz zadania, więc wykonane równocześnie z zakończeniem sprintu mogą przywrócić zadaniu poprzedni sprint i status,
+- edycja zadania (`updateIssue`) i przypisywanie osoby: grozi im utracona aktualizacja, opisana w ograniczeniach,
 - usunięcie z systemu zadania, które w tej samej chwili jest dodawane do sprintu.
 
 ### Ograniczenia
@@ -110,7 +110,8 @@ Poza blokadą pozostają (wnioski z analizy kodu, nie odtworzone testem):
 - Zmiana estymacji po wejściu zadania do zakresu nie jest zapisywana i nie wpływa na raport tego sprintu.
 - Zdarzenia zostają po usunięciu zadania, sprintu lub projektu.
 - Samo `COMMITTED` nie dowodzi, że historia jest pełna: po okresie działania starszej wersji może w niej być luka, a aplikacja jej nie oznacza.
-- Ujemna estymacja jest nadal przyjmowana przez aplikację i może dać ujemne sumy, także z wartości już zapisanych w zdarzeniach. Reguła dla nich jest do ustalenia.
+- Aplikacja nadal przyjmuje ujemną estymację przy zapisie. Przy obliczeniach ujemna estymacja jest traktowana jak 0, także wartość już zapisana w zdarzeniach (uzgodnione w #172). `SprintEventReader` zwraca wartości zapisane, więc regułę stosuje czytający. Walidacja nowych wartości to sprawa #99.
+- Utracona aktualizacja (lost update) w `updateIssue` oraz przy przypisywaniu osoby (`assignCurrentUserToIssue`, `deleteUserToIssueAssignment`): operacje te zapisują cały wiersz zadania i nie blokują sprintu, więc wykonane równocześnie z zakończeniem sprintu mogą przywrócić zadaniu poprzedni sprint i status. Wniosek z analizy kodu, nie odtworzony testem.
 - Sprinty mogą zawierać zadania z innego projektu lub zadania `DONE` dodane przed tą zmianą. Takie dodania są teraz odrzucane, a sprintu z takim zadaniem nie da się uruchomić: trzeba je najpierw usunąć ze sprintu. Istniejące dane nie są poprawiane, więc sprint aktywny w chwili wdrożenia może je nadal zawierać.
 
 ### Sprawdzenie

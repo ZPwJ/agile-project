@@ -8,9 +8,13 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface IssueRepository extends JpaRepository<Issue, Integer> {
+
+    @Query("select coalesce(i.projectID, s.project.id) from Issue i left join i.sprint s where i.id = :id")
+    Optional<Integer> findProjectIdById(Integer id);
 
     List<Issue> findAllBySprint(Sprint sprint);
     List<Issue> findAllByAssigneeID(String assigneeID);

@@ -16,6 +16,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.io.Serializable;
 import java.util.HashSet;
@@ -25,6 +26,7 @@ import java.util.Set;
 @Setter
 @Builder
 @Entity
+@DynamicUpdate
 @AllArgsConstructor
 @NoArgsConstructor
 public class Issue extends Auditable implements Serializable {

@@ -43,6 +43,8 @@ public class Sprint extends Auditable implements Serializable {
 
     private Integer initialIssueCount;
 
+    private ZonedDateTime burndownStartedAt;
+
     @ManyToOne
     @JoinColumn(name = "ProjectID", nullable = false)
     private Project project;

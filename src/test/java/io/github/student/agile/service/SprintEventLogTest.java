@@ -36,6 +36,7 @@ import static io.github.student.agile.builder.IssueBuilder.createIssueEntity;
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
 import static io.github.student.agile.builder.SprintBuilder.createSprintEntity;
 import static io.github.student.agile.builder.UserBuilder.createCurrentLoggedInUser;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_NOT_IN_SPRINT;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.CODE_REVIEW;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_PROGRESS;
@@ -195,7 +196,7 @@ public class SprintEventLogTest {
     }
 
     @Test
-    public void deleteIssueFromSprint_recordsRemovedForTheSprintOfTheIssue() {
+    public void deleteIssueFromSprint_throughAnotherSprintIsRejected() {
 
         //given
         Integer issueID = createIssue(5);
@@ -203,10 +204,14 @@ public class SprintEventLogTest {
         Integer otherSprintID = createPlannedSprint();
 
         //when
-        remove(otherSprintID, issueID);
+        Exception exception = assertThrows(RuntimeException.class,
+                () -> sprintService.deleteIssueFromSprint(otherSprintID, issueID));
+        entityManager.clear();
 
         //then
-        assertEquals(List.of("COMMITTED:5", "REMOVED:5"), describe(activeSprintID));
+        assertEquals(ISSUE_NOT_IN_SPRINT, exception.getMessage());
+        assertEquals(activeSprintID, issueRepository.findById(issueID).orElseThrow().getSprint().getId());
+        assertEquals(List.of("COMMITTED:5"), describe(activeSprintID));
         assertTrue(events(otherSprintID).isEmpty());
     }
 

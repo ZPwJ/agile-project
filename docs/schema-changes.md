@@ -64,7 +64,7 @@ Dodatkowo powstają:
 |---|---|
 | uruchomienie sprintu | `COMMITTED` dla każdego zadania, z czasem równym `started_at` |
 | dodanie zadania do aktywnego sprintu | `ADDED` |
-| usunięcie zadania z aktywnego sprintu | `REMOVED`, dla sprintu, w którym zadanie faktycznie było |
+| usunięcie zadania z aktywnego sprintu | `REMOVED`; żądanie dla sprintu, do którego zadanie nie należy, jest odrzucane |
 | usunięcie zadania z systemu, gdy jest w aktywnym sprincie | `REMOVED` |
 | przejście zadania do `DONE` | `COMPLETED` |
 | zakończenie sprintu | brak zdarzeń |
@@ -77,15 +77,32 @@ Zakończenie sprintu nie zapisuje zdarzeń, choć Issue #102 wymienia `stopSprin
 - Praca ukończona: suma `COMPLETED`. Usunięcie ukończonego zadania odejmuje je także od pracy ukończonej.
 - `REMOVED` i `COMPLETED` mają estymację z ostatniego `COMMITTED` lub `ADDED` tego zadania w tym sprincie, nie bieżącą. Dzięki temu praca ukończona nie przekracza zakresu.
 - Historię sprintu uznajemy za dostępną, gdy ma co najmniej jedno zdarzenie `COMMITTED`.
+- Dla zakończonego sprintu pomijamy zdarzenia z `occurred_at` późniejszym niż `sprint.ended_at`. `SprintEventReader` zwraca wszystkie zdarzenia, więc ten filtr należy do czytającego.
 - Odczyt: `SprintEventReader.findBySprintIDs`, jednym zapytaniem, rosnąco po czasie i identyfikatorze.
+
+### Zakończenie sprintu równoległe ze zmianą statusu
+
+`ended_at` jest pobierane na początku operacji zakończenia, przed odczytem zadań, aby zdarzenia zapisane w trakcie kończenia wypadały po nim i czytający mogli je pominąć według powyższej reguły. To zawęża wyścig, ale go nie usuwa. Z analizy kodu (nie odtworzone testem) wynika, że wygrywa transakcja zatwierdzona później:
+
+- jeśli później zatwierdzi się zakończenie sprintu, a przejście do `DONE` dostało czas sprzed jego rozpoczęcia, zadanie wraca do backlogu jako `TO_DO`, ale `COMPLETED` zostaje i liczy się jako praca ukończona,
+- jeśli później zatwierdzi się zmiana statusu, zadanie zostaje jako `DONE` przypisane do zakończonego sprintu.
+
+Alternatywą, której nie wdrożono, jest blokada pesymistyczna wiersza sprintu (`SELECT ... FOR UPDATE`). Usuwa oba przypadki, ale:
+
+- trzeba jej użyć we wszystkich operacjach zmieniających sprint lub jego zadania, przed odczytem stanu,
+- dodaje zapytanie do każdej operacji i szereguje zmiany w obrębie sprintu,
+- wymaga stałej kolejności blokad, inaczej grozi zakleszczeniem,
+- wymaga testu dwóch równoległych transakcji,
+- nie chroni przed dwoma jednoczesnymi uruchomieniami sprintów w projekcie.
 
 ### Ograniczenia
 
 - Brak historii sprzed wdrożenia. Sprint aktywny w chwili aktualizacji nie ma `COMMITTED`, a jego późniejsze zdarzenia nie wystarczają do odtworzenia przebiegu.
 - Zmiana estymacji po wejściu zadania do zakresu nie jest zapisywana i nie wpływa na raport tego sprintu.
 - Zdarzenia zostają po usunięciu zadania, sprintu lub projektu.
-- Ujemna estymacja jest nadal przyjmowana przez aplikację i może dać ujemne sumy.
-- Sprinty mogą zawierać zadania z innego projektu lub zadania `DONE` dodane przed tą zmianą. Takie dodania są teraz odrzucane, ale istniejące dane nie są poprawiane.
+- Samo `COMMITTED` nie dowodzi, że historia jest pełna: po okresie działania starszej wersji może w niej być luka, a aplikacja jej nie oznacza.
+- Ujemna estymacja jest nadal przyjmowana przez aplikację i może dać ujemne sumy, także z wartości już zapisanych w zdarzeniach. Reguła dla nich jest do ustalenia.
+- Sprinty mogą zawierać zadania z innego projektu lub zadania `DONE` dodane przed tą zmianą. Takie dodania są teraz odrzucane, ale istniejące dane nie są poprawiane ani sprawdzane przy uruchomieniu sprintu: takie zadanie `DONE` dostanie `COMMITTED` bez `COMPLETED` i policzy się jako nieukończone, a zadanie z innego projektu trafi do historii sprintu.
 
 ### Sprawdzenie
 

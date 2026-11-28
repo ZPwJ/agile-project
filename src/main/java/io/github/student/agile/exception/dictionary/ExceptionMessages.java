@@ -9,6 +9,7 @@ public interface ExceptionMessages {
     String ACTION_NOT_ALLOWED = "Current user is not allowed to perform this action";
     String STATUS_DOES_NOT_EXISTS = "Issue status with given ID does not exists";
     String ISSUE_ALREADY_HAS_SPRINT = "Given issue is assigned to another Sprint";
+    String ISSUE_NOT_IN_SPRINT = "Given issue does not belong to the given sprint";
     String SPRINT_DOES_NOT_EXISTS = "Sprint with given ID does not exists";
     String ISSUE_TYPE_DOES_NOT_EXISTS = "Issue type with given ID does not exists";
     String ISSUE_PRIORITY_DOES_NOT_EXISTS = "Issue priority with given ID does not exists";

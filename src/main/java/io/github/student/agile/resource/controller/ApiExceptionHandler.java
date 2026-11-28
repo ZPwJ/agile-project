@@ -17,6 +17,7 @@ import org.springframework.lang.NonNull;
 import org.springframework.lang.Nullable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -102,6 +103,10 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         }
         if (body instanceof ProblemDetail problemDetail && problemDetail.getDetail() != null) {
             return problemDetail.getDetail();
+        }
+        // Some Spring exceptions (e.g. missing parameter, unsupported method) pass no body, but carry their own detail
+        if (body == null && ex instanceof ErrorResponse errorResponse && errorResponse.getBody().getDetail() != null) {
+            return errorResponse.getBody().getDetail();
         }
         return HttpStatus.valueOf(statusCode.value()).getReasonPhrase();
     }

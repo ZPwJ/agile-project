@@ -33,6 +33,7 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.FIN
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_ALREADY_HAS_SPRINT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_FROM_ANOTHER_PROJECT;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_NOT_IN_SPRINT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.NO_ACTIVE_SPRINT_IN_PROJECT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_ALREADY_STARTED;
@@ -204,7 +205,9 @@ public class SprintServiceImpl implements SprintService {
         Issue issue = issueRepository.findById(issueID)
                 .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
 
-        Sprint currentSprint = issue.getSprint();
+        if (isNull(issue.getSprint()) || !Objects.equals(issue.getSprint().getId(), sprint.getId())) {
+            throw new RuntimeException(ISSUE_NOT_IN_SPRINT);
+        }
 
         Set<Issue> sprintIssues = sprint.getSprintIssues();
         sprintIssues.remove(issue);
@@ -214,8 +217,8 @@ public class SprintServiceImpl implements SprintService {
         issue.setSprint(null);
         issueRepository.save(issue);
 
-        if (nonNull(currentSprint) && TRUE.equals(currentSprint.getActive())) {
-            sprintEventRecorder.recordRemoved(currentSprint.getId(), issue);
+        if (TRUE.equals(sprint.getActive())) {
+            sprintEventRecorder.recordRemoved(sprint.getId(), issue);
         }
     }
 
@@ -256,6 +259,9 @@ public class SprintServiceImpl implements SprintService {
     @Override
     public void stopSprint(Integer projectID) {
 
+        // taken before the issues are read, so that events recorded while stopping fall after the end of the sprint
+        Instant endedAt = Instant.now();
+
         Project project = projectRepository.findById(projectID)
                 .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
 
@@ -281,7 +287,7 @@ public class SprintServiceImpl implements SprintService {
         updated.setSprintIssues(new HashSet<>());
         updated.setActive(FALSE);
         updated.setIsDone(TRUE);
-        updated.setEndedAt(Instant.now());
+        updated.setEndedAt(endedAt);
         sprintRepository.save(updated);
     }
 

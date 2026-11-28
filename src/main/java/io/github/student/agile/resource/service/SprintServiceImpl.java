@@ -228,7 +228,7 @@ public class SprintServiceImpl implements SprintService {
     @Override
     public void startSprint(Integer sprintID) {
 
-        Sprint updated = sprintRepository.findById(ofNullable(sprintID).orElseThrow(NullIdentifierException::new))
+        Sprint updated = sprintRepository.findByIdForUpdate(ofNullable(sprintID).orElseThrow(NullIdentifierException::new))
                 .orElseThrow(() -> new IllegalArgumentException(SPRINT_DOES_NOT_EXISTS));
 
         if (TRUE.equals(updated.getIsDone())) {

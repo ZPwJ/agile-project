@@ -49,7 +49,7 @@ Zasady z tej części są przyjęte w implementacji (PR #174), do potwierdzenia 
 - `stopSprint` nie zapisuje zdarzeń, inaczej niż w opisie Issue #102. Koniec historii wyznacza `endedAt`, a skład sprintu na koniec wynika ze zdarzeń.
 - Historia sprintu jest dostępna, gdy ma co najmniej jedno zdarzenie `COMMITTED` (D11).
 - Usunięcie zadania przez sprint, do którego nie należy (także gdy zadanie nie ma sprintu), jest odrzucane i niczego nie zmienia (D3) — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół.
-- Reguła dla czytających (zadania 08–11): zdarzenia z `occurredAt` późniejszym niż `endedAt` zakończonego sprintu pomijać. Zawęża to wyścig zakończenia sprintu ze zmianą statusu, ale go nie usuwa (`docs/schema-changes.md`). `SprintEventReader` jej nie egzekwuje i zwraca wszystkie zdarzenia — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół.
+- Reguła dla czytających (zadania 08–11): zdarzenia z `occurredAt` późniejszym niż `endedAt` zakończonego sprintu pomijać. Operacje zmieniające sprint i jego zadania blokują wiersz sprintu, więc takie zdarzenia nie powinny powstawać; reguła zostaje jako zabezpieczenie dla starszych danych i operacji bez blokady (`docs/schema-changes.md`). `SprintEventReader` jej nie egzekwuje i zwraca wszystkie zdarzenia — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół.
 
 ### Model danych
 
@@ -204,7 +204,7 @@ W CSV kolumna `projectID` pochodzi z `SprintComparisonDTO.projectID`.
 - Sprzed wdrożenia nie ma historii zmian statusów ani zakresu. Sprint aktywny w chwili wdrożenia dziennika nie ma zdarzeń `COMMITTED`.
 - Sprint zakończony po wdrożeniu PR #173, a przed wdrożeniem PR #174, nie zachowuje składu.
 - Zmiana estymacji po wejściu zadania do zakresu nie wpływa na raport tego sprintu.
-- Zadania z innego projektu lub o statusie `DONE`, dodane do sprintów przed PR #174, nie są poprawiane.
+- Zadania z innego projektu lub o statusie `DONE`, dodane do sprintów przed PR #174, nie są poprawiane, a sprint z nimi się nie uruchomi.
 - Ujemna estymacja jest nadal przyjmowana przy zapisie; w obliczeniach jest traktowana jak 0 (D20).
 
 ### Kwestie do ustalenia i potwierdzenia

@@ -18,6 +18,8 @@ public class SprintRaportDTO {
     private String sprintName;
     private Integer projectId;
     private ZonedDateTime startTime;
+    private ZonedDateTime endTime;
+    private Integer initialIssueCount;
     private Integer countIssues;
     private Integer countIssuesDone;
     private Integer countIssuesNotDone;

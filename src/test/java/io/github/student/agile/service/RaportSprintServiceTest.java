@@ -16,6 +16,7 @@ import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
 
 import io.github.student.agile.resource.service.RaportSprintService;
+import io.github.student.agile.resource.service.SprintService;
 import io.github.student.agile.resource.service.UserService;
 
 import jakarta.transaction.Transactional;
@@ -49,6 +50,9 @@ public class RaportSprintServiceTest {
     private RaportSprintService raportSprintService;
 
     @Autowired
+    private SprintService sprintService;
+
+    @Autowired
     private SprintRepository sprintRepository;
 
     @Autowired
@@ -79,6 +83,8 @@ public class RaportSprintServiceTest {
     public void shouldReturnCorrectSprintReport() {
         // given
         Sprint sprint = createTestSprint();
+        sprint.setEndDate(sprint.getStartDate().plusDays(14));
+        sprintRepository.save(sprint);
 
         createTestIssue(sprint, DONE.getStatusID(), 5);
         createTestIssue(sprint, DONE.getStatusID(), 8);
@@ -95,6 +101,7 @@ public class RaportSprintServiceTest {
         assertEquals(sprint.getName(), raport.getSprintName());
         assertEquals(defaultScrumProject.getId(), raport.getProjectId());
         assertEquals(sprint.getStartDate(), raport.getStartTime());
+        assertEquals(sprint.getEndDate(), raport.getEndTime());
 
         assertEquals(3, raport.getCountIssues());
         assertEquals(2, raport.getCountIssuesDone());
@@ -135,6 +142,7 @@ public class RaportSprintServiceTest {
 
         // then
         assertEquals(0, raport.getCountIssues());
+        assertNull(raport.getInitialIssueCount());
         assertEquals(0, raport.getCountIssuesDone());
         assertEquals(0, raport.getCountIssuesNotDone());
 
@@ -199,6 +207,39 @@ public class RaportSprintServiceTest {
         assertEquals(2, raport.getCountIssues());
         assertEquals(2, raport.getCountIssuesDone());
         assertEquals(5, raport.getSumVelocityDone());
+    }
+
+    @Test
+    public void shouldPreserveInitialCountWhenScopeChanges() {
+        Sprint sprint = createTestSprint();
+        Issue first = createTestIssue(sprint, DONE.getStatusID(), 5);
+        sprint.getSprintIssues().add(first);
+        sprintService.startSprint(sprint.getId());
+
+        Issue later = createIssueEntityWithSprint(null);
+        later = issueRepository.save(later);
+        sprintService.addIssueToSprint(later.getId(), sprint.getId());
+        sprintService.deleteIssueFromSprint(sprint.getId(), first.getId());
+        sprintRepository.flush();
+
+        SprintRaportDTO raport = raportSprintService.getRaport(sprint.getId());
+        assertEquals(1, raport.getInitialIssueCount());
+        assertEquals(1, raport.getCountIssues());
+        assertEquals(0, raport.getCountIssuesDone());
+    }
+
+    @Test
+    public void shouldIncludeEstimationForIssueWithoutStatus() {
+        Sprint sprint = createTestSprint();
+        Issue issue = createIssueEntityWithSprint(sprint);
+        issue.setIssueStatus(null);
+        issue.setEstimation(7);
+        issueRepository.save(issue);
+
+        SprintRaportDTO raport = raportSprintService.getRaport(sprint.getId());
+
+        assertEquals(1, raport.getCountIssuesNotDone());
+        assertEquals(7, raport.getSumVelocityNotDone());
     }
 
     @Test

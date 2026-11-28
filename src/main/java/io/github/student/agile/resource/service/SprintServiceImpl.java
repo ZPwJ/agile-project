@@ -97,6 +97,7 @@ public class SprintServiceImpl implements SprintService {
         Sprint sprint = Sprint.builder()
                 .name(sprintDTO.getName())
                 .startDate(sprintDTO.getStartTime())
+                .endDate(sprintDTO.getEndTime())
                 .sprintIssues(new HashSet<>())
                 .sprintGoal(sprintDTO.getSprintGoal())
                 .active(FALSE)
@@ -125,6 +126,7 @@ public class SprintServiceImpl implements SprintService {
         updated.setName(sprintDTO.getName());
         updated.setSprintGoal(sprintDTO.getSprintGoal());
         updated.setStartDate(sprintDTO.getStartTime());
+        updated.setEndDate(sprintDTO.getEndTime());
 
         sprintRepository.save(updated);
         return sprintDTOMapper.map(updated);
@@ -215,6 +217,9 @@ public class SprintServiceImpl implements SprintService {
             updated.setStartDate(ZonedDateTime.now());
         }
 
+        if (isNull(updated.getInitialIssueCount())) {
+            updated.setInitialIssueCount(issueRepository.countIssuesBySprint_Id(updated.getId()));
+        }
         updated.setActive(TRUE);
         sprintRepository.save(updated);
     }

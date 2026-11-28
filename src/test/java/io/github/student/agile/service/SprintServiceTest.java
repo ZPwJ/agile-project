@@ -161,6 +161,7 @@ public class SprintServiceTest {
 
         //given
         SprintDTO sprintDTO = createSprint(defaultScrumProject.getId());
+        sprintDTO.setEndTime(sprintDTO.getStartTime().plusDays(14));
         long expectedSprintsAmount = sprintRepository.count() + 1;
 
         //when
@@ -171,9 +172,24 @@ public class SprintServiceTest {
         assertEquals(expectedSprintsAmount, actualSprintsAmount);
         assertEquals(sprintDTO.getName(), createdSprint.getName());
         assertEquals(sprintDTO.getStartTime(), createdSprint.getStartTime());
+        assertEquals(sprintDTO.getEndTime(), createdSprint.getEndTime());
+        assertEquals(sprintDTO.getEndTime(), sprintRepository.findById(createdSprint.getId()).orElseThrow().getEndDate());
         assertEquals(sprintDTO.getProjectID(), createdSprint.getProjectID());
         assertEquals(Boolean.FALSE, createdSprint.getActive());
         assertEquals(sprintDTO.getSprintGoal(), createdSprint.getSprintGoal());
+    }
+
+    @Test
+    public void updateSprint_updatesEndTime() {
+        Sprint sprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE));
+        SprintDTO sprintDTO = createSprint(defaultScrumProject.getId());
+        sprintDTO.setId(sprint.getId());
+        sprintDTO.setEndTime(sprintDTO.getStartTime().plusDays(14));
+
+        SprintDTO updatedSprint = sprintService.updateSprint(sprintDTO);
+
+        assertEquals(sprintDTO.getEndTime(), updatedSprint.getEndTime());
+        assertEquals(sprintDTO.getEndTime(), sprintRepository.findById(sprint.getId()).orElseThrow().getEndDate());
     }
 
     @Test

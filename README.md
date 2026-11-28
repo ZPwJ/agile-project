@@ -22,6 +22,7 @@
 - [Getting Started](#getting-started)
 - [Authentication](#authentication)
 - [API Documentation](#api-documentation)
+- [Sprint Report](#sprint-report)
 - [Useful URLs](#useful-urls)
 - [Project Structure](#project-structure)
 - [Security Notes](#security-notes)
@@ -177,3 +178,32 @@ The imported configuration defines the following realm and client:
 ### Sample accounts
 
 The realm
+
+## Sprint Report
+
+### Current endpoint
+
+`GET /api/analytics/sprint/raport/{sprintId}` returns a report for the specified sprint. It requires a bearer token. A successful request returns HTTP 200; an unknown sprint returns HTTP 404.
+
+The response contains:
+
+| Field | Meaning |
+|---|---|
+| `sprintId`, `sprintName`, `projectId` | Sprint and project identifiers and sprint name |
+| `startTime`, `endTime` | Sprint start and end dates |
+| `initialIssueCount` | Number of issues assigned when the sprint was first started, or `null` if not recorded |
+| `countIssues` | Number of issues currently assigned to the sprint |
+| `countIssuesDone` | Number of assigned issues whose status name is `DONE` |
+| `countIssuesNotDone` | Total count minus the completed count |
+| `sumVelocityDone` | Sum of estimates for issues with status `DONE` |
+| `sumVelocityNotDone` | Sum of estimates for issues without status or with a status other than `DONE` |
+
+Except for `initialIssueCount`, counts and sums use current assignments and statuses, not a historical snapshot. Missing estimates contribute zero to sums but still count as issues. Sums default to zero. Changes to the sprint scope after starting do not change `initialIssueCount`.
+
+The nullable `initial_issue_count` column is added by Hibernate's configured `ddl-auto: update` when the application starts. Existing sprints have no recorded initial count and return `null`; it cannot be reconstructed reliably. A sprint that has not been started also returns `null`. Apply an equivalent schema change separately if automatic schema updates are disabled.
+
+Stopping a sprint currently removes it and detaches its issues; its report is therefore no longer available. This endpoint does not retain final report snapshots.
+
+### Tests
+
+Run the backend tests with `mvn test`.

@@ -25,6 +25,8 @@ public class SprintRaportDTOMapper {
                .sprintId(sprintRaport.getId())
                .sprintName(sprintRaport.getName())
                .startTime(sprintRaport.getStartDate())
+               .endTime(sprintRaport.getEndDate())
+               .initialIssueCount(sprintRaport.getInitialIssueCount())
                .projectId(sprintRaport.getProject().getId())
                .countIssues(countIssues)
                .countIssuesDone(countIssuesDone)

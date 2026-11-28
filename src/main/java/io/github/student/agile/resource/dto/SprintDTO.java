@@ -16,6 +16,7 @@ public class SprintDTO {
     private Integer id;
     private String name;
     private ZonedDateTime startTime;
+    private ZonedDateTime endTime;
     private Integer projectID;
     private Boolean active;
     private String sprintGoal;

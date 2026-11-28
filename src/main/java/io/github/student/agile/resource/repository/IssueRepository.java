@@ -40,9 +40,9 @@ public interface IssueRepository extends JpaRepository<Issue, Integer> {
     @Query("""
         SELECT COALESCE( SUM(i.estimation), 0 )
         FROM Issue i
-        JOIN i.issueStatus s
+        LEFT JOIN i.issueStatus s
         WHERE i.sprint.id = :sprintId
-        AND s.statusName != 'DONE'
+        AND (s.statusName IS NULL OR s.statusName != 'DONE')
     """)
     Integer sumVelocityIssuesNotDoneBySprint_Id(Integer sprintId);
 

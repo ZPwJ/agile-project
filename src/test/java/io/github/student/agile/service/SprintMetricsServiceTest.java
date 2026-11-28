@@ -14,7 +14,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class SprintMetricsServiceTest {
 
-    private final SprintMetricsService service = new SprintMetricsServiceImpl();
+    private final SprintMetricsService service = new SprintMetricsServiceImpl(sprintIDs -> {
+        throw new AssertionError("Snapshot calculation should not read events");
+    });
 
     @Test
     void emptyScopeHasZeroMetrics() {

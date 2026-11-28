@@ -14,6 +14,8 @@ import io.github.student.agile.resource.repository.SprintIssueEventRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
 import io.github.student.agile.resource.service.IssueService;
 import io.github.student.agile.resource.service.SprintEventReader;
+import io.github.student.agile.resource.service.SprintMetrics;
+import io.github.student.agile.resource.service.SprintMetricsService;
 import io.github.student.agile.resource.service.SprintService;
 import io.github.student.agile.resource.service.UserService;
 import jakarta.persistence.EntityManager;
@@ -63,6 +65,9 @@ public class SprintEventLogTest {
 
     @Autowired
     private SprintEventReader sprintEventReader;
+
+    @Autowired
+    private SprintMetricsService sprintMetricsService;
 
     @Autowired
     private SprintIssueEventRepository sprintIssueEventRepository;
@@ -415,6 +420,24 @@ public class SprintEventLogTest {
 
         assertTrue(sprintEventReader.findBySprintIDs(List.of()).isEmpty());
         assertTrue(sprintEventReader.findBySprintIDs(List.of(-10)).isEmpty());
+    }
+
+    @Test
+    public void metricsReadPersistedEventsAfterSprintEnds() {
+        Integer completed = createIssue(5);
+        Integer sprintID = startedSprintWith(completed);
+        Integer removed = createIssue(3);
+        add(sprintID, removed);
+        setEstimation(completed, 12);
+        complete(completed);
+        complete(removed);
+        remove(sprintID, removed);
+        add(sprintID, createIssue(-2));
+        sprintService.stopSprint(project.getId());
+        flushAndClear();
+
+        Sprint sprint = sprintRepository.findById(sprintID).orElseThrow();
+        assertEquals(new SprintMetrics(1, 1, 1, 5L, 0L), sprintMetricsService.calculate(sprint));
     }
 
     private Integer createPlannedSprint() {

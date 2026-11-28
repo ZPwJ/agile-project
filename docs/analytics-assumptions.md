@@ -71,6 +71,13 @@ Zmiany modelu danych realizują zadania 05 (#101: pola `startedAt`, `endedAt`) i
 - Velocity liczy się z dziennika zdarzeń, bo po zakończeniu sprintu zadania są od niego odpięte (D1, D8) — przyjęte w implementacji (PR #173 i #174), do potwierdzenia przez zespół. Samo obliczanie należy do zadania 08.
 - `COMMITTED` i `ADDED` zapisują estymację z chwili zdarzenia. `REMOVED` i `COMPLETED` kopiują estymację z ostatniego `COMMITTED` lub `ADDED` tego zadania w tym sprincie, więc velocity liczy się z wartości, z którą zadanie weszło do zakresu (D2) — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół.
 
+#### Obliczanie metryk w zadaniu #104
+
+- Serwis odtwarza zakres jednego sprintu w kolejności `occurredAt`, a przy tym samym czasie według identyfikatora zdarzenia. Dla zakończonego sprintu stan końcowy obejmuje zdarzenia do `endedAt` włącznie. Dla aktywnego sprintu wynika z historii dostępnej przy odczycie.
+- Początkowy licznik obejmuje zadania z migawki `COMMITTED`. `COMMITTED` i `ADDED` wprowadzają zadanie z zapisaną estymacją, a `COMPLETED` oznacza je jako ukończone. `REMOVED` usuwa zadanie z zakresu i z pracy ukończonej. Ponowne `ADDED` rozpoczyna nowe przypisanie z nową estymacją. Velocity obejmuje ukończone zadania pozostałe w zakresie. Brakujące i ujemne estymacje dają 0 punktów (D3, D9, D20).
+- Brak `COMMITTED` daje nieznane metryki. Wykrywalna niespójność późniejszych zmian, np. ukończenie zadania spoza zakresu, daje `null` dla metryk końcowych. Znany początkowy licznik można nadal podać (D11). Dziennik może nie ujawnić luki, jeżeli brakujące zdarzenie nie pozostawiło wykrywalnej niespójności.
+- Raport może odczytać historię pojedynczego sprintu przez wspólny serwis. Zestawienie pobiera historię zbiorczo i może przekazać zdarzenia do tej samej kalkulacji bez kolejnego zapytania. Eksport korzysta z wyniku zestawienia.
+
 ### 4.3. Burndown (WF-3)
 
 - **[WYMAGANIE]** Każdy punkt ma znacznik czasu i pozostałą pracę, a jednostka jest jednoznaczna. Punkty są chronologiczne, wartości nieujemne. Nie wolno przedstawiać wymyślonych danych jako rzeczywistych.
@@ -139,7 +146,9 @@ Zmiany modelu danych realizują zadania 05 (#101: pola `startedAt`, `endedAt`) i
 
 ## 7. Kontrakt DTO
 
-**[PROPOZYCJA]** Typy: identyfikatory `Integer`; znaczniki czasu `Instant` (ISO-8601, UTC); daty `LocalDate`; punkty i liczniki `Integer`. Znak `?` oznacza, że pole może być `null`.
+**[PROPOZYCJA]** Identyfikatory i liczniki mają typ `Integer`, znaczniki czasu `Instant` (ISO-8601, UTC), a daty `LocalDate`. Znak `?` oznacza, że pole może być `null`.
+
+Wszystkie sumy punktów (zakres, ukończone punkty, pozostałe punkty, velocity itp.) mają typ Long w raporcie, zestawieniu, burndown, burnup, porównaniu sprintów i eksporcie CSV, natomiast typ pojedynczej estymacji zadania pozostaje zgodny z encją.
 
 | DTO | Pola |
 |---|---|

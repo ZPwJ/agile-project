@@ -93,6 +93,8 @@ Zmiany modelu danych realizują zadania 05 (#101: pola `startedAt`, `endedAt`) i
 - **[WYMAGANIE]** Wyniki są deterministyczne dla tego samego stanu danych. Raporty nie łączą zadań z różnych sprintów ani projektów.
 - **[PROPOZYCJA]** Pusty sprint: liczniki i sumy punktów wynoszą 0.
 - **[PROPOZYCJA]** Brak sprintów spełniających warunki: pusta lista `sprints`.
+- Metryki, których nie da się wiarygodnie odtworzyć, zwracają `null` (D11) — uzgodnione z Oleksandrem w komentarzu do #172.
+- Przy obliczeniach ujemna estymacja jest traktowana jak 0, także wartość już zapisana w zdarzeniach (D20) — uzgodnione z Oleksandrem w komentarzu do #172. Walidacja nowych wartości to osobna sprawa dla #99.
 
 ## 5. Zestawienie, filtry i CSV
 
@@ -156,7 +158,7 @@ Znaczenie pól:
 |---|---|
 | `status` | `ACTIVE` albo `COMPLETED` (D13) |
 | `unit` | `STORY_POINTS` |
-| `historyAvailable` | czy sprint ma zapisaną historię; gdy `false`, metryki mogą być `null` (D11) |
+| `historyAvailable` | czy sprint ma zapisaną historię (D11). Metryki, których nie da się wiarygodnie odtworzyć, są `null` — uzgodnione z Oleksandrem w komentarzu do #172 |
 | `endedAt` | `null` dla sprintu aktywnego |
 | `initialIssueCount` | liczba zadań w zakresie na starcie sprintu |
 | `completedIssueCount`, `uncompletedIssueCount` | liczba zadań ukończonych i nieukończonych (D9) |
@@ -203,7 +205,7 @@ W CSV kolumna `projectID` pochodzi z `SprintComparisonDTO.projectID`.
 - Sprint zakończony po wdrożeniu PR #173, a przed wdrożeniem PR #174, nie zachowuje składu.
 - Zmiana estymacji po wejściu zadania do zakresu nie wpływa na raport tego sprintu.
 - Zadania z innego projektu lub o statusie `DONE`, dodane do sprintów przed PR #174, nie są poprawiane.
-- Ujemna estymacja jest nadal przyjmowana i może dać ujemne sumy (D20).
+- Ujemna estymacja jest nadal przyjmowana przy zapisie; w obliczeniach jest traktowana jak 0 (D20).
 
 ### Kwestie do ustalenia i potwierdzenia
 
@@ -221,7 +223,7 @@ W CSV kolumna `projectID` pochodzi z `SprintComparisonDTO.projectID`.
 | D8 | Czy zadania `DONE` zostają przypięte do zakończonego sprintu. | Zadania `DONE` są odpinane przy zakończeniu jak dotąd; skład sprintu wynika z dziennika — przyjęte w implementacji (PR #173 i #174), do potwierdzenia przez zespół. |
 | D9 | Liczniki przy zmianach zakresu. | Początkowa = `COMMITTED`; ukończone i nieukończone z zakresu na końcu, bez usuniętych. |
 | D10 | Reguła 2 w WF-3 mówi „początkowa minus ukończona”, a koncepcja „zakres w chwili t minus ukończona”. | Stosować koncepcję i to uzasadnić: przy stałym zakresie obie dają to samo. |
-| D11 | Sprint bez historii (aktywny w chwili wdrożenia): które punkty są wiarygodne i co zwraca raport. | Historia jest dostępna, gdy sprint ma co najmniej jedno `COMMITTED` — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół. Otwarte: co zwraca raport bez historii (propozycja: pusta lista punktów, metryki `null`). |
+| D11 | Sprint bez historii (aktywny w chwili wdrożenia): które punkty są wiarygodne i co zwraca raport. | Metryki, których nie da się wiarygodnie odtworzyć, są `null` — uzgodnione z Oleksandrem w komentarzu do #172. Historia jest dostępna, gdy sprint ma co najmniej jedno `COMMITTED` — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół. Otwarte: które punkty wykresu zwracać bez historii (propozycja: pusta lista) |
 | D12 | Burndown i burnup sprintu nieuruchomionego. | 409, jak raport. |
 | D13 | Wartości `status` i raport sprintu aktywnego. | `ACTIVE`, `COMPLETED`; raport aktywnego dozwolony. |
 | D14 | Format punktów wykresu, bieżący dzień sprintu aktywnego, powtarzalność wyniku (WNF-4). | `timestamp`: start, końce dni, „teraz”; w testach wstrzykiwany zegar. |
@@ -230,7 +232,7 @@ W CSV kolumna `projectID` pochodzi z `SprintComparisonDTO.projectID`.
 | D17 | Uprawnienia do raportów. Członek dodany po e-mailu nie jest dziś rozpoznawany, bo liczy się login. | Uczestnicy projektu, inni 403. |
 | D18 | Kto naprawia błędy bez przypisanego Issue: zadanie z innego projektu można dodać do sprintu (WNF-4); brak kontroli członkostwa w istniejących endpointach; usunięcie projektu, którego sprint ma zadania, kończy się błędem. | Zadanie z innego projektu: przejęte przez zadanie 06, dodanie jest odrzucane — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół. Otwarte, bez propozycji: kontrola członkostwa i usuwanie projektu ze sprintem z zadaniami. |
 | D19 | Nazwy pól: `sprintID` jak w kodzie czy `sprintId` jak w opisach #103–#109. | `sprintID`, `projectID`. |
-| D20 | Ujemna estymacja jest dziś przyjmowana. | Odrzucać przy zapisie; wskazać zadanie. |
+| D20 | Ujemna estymacja jest dziś przyjmowana. | Przy obliczeniach traktowana jak 0, także w zapisanych zdarzeniach — uzgodnione z Oleksandrem w komentarzu do #172. Otwarte: odrzucanie nowych wartości przy zapisie (#99) |
 | D21 | Nazwy pól błędu i klasy wyjątków. | Uzgodnić z wykonawcą zadania 03. |
 
 ## 10. Powiązanie z wymaganiami

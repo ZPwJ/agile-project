@@ -33,6 +33,7 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.IMP
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_NOT_ACTIVE;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_PRIORITY_DOES_NOT_EXISTS;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_SPRINT_CHANGED_MEANWHILE;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_TYPE_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.NULL_IDENTIFIER;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
@@ -138,8 +139,10 @@ public class IssueServiceImpl implements IssueService{
     @Override
     public void deleteIssue(Integer issueID) {
 
+        Optional<Integer> lockedSprintID = lockSprintOf(issueID);
         Issue issue = issueRepository.findById(issueID)
                 .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
+        checkSprintIsLocked(issue, lockedSprintID);
 
         Integer projectID = issue.getProjectID();
         if (isNull(projectID)) {
@@ -253,9 +256,11 @@ public class IssueServiceImpl implements IssueService{
     @Override
     public void changeIssueStatus(Integer issueID, Integer statusID) {
 
+        Optional<Integer> lockedSprintID = lockSprintOf(issueID);
         Issue updated = issueRepository
                 .findById(ofNullable(issueID).orElseThrow(NullIdentifierException::new))
                 .orElseThrow(() -> new IllegalArgumentException(ISSUE_DOES_NOT_EXISTS));
+        checkSprintIsLocked(updated, lockedSprintID);
 
         Optional<Sprint> issueSprint = ofNullable(updated.getSprint());
         if (issueSprint.isEmpty()) {
@@ -278,6 +283,22 @@ public class IssueServiceImpl implements IssueService{
 
         if (DONE.getStatusID().equals(newStatus.getId())) {
             sprintEventRecorder.recordCompleted(issueSprint.get().getId(), updated);
+        }
+    }
+
+    private Optional<Integer> lockSprintOf(Integer issueID) {
+
+        Optional<Integer> sprintID = issueRepository.findSprintIDByIssueID(issueID);
+        sprintID.ifPresent(sprintRepository::findByIdForUpdate);
+        return sprintID;
+    }
+
+    // the issue may have been moved to another sprint before the lock was granted
+    private void checkSprintIsLocked(Issue issue, Optional<Integer> lockedSprintID) {
+
+        Optional<Integer> currentSprintID = ofNullable(issue.getSprint()).map(Sprint::getId);
+        if (currentSprintID.isPresent() && !currentSprintID.equals(lockedSprintID)) {
+            throw new RuntimeException(ISSUE_SPRINT_CHANGED_MEANWHILE);
         }
     }
 

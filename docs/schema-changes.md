@@ -77,23 +77,32 @@ Zakończenie sprintu nie zapisuje zdarzeń, choć Issue #102 wymienia `stopSprin
 - Praca ukończona: suma `COMPLETED`. Usunięcie ukończonego zadania odejmuje je także od pracy ukończonej.
 - `REMOVED` i `COMPLETED` mają estymację z ostatniego `COMMITTED` lub `ADDED` tego zadania w tym sprincie, nie bieżącą. Dzięki temu praca ukończona nie przekracza zakresu.
 - Historię sprintu uznajemy za dostępną, gdy ma co najmniej jedno zdarzenie `COMMITTED`.
-- Dla zakończonego sprintu pomijamy zdarzenia z `occurred_at` późniejszym niż `sprint.ended_at`. `SprintEventReader` zwraca wszystkie zdarzenia, więc ten filtr należy do czytającego.
+- Dla zakończonego sprintu pomijamy zdarzenia z `occurred_at` późniejszym niż `sprint.ended_at`. `SprintEventReader` zwraca wszystkie zdarzenia, więc ten filtr należy do czytającego. Dzięki blokadzie sprintu (niżej) takie zdarzenia nie powinny już powstawać; filtr zostaje jako zabezpieczenie dla danych zapisanych przed jej wprowadzeniem i dla operacji bez blokady.
 - Odczyt: `SprintEventReader.findBySprintIDs`, jednym zapytaniem, rosnąco po czasie i identyfikatorze.
 
-### Zakończenie sprintu równoległe ze zmianą statusu
+### Równoległe zmiany sprintu
 
-`ended_at` jest pobierane na początku operacji zakończenia, przed odczytem zadań, aby zdarzenia zapisane w trakcie kończenia wypadały po nim i czytający mogli je pominąć według powyższej reguły. To zawęża wyścig, ale go nie usuwa. Z analizy kodu (nie odtworzone testem) wynika, że wygrywa transakcja zatwierdzona później:
+Poniższe operacje najpierw blokują wiersz sprintu (blokada pesymistyczna, w PostgreSQL `SELECT ... FOR NO KEY UPDATE`), a dopiero potem czytają jego zadania:
 
-- jeśli później zatwierdzi się zakończenie sprintu, a przejście do `DONE` dostało czas sprzed jego rozpoczęcia, zadanie wraca do backlogu jako `TO_DO`, ale `COMPLETED` zostaje i liczy się jako praca ukończona,
-- jeśli później zatwierdzi się zmiana statusu, zadanie zostaje jako `DONE` przypisane do zakończonego sprintu.
+- zakończenie sprintu,
+- każda zmiana statusu zadania,
+- dodanie zadania do sprintu i usunięcie go ze sprintu,
+- usunięcie zadania z systemu,
+- usunięcie sprintu.
 
-Alternatywą, której nie wdrożono, jest blokada pesymistyczna wiersza sprintu (`SELECT ... FOR UPDATE`). Usuwa oba przypadki, ale:
+Druga operacja na tym samym sprincie czeka na zakończenie pierwszej i widzi jej wynik. Przejście do `DONE` równoległe z zakończeniem sprintu albo zdąży przed nim i liczy się jako ukończone, albo zostaje odrzucone. `ended_at` jest pobierane po założeniu blokady, więc zdarzenia wcześniejszych operacji nie są od niego późniejsze. Operacje z listy zakładają blokadę sprintu przed zmianą zadań, w tej samej kolejności, dzięki czemu nie zakleszczają się z zakończeniem.
 
-- trzeba jej użyć we wszystkich operacjach zmieniających sprint lub jego zadania, przed odczytem stanu,
-- dodaje zapytanie do każdej operacji i szereguje zmiany w obrębie sprintu,
-- wymaga stałej kolejności blokad, inaczej grozi zakleszczeniem,
-- wymaga testu dwóch równoległych transakcji,
-- nie chroni przed dwoma jednoczesnymi uruchomieniami sprintów w projekcie.
+Skutki:
+
+- zmiany w obrębie jednego sprintu wykonują się po kolei,
+- PostgreSQL domyślnie czeka na blokadę bez limitu czasu (transakcje są krótkie),
+- gdy zadanie zostanie w tym czasie przeniesione do innego sprintu, zmiana statusu i usunięcie zadania są odrzucane i trzeba je powtórzyć.
+
+Poza blokadą pozostają (wnioski z analizy kodu, nie odtworzone testem):
+
+- uruchomienie sprintu: zadanie dodane równocześnie ze startem może trafić do sprintu bez `COMMITTED` i `ADDED`, a dwa jednoczesne uruchomienia w jednym projekcie mogą oba się udać,
+- edycja zadania i przypisywanie osoby: zapisują cały wiersz zadania, więc wykonane równocześnie z zakończeniem sprintu mogą przywrócić zadaniu poprzedni sprint i status,
+- usunięcie z systemu zadania, które w tej samej chwili jest dodawane do sprintu.
 
 ### Ograniczenia
 

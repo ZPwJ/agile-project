@@ -119,7 +119,7 @@ class SprintComparisonRestControllerIntegrationTest {
     void invalidDateReturns400WithReadableReason() throws Exception {
         compare(project.getId(), "member", "from", "abc")
                 .andExpect(status().isBadRequest())
-                .andExpect(status().reason("Invalid date 'from': 'abc'. Expected format YYYY-MM-DD"));
+                .andExpect(jsonPath("$.message").value("Invalid date 'from': 'abc'. Expected format YYYY-MM-DD"));
     }
 
     @Test
@@ -181,7 +181,7 @@ class SprintComparisonRestControllerIntegrationTest {
     void exportReportsTheSameErrorsAsTheComparison() throws Exception {
         compareExport(project.getId(), "member", "from", "abc")
                 .andExpect(status().isBadRequest())
-                .andExpect(status().reason("Invalid date 'from': 'abc'. Expected format YYYY-MM-DD"));
+                .andExpect(jsonPath("$.message").value("Invalid date 'from': 'abc'. Expected format YYYY-MM-DD"));
         compareExport(-1, "member").andExpect(status().isNotFound());
         compareExport(project.getId(), "outsider").andExpect(status().isForbidden());
         mvc.perform(get(EXPORT_URL, project.getId())).andExpect(status().isUnauthorized());
@@ -191,7 +191,7 @@ class SprintComparisonRestControllerIntegrationTest {
     void fromLaterThanToReturns400WithReadableReason() throws Exception {
         compare(project.getId(), "member", "from", "2026-12-01", "to", "2026-11-01")
                 .andExpect(status().isBadRequest())
-                .andExpect(status().reason("'from' (2026-12-01) must not be later than 'to' (2026-11-01)"));
+                .andExpect(jsonPath("$.message").value("'from' (2026-12-01) must not be later than 'to' (2026-11-01)"));
     }
 
     @Test

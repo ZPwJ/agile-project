@@ -40,7 +40,7 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISS
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_PRIORITY_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_SPRINT_CHANGED_MEANWHILE;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_TYPE_DOES_NOT_EXISTS;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.NULL_IDENTIFIER;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.NEGATIVE_ESTIMATION;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_ID_EMPTY;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
@@ -75,6 +75,8 @@ public class IssueServiceImpl implements IssueService{
 
     @Override
     public IssueDTO createIssue(IssueMRO issueDTO) {
+
+        validateEstimation(issueDTO.getEstimation());
 
         Project project = projectRepository.findById(issueDTO.getProjectID())
                 .orElseThrow(() -> new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS));
@@ -118,6 +120,8 @@ public class IssueServiceImpl implements IssueService{
 
     @Override
     public IssueDTO updateIssue(IssueMRO issueDTO) {
+
+        validateEstimation(issueDTO.getEstimation());
 
         Issue updated = issueRepository.findById(
                 ofNullable(issueDTO.getIssueID()).orElseThrow(
@@ -318,5 +322,12 @@ public class IssueServiceImpl implements IssueService{
             return false;
         }
         else return isNaturalFlow || isBackFromCodeReviewToInProgress || isBackFromTestsToInProgress;
+    }
+
+    /** A missing estimation is allowed; a negative one would give negative sprint metrics. */
+    private static void validateEstimation(Integer estimation) {
+        if (nonNull(estimation) && estimation < 0) {
+            throw new InvalidRequestException(NEGATIVE_ESTIMATION);
+        }
     }
 }

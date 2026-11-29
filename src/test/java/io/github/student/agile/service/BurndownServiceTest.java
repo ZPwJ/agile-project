@@ -9,6 +9,7 @@ import io.github.student.agile.resource.dto.BurndownPointDTO;
 import io.github.student.agile.resource.dto.UserDTO;
 import io.github.student.agile.resource.repository.SprintRepository;
 import io.github.student.agile.resource.service.BurndownServiceImpl;
+import io.github.student.agile.resource.service.SprintChartService;
 import io.github.student.agile.resource.service.SprintEventReader;
 import io.github.student.agile.resource.service.SprintMetricsServiceImpl;
 import io.github.student.agile.resource.service.SprintReportAccess;
@@ -149,8 +150,8 @@ class BurndownServiceTest {
         UserService users = mock(UserService.class);
         when(users.getCurrentLoggedUser()).thenReturn(UserDTO.builder().uuid("owner").build());
         SprintEventReader reader = ids -> events;
-        return new BurndownServiceImpl(new SprintReportAccess(sprints, users), reader,
-                new SprintMetricsServiceImpl(reader), clock);
+        return new BurndownServiceImpl(new SprintChartService(new SprintReportAccess(sprints, users),
+                reader, new SprintMetricsServiceImpl(reader), clock));
     }
 
     private SprintIssueEvent event(int id, int issueID, SprintIssueEventType type, Integer estimation, Instant time) {

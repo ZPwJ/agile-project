@@ -14,6 +14,7 @@ import io.github.student.agile.resource.dto.SprintDTO;
 import io.github.student.agile.resource.dto.SprintReportDTO;
 import io.github.student.agile.resource.dto.SprintSummaryDTO;
 import io.github.student.agile.resource.dto.request.IssueMRO;
+import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.SprintIssueEventRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
 import io.github.student.agile.resource.service.SprintEventReader;
@@ -95,6 +96,8 @@ class SprintAnalyticsIntegrationTest {
     @Autowired
     private SprintRepository sprints;
     @Autowired
+    private IssueRepository issues;
+    @Autowired
     private SprintEventReader eventReader;
     @Autowired
     private SprintIssueEventRepository events;
@@ -121,7 +124,10 @@ class SprintAnalyticsIntegrationTest {
         int second = createIssue(projectID, OWNER, "Second", Integer.MAX_VALUE);
         int recycled = createIssue(projectID, OWNER, "Recycled", 2);
         int removed = createIssue(projectID, OWNER, "Removed after DONE", 7);
-        int negative = createIssue(projectID, OWNER, "Negative", -3);
+        int negative = createIssue(projectID, OWNER, "Negative", null);
+        // Seed a legacy estimation without depending on the API accepting negative values.
+        issues.findById(negative).orElseThrow().setEstimation(-3);
+        issues.flush();
         int unestimated = createIssue(projectID, OWNER, "Unestimated", null);
         for (int issueID : List.of(first, second, recycled, removed, negative, unestimated)) {
             addIssue(sprintID, issueID, OWNER, START);
@@ -148,6 +154,7 @@ class SprintAnalyticsIntegrationTest {
                 read(dayFilter(get(COMPARISON, projectID)), OWNER, SprintComparisonDTO.class).sprints());
 
         stopSprint(projectID, OWNER, END);
+        assertEquals(List.of("COMMITTED:-3"), historyFor(sprintID, negative));
         assertEquals(List.of("COMMITTED:2", "REMOVED:2", "ADDED:11"), historyFor(sprintID, recycled));
         assertEquals(List.of("COMMITTED:7", "COMPLETED:7", "REMOVED:7"), historyFor(sprintID, removed));
         assertEquals(List.of("COMMITTED:2147483647", "COMPLETED:2147483647"), historyFor(sprintID, first));

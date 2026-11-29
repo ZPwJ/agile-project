@@ -134,7 +134,29 @@ Poniższe reguły, w tym D10, D11, D12 i D14 w zakresie burndown, są przyjęte 
 - **[WYMAGANIE]** Filtrowanie co najmniej po projekcie i przedziale dat. Parametry są walidowane, błędny przedział daje czytelny błąd, a dane innych projektów nie są zwracane. Reguła jest udokumentowana i przetestowana.
 - **[UZGODNIONE]** Filtr obejmuje sprinty nachodzące na przedział [`from`, `to`]. Sprint aktywny trwa do chwili bieżącej.
 - **[PROPOZYCJA]** Zły format daty albo `from` późniejsze niż `to`: 400.
-- **[DO USTALENIA]** Typ parametrów, granice, brak jednej z dat, sprinty bez `startedAt`: D16.
+
+#### Reguła filtra w zadaniu #108
+
+Rozstrzyga D16. Przyjęte w implementacji (#108), do potwierdzenia przez zespół.
+
+- `from` i `to` to dni kalendarzowe UTC w formacie `YYYY-MM-DD`. Oba parametry są opcjonalne, a brak jednego zostawia tę stronę przedziału otwartą. Bez obu parametrów zestawienie jest takie samo jak w #107.
+- Obie granice są włączne: `from` zaczyna się o 00:00 UTC, `to` kończy o 23:59:59.999999999 UTC.
+- Sprint wchodzi do wyniku, gdy `startedAt ≤ koniec dnia to` i `koniec sprintu ≥ początek dnia from`. Koniec zakończonego sprintu to `endedAt`, a aktywnego chwila bieżąca.
+- Sprint bez `startedAt` (starsze dane) wchodzi tylko wtedy, gdy nie podano żadnej granicy, bo nie da się go umieścić w czasie.
+- Filtr nie zmienia kolejności (5.1) ani nie dodaje zapytań: sprinty są filtrowane po odczycie, a zdarzenia czytane jednym zapytaniem tylko dla pasujących sprintów.
+- Parametry są sprawdzane przed odczytem projektu, więc zły parametr daje 400 także dla nieistniejącego projektu.
+- Komunikaty 400: `Invalid date 'from': 'abc'. Expected format YYYY-MM-DD` oraz `'from' (2026-12-01) must not be later than 'to' (2026-11-01)`. Format odpowiedzi to domyślny format błędu Spring Boot (`timestamp`, `status`, `error`, `message`, `path`), dopóki wspólny format z #99 nie zostanie dodany.
+
+Przykłady dla `from=2026-11-01&to=2026-11-30`:
+
+| Sprint | Wynik | Powód |
+|---|---|---|
+| 18.10 – 1.11 16:00 | tak | kończy się w dniu `from` |
+| 18.10 – 31.10 23:59:59 | nie | kończy się przed początkiem dnia `from` |
+| 30.11 08:00 – 14.12 | tak | zaczyna się w dniu `to` |
+| 1.12 00:00 – 14.12 | nie | zaczyna się po końcu dnia `to` |
+| 25.10 – 10.12 | tak | obejmuje cały przedział |
+| aktywny od 20.11 | tak | trwa do chwili bieżącej |
 
 ### 5.3. Eksport CSV (WF-7)
 
@@ -254,7 +276,7 @@ W CSV kolumna `projectID` pochodzi z `SprintComparisonDTO.projectID`.
 | D13 | Wartości `status` i raport sprintu aktywnego. | `ACTIVE`, `COMPLETED`; raport aktywnego dozwolony. |
 | D14 | Format punktów wykresu, bieżący dzień sprintu aktywnego, powtarzalność wyniku (WNF-4). | Burndown zwraca `timestamp` dla startu, końców dni UTC i ostatniej chwili okresu. Dla sprintu aktywnego używa wstrzykiwanego zegara (sekcja 4.3) — przyjęte w implementacji (PR #179), do potwierdzenia przez zespół. Burnup stosuje te same znaczniki czasu (#106). |
 | D15 | CSV: separator, nazwy nagłówków, nazwa pliku, puste daty, BOM. | Przecinek i CRLF (RFC 4180); nagłówki jak pola DTO; pusta wartość dla braku daty. Nazwa pliku i BOM bez propozycji. |
-| D16 | Filtr dat: data czy data z godziną, granice, tylko `from` albo tylko `to`, sprinty bez `startedAt` i ich miejsce w kolejności. | Daty UTC, granice włącznie, oba parametry opcjonalne; sprinty bez `startedAt` poza filtrem i na końcu listy. |
+| D16 | Filtr dat: data czy data z godziną, granice, tylko `from` albo tylko `to`, sprinty bez `startedAt` i ich miejsce w kolejności. | Daty UTC (`YYYY-MM-DD`), granice włącznie, oba parametry opcjonalne; sprinty bez `startedAt` poza filtrem, a bez filtra na końcu listy — przyjęte w implementacji (#108), do potwierdzenia przez zespół. Reguła: sekcja 5.2. |
 | D17 | Uprawnienia do raportów. Członek dodany po e-mailu nie jest dziś rozpoznawany, bo liczy się login. | Uczestnicy projektu, inni 403. |
 | D18 | Kto naprawia błędy bez przypisanego Issue: zadanie z innego projektu można dodać do sprintu (WNF-4); brak kontroli członkostwa w istniejących endpointach; usunięcie projektu, którego sprint ma zadania, kończy się błędem. | Zadanie z innego projektu: przejęte przez zadanie 06, dodanie jest odrzucane — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół. Otwarte, bez propozycji: kontrola członkostwa i usuwanie projektu ze sprintem z zadaniami. |
 | D19 | Nazwy pól: `sprintID` jak w kodzie czy `sprintId` jak w opisach #103–#109. | `sprintID`, `projectID`. |

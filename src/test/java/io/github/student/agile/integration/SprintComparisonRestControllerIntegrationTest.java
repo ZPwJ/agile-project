@@ -27,18 +27,22 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Set;
 
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.COMMITTED;
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.COMPLETED;
+import static org.hamcrest.Matchers.contains;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @Transactional
@@ -51,6 +55,7 @@ class SprintComparisonRestControllerIntegrationTest {
 
     private static final String URL = "/api/report/project/{projectID}/sprints";
     private static final Instant START = Instant.parse("2026-11-28T10:00:00Z");
+    private static final Instant NOW = Instant.parse("2026-12-20T12:00:00Z");
     private static final long DAY = 86_400;
 
     @Autowired
@@ -67,12 +72,52 @@ class SprintComparisonRestControllerIntegrationTest {
     private EntityManager entityManager;
     @MockBean
     private JwtDecoder jwtDecoder;
+    @MockBean
+    private Clock clock;
 
     private Project project;
 
     @BeforeEach
     void setUp() {
+        when(clock.instant()).thenReturn(NOW);
         project = saveProject("G3", "owner", "member");
+    }
+
+    @Test
+    void dateFilterKeepsSprintsOverlappingTheRangeIncludingBoundaryDaysAndTheActiveSprint() throws Exception {
+        Sprint endsOnFromDay = saveSprint(project, "Ends 1 Nov", false, true,
+                Instant.parse("2026-10-18T08:00:00Z"), Instant.parse("2026-11-01T16:00:00Z"));
+        saveSprint(project, "Ends 31 Oct", false, true,
+                Instant.parse("2026-10-18T08:00:00Z"), Instant.parse("2026-10-31T23:59:59Z"));
+        Sprint active = saveSprint(project, "Active", true, false, Instant.parse("2026-11-20T08:00:00Z"), null);
+        Sprint startsOnToDay = saveSprint(project, "Starts 30 Nov", false, true,
+                Instant.parse("2026-11-30T08:00:00Z"), Instant.parse("2026-12-14T16:00:00Z"));
+        saveSprint(project, "Starts 1 Dec", false, true,
+                Instant.parse("2026-12-01T00:00:00Z"), Instant.parse("2026-12-14T16:00:00Z"));
+        saveSprint(project, "Legacy", false, true, null, Instant.parse("2026-11-15T16:00:00Z"));
+        Project other = saveProject("Other", "other-owner", "member");
+        saveSprint(other, "Other project", false, true,
+                Instant.parse("2026-11-03T08:00:00Z"), Instant.parse("2026-11-17T16:00:00Z"));
+
+        compare(project.getId(), "member", "from", "2026-11-01", "to", "2026-11-30")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.projectID").value(project.getId()))
+                .andExpect(jsonPath("$.sprints[*].sprintID",
+                        contains(endsOnFromDay.getId(), active.getId(), startsOnToDay.getId())));
+    }
+
+    @Test
+    void invalidDateReturns400WithReadableReason() throws Exception {
+        compare(project.getId(), "member", "from", "abc")
+                .andExpect(status().isBadRequest())
+                .andExpect(status().reason("Invalid date 'from': 'abc'. Expected format YYYY-MM-DD"));
+    }
+
+    @Test
+    void fromLaterThanToReturns400WithReadableReason() throws Exception {
+        compare(project.getId(), "member", "from", "2026-12-01", "to", "2026-11-01")
+                .andExpect(status().isBadRequest())
+                .andExpect(status().reason("'from' (2026-12-01) must not be later than 'to' (2026-11-01)"));
     }
 
     @Test
@@ -210,10 +255,15 @@ class SprintComparisonRestControllerIntegrationTest {
         return START.plusSeconds(days * DAY);
     }
 
-    private ResultActions compare(int projectID, String username) throws Exception {
+    /** @param params alternating query parameter names and values */
+    private ResultActions compare(int projectID, String username, String... params) throws Exception {
         String token = "token-for-" + username;
         when(jwtDecoder.decode(token)).thenReturn(Jwt.withTokenValue(token)
                 .header("alg", "RS256").subject(username).claim("preferred_username", username).build());
-        return mvc.perform(get(URL, projectID).header(AUTHORIZATION, "Bearer " + token));
+        MockHttpServletRequestBuilder request = get(URL, projectID).header(AUTHORIZATION, "Bearer " + token);
+        for (int i = 0; i < params.length; i += 2) {
+            request.param(params[i], params[i + 1]);
+        }
+        return mvc.perform(request);
     }
 }

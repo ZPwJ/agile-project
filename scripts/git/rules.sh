@@ -12,7 +12,11 @@ AI_ATTRIBUTION_REGEX="co-authored-by:.*(claude|anthropic|codex|openai|chatgpt|gp
 SECRET_REGEX="-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|sk-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"
 
 fail() {
-  printf '\033[31m✖ %s\033[0m\n' "$1" >&2
+  if [ -t 2 ]; then
+    printf '\033[31m✖ %s\033[0m\n' "$1" >&2
+  else
+    printf '✖ %s\n' "$1" >&2
+  fi
   exit 1
 }
 

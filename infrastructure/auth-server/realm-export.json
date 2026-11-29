@@ -8,7 +8,7 @@
       "name": "Agile Project Server",
       "enabled": true,
       "publicClient": false,
-      "secret": "agile-project-secret",
+      "secret": "${AUTH_SERVER_CLIENT_SECRET}",
       "serviceAccountsEnabled": true,
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": true,
@@ -41,7 +41,7 @@
       "credentials": [
         {
           "type": "password",
-          "value": "admin123",
+          "value": "${AGILE_ADMIN_PASSWORD}",
           "temporary": false
         }
       ],
@@ -59,7 +59,7 @@
       "credentials": [
         {
           "type": "password",
-          "value": "dev123",
+          "value": "${AGILE_DEVELOPER_PASSWORD}",
           "temporary": false
         }
       ],

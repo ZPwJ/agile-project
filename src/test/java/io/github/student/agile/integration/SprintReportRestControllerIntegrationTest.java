@@ -47,6 +47,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class SprintReportRestControllerIntegrationTest {
 
     private static final String URL = "/api/report/sprint/{sprintID}";
+    private static final String BURNDOWN_URL = URL + "/burndown";
     private static final Instant START = Instant.parse("2026-11-28T10:00:00Z");
     private static final Instant END = START.plusSeconds(60);
 
@@ -151,6 +152,67 @@ class SprintReportRestControllerIntegrationTest {
         mvc.perform(get(URL, sprint.getId())).andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void burndownUsesPersistedHistoryAndActualEnd() throws Exception {
+        Sprint sprint = saveSprint(false, true, START, END);
+        record(sprint, 1, COMMITTED, Integer.MAX_VALUE, START);
+        record(sprint, 2, COMMITTED, Integer.MAX_VALUE, START);
+        record(sprint, 1, COMPLETED, 1, END);
+        record(sprint, 3, ADDED, 13, END.plusSeconds(1));
+        Sprint other = saveSprint(false, true, START, END);
+        record(other, 9, COMMITTED, 99, START);
+
+        request(BURNDOWN_URL, sprint.getId(), "member").andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {
+                          "sprintID": %d, "unit": "STORY_POINTS", "historyAvailable": true,
+                          "points": [
+                            {"timestamp": "%s", "remainingPoints": 4294967294},
+                            {"timestamp": "%s", "remainingPoints": 2147483647}
+                          ]
+                        }
+                        """.formatted(sprint.getId(), START, END), true));
+    }
+
+    @Test
+    void burndownWithoutCommitmentsHasNoPoints() throws Exception {
+        Sprint sprint = saveSprint(false, true, START, END);
+        record(sprint, 1, ADDED, 5, END);
+
+        request(BURNDOWN_URL, sprint.getId(), "owner").andExpect(status().isOk())
+                .andExpect(jsonPath("$.historyAvailable").value(false))
+                .andExpect(jsonPath("$.points").isEmpty());
+    }
+
+    @Test
+    void incompleteJournalPreservesTheReportFlagButCannotProduceABurndown() throws Exception {
+        Sprint sprint = saveSprint(false, true, START, END);
+        record(sprint, 1, COMMITTED, 5, START);
+        record(sprint, 2, COMPLETED, 3, END);
+
+        report(sprint.getId(), "member").andExpect(status().isOk())
+                .andExpect(jsonPath("$.historyAvailable").value(true))
+                .andExpect(jsonPath("$.initialIssueCount").value(1))
+                .andExpect(jsonPath("$.uncompletedPoints").value(nullValue()));
+        request(BURNDOWN_URL, sprint.getId(), "member").andExpect(status().isOk())
+                .andExpect(jsonPath("$.historyAvailable").value(false))
+                .andExpect(jsonPath("$.points").isEmpty());
+    }
+
+    @Test
+    void missingBurndownReturns404() throws Exception {
+        request(BURNDOWN_URL, -1, "member").andExpect(status().isNotFound());
+    }
+
+    @Test
+    void burndownUsesReportAuthorizationAndLifecycleErrors() throws Exception {
+        Sprint sprint = saveSprint(false, false, null, null);
+
+        request(BURNDOWN_URL, sprint.getId(), "owner").andExpect(status().isConflict());
+        request(BURNDOWN_URL, sprint.getId(), "outsider").andExpect(status().isForbidden());
+        mvc.perform(get(BURNDOWN_URL, sprint.getId())).andExpect(status().isUnauthorized());
+    }
+
     private Sprint saveSprint(boolean active, boolean completed, Instant startedAt, Instant endedAt) {
         return sprints.save(Sprint.builder().project(project).name("Sprint 1").active(active).isDone(completed)
                 .startDate(START.minusSeconds(600).atZone(ZoneOffset.UTC))
@@ -163,9 +225,13 @@ class SprintReportRestControllerIntegrationTest {
     }
 
     private ResultActions report(int sprintID, String username) throws Exception {
+        return request(URL, sprintID, username);
+    }
+
+    private ResultActions request(String url, int sprintID, String username) throws Exception {
         String token = "token-for-" + username;
         when(jwtDecoder.decode(token)).thenReturn(Jwt.withTokenValue(token)
                 .header("alg", "RS256").subject(username).claim("preferred_username", username).build());
-        return mvc.perform(get(URL, sprintID).header(AUTHORIZATION, "Bearer " + token));
+        return mvc.perform(get(url, sprintID).header(AUTHORIZATION, "Bearer " + token));
     }
 }

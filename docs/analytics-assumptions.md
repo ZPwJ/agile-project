@@ -47,7 +47,7 @@ Zasady z tej części są przyjęte w implementacji (PR #174), do potwierdzenia 
 
 - Dla sprintu nieaktywnego zdarzenia nie powstają (D6).
 - `stopSprint` nie zapisuje zdarzeń, inaczej niż w opisie Issue #102. Koniec historii wyznacza `endedAt`, a skład sprintu na koniec wynika ze zdarzeń.
-- Historia sprintu jest dostępna, gdy ma co najmniej jedno zdarzenie `COMMITTED` (D11).
+- Co najmniej jedno zdarzenie `COMMITTED` jest podstawą do ustawienia `historyAvailable` w raporcie #103. Burndown dodatkowo sprawdza, czy można odtworzyć całą serię (D11).
 - Usunięcie zadania przez sprint, do którego nie należy (także gdy zadanie nie ma sprintu), jest odrzucane i niczego nie zmienia (D3) — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół.
 - Reguła dla czytających (zadania 08–11): zdarzenia z `occurredAt` późniejszym niż `endedAt` zakończonego sprintu pomijać. Operacje zmieniające sprint i jego zadania blokują wiersz sprintu, więc takie zdarzenia nie powinny powstawać; reguła zostaje jako zabezpieczenie dla starszych danych i operacji bez blokady (`docs/schema-changes.md`). `SprintEventReader` jej nie egzekwuje i zwraca wszystkie zdarzenia — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół.
 
@@ -86,6 +86,14 @@ Zmiany modelu danych realizują zadania 05 (#101: pola `startedAt`, `endedAt`) i
 - **[UZGODNIONE]** Krok burndown: punkt początkowy plus jeden punkt na każdy dzień (stan na koniec dnia) od `startedAt` do `endedAt` (dla sprintu aktywnego do chwili bieżącej).
 - **[PROPOZYCJA]** Sprint bez zadań z estymacją: punkty istnieją, a pozostała praca wynosi 0.
 - **[DO USTALENIA]** Zgodność z regułą 2 z WF-3 (D10), format punktów (D14), sprint nieuruchomiony (D12).
+
+#### Obliczanie burndown w zadaniu #105
+
+- `GET /api/report/sprint/{sprintID}/burndown` zwraca `sprintID`, jednostkę `STORY_POINTS`, `historyAvailable` i listę `points`. Punkt zawiera `timestamp` (ISO-8601, UTC) i `remainingPoints` (Long).
+- Punkt startowy to suma estymacji z migawki `COMMITTED` zapisanej w `startedAt`. Następne punkty pokazują stan na koniec każdej daty UTC (ostatnia nanosekunda dnia). Ostatni punkt przypada na `endedAt` dla sprintu odczytanego jako zakończony lub na chwilę zapamiętaną przed odczytem sprintu aktywnego. Dzięki tej kolejności równoległe zakończenie sprintu nie wydłuża wykresu poza `endedAt`. Granice uwzględniają zdarzenia o dokładnie tym samym czasie. Jeżeli start i koniec wypadają w tej samej chwili, punkt startowy poprzedza punkt stanu końcowego o tym samym znaczniku.
+- Kalkulator metryk odtwarza zdarzenia w kolejności czasu i identyfikatora. Dodanie zadania zwiększa pozostałą pracę o estymację z chwili dodania, ukończenie i usunięcie nieukończonego zadania ją zmniejszają. Usunięcie ukończonego zadania odejmuje tę samą wartość od zakresu i ukończonej pracy, więc pozostała praca się nie zmienia. Ponowne dodanie rozpoczyna przypisanie z własną estymacją. Brakujące i ujemne estymacje dają 0 punktów.
+- Brak wiarygodnej migawki początkowej, brak rzeczywistych granic czasu lub wykryta niespójność dają pustą listę i `historyAvailable=false`. Przykładowo `COMPLETED` bez zdarzenia wejścia do zakresu może oznaczać brak `COMMITTED`, więc także punkt startowy i punkty sprzed wykrycia luki mogą być zaniżone. Ta sama odpowiedź dotyczy pustego sprintu bez `COMMITTED`, którego dziennik nie pozwala odróżnić od sprintu bez historii. Dziennik może nie ujawnić luk, które nie pozostawiają wykrywalnej niespójności.
+- Obowiązują zasady dostępu i błędów raportu sprintu. Nieistniejący sprint daje 404, użytkownik spoza projektu dostaje 403, a sprint przed uruchomieniem daje 409.
 
 ### 4.4. Burnup (WF-4)
 
@@ -167,7 +175,7 @@ Znaczenie pól:
 |---|---|
 | `status` | `ACTIVE` albo `COMPLETED` (D13) |
 | `unit` | `STORY_POINTS` |
-| `historyAvailable` | czy sprint ma zapisaną historię (D11). Metryki, których nie da się wiarygodnie odtworzyć, są `null` — uzgodnione z Oleksandrem w komentarzu do #172 |
+| `historyAvailable` | W #103 oznacza dostępność zapisu `COMMITTED`, a nieodtwarzalne metryki mają wartość `null`. W burndown oznacza możliwość wyznaczenia serii w wymaganym okresie na podstawie historii bez wykrytej niespójności (D11). |
 | `endedAt` | `null` dla sprintu aktywnego |
 | `initialIssueCount` | liczba zadań w zakresie na starcie sprintu |
 | `completedIssueCount`, `uncompletedIssueCount` | liczba zadań ukończonych i nieukończonych (D9) |
@@ -232,7 +240,7 @@ W CSV kolumna `projectID` pochodzi z `SprintComparisonDTO.projectID`.
 | D8 | Czy zadania `DONE` zostają przypięte do zakończonego sprintu. | Zadania `DONE` są odpinane przy zakończeniu jak dotąd; skład sprintu wynika z dziennika — przyjęte w implementacji (PR #173 i #174), do potwierdzenia przez zespół. |
 | D9 | Liczniki przy zmianach zakresu. | Początkowa = `COMMITTED`; ukończone i nieukończone z zakresu na końcu, bez usuniętych. |
 | D10 | Reguła 2 w WF-3 mówi „początkowa minus ukończona”, a koncepcja „zakres w chwili t minus ukończona”. | Stosować koncepcję i to uzasadnić: przy stałym zakresie obie dają to samo. |
-| D11 | Sprint bez historii (aktywny w chwili wdrożenia): które punkty są wiarygodne i co zwraca raport. | Metryki, których nie da się wiarygodnie odtworzyć, są `null` — uzgodnione z Oleksandrem w komentarzu do #172. Historia jest dostępna, gdy sprint ma co najmniej jedno `COMMITTED` — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół. Otwarte: które punkty wykresu zwracać bez historii (propozycja: pusta lista) |
+| D11 | Brak lub niepełna historia sprintu i znaczenie `historyAvailable` w raportach i na wykresach. | #103 zachowuje dotychczasowy kontrakt. Co najmniej jedno `COMMITTED` daje `historyAvailable=true`, a nieodtwarzalne metryki końcowe mają wartość `null`. Burndown przy wykrytej niespójności zwraca pustą listę i `historyAvailable=false` (sekcja 4.3). **Do uzgodnienia z zespołem przed ujednoliceniem kontraktu** jest rozdzielenie informacji o istnieniu zapisu startowego i możliwości odtworzenia metryk lub serii na dwa pola, z zachowaniem zgodności #103. |
 | D12 | Burndown i burnup sprintu nieuruchomionego. | 409, jak raport. |
 | D13 | Wartości `status` i raport sprintu aktywnego. | `ACTIVE`, `COMPLETED`; raport aktywnego dozwolony. |
 | D14 | Format punktów wykresu, bieżący dzień sprintu aktywnego, powtarzalność wyniku (WNF-4). | `timestamp`: start, końce dni, „teraz”; w testach wstrzykiwany zegar. |

@@ -7,12 +7,12 @@ import io.github.student.agile.resource.dto.UserDTO;
 import io.github.student.agile.resource.repository.SprintRepository;
 import io.github.student.agile.resource.service.SprintMetrics;
 import io.github.student.agile.resource.service.SprintMetricsService;
+import io.github.student.agile.resource.service.SprintReportAccess;
 import io.github.student.agile.resource.service.SprintReportServiceImpl;
 import io.github.student.agile.resource.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.server.ResponseStatusException;
@@ -44,13 +44,13 @@ class SprintReportServiceTest {
     private SprintMetricsService metricsService;
     @Mock
     private UserService userService;
-    @InjectMocks
     private SprintReportServiceImpl service;
 
     private Sprint sprint;
 
     @BeforeEach
     void setUp() {
+        service = new SprintReportServiceImpl(new SprintReportAccess(sprintRepository, userService), metricsService);
         Project project = Project.builder().id(PROJECT_ID).projectOwner("owner").userIDs(Set.of("member")).build();
         sprint = Sprint.builder().id(SPRINT_ID).name("Sprint 1").project(project).build();
     }

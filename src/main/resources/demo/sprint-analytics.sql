@@ -7,6 +7,11 @@ INSERT INTO project (projectid, backlogid, name, description, project_owner)
 VALUES (-110, -110, 'Sprint analytics demo', 'Deterministic demo dataset', 'developer@agile.local')
 ON CONFLICT (projectid) DO NOTHING;
 
+-- Project lists show only projects of their members, so the owner is added as one.
+INSERT INTO users (project_id, userids)
+SELECT -110, 'developer@agile.local'
+WHERE NOT EXISTS (SELECT 1 FROM users WHERE project_id = -110 AND userids = 'developer@agile.local');
+
 INSERT INTO sprint (sprintid, projectid, name, start_date, started_at, ended_at, active, is_done)
 VALUES
     (-1101, -110, 'Scope changes, "November"', '2026-11-02 09:00:00+00', '2026-11-02 09:00:00+00', '2026-11-06 16:00:00+00', false, true),

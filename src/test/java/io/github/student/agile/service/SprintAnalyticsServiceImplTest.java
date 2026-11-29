@@ -1,0 +1,159 @@
+package io.github.student.agile.service;
+
+import io.github.student.agile.resource.domain.Issue;
+import io.github.student.agile.resource.domain.IssueStatus;
+import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.resource.domain.dictionary.IssueStatusEnum;
+import io.github.student.agile.resource.dto.analytics.BurndownChartDTO;
+import io.github.student.agile.resource.repository.IssueRepository;
+import io.github.student.agile.resource.repository.SprintRepository;
+import io.github.student.agile.resource.service.SprintAnalyticsServiceImpl;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class SprintAnalyticsServiceImplTest {
+
+    @Mock
+    private SprintRepository sprintRepository;
+
+    @Mock
+    private IssueRepository issueRepository;
+
+    @InjectMocks
+    private SprintAnalyticsServiceImpl sprintAnalyticsService;
+
+    @Test
+    void shouldThrowNotFoundWhenSprintDoesNotExist() {
+        when(sprintRepository.findById(999)).thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> sprintAnalyticsService.getBurndownChart(999)
+        );
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+    }
+
+    @Test
+    void shouldReturnEmptyPointsWhenSprintHasNoStartDate() {
+        Sprint sprint = Sprint.builder()
+                .id(1)
+                .name("Sprint bez daty")
+                .startDate(null)
+                .build();
+
+        Issue issue = Issue.builder().estimation(5).build();
+
+        when(sprintRepository.findById(1)).thenReturn(Optional.of(sprint));
+        when(issueRepository.findAllBySprint(sprint)).thenReturn(List.of(issue));
+
+        BurndownChartDTO result = sprintAnalyticsService.getBurndownChart(1);
+
+        assertEquals(1, result.sprintId());
+        assertEquals("Sprint bez daty", result.sprintName());
+        assertEquals("STORY_POINTS", result.unit());
+        assertEquals(5, result.initialScope());
+        assertTrue(result.points().isEmpty());
+    }
+
+    @Test
+    void shouldReturnZeroRemainingWorkForEmptySprint() {
+        LocalDate start = LocalDate.now().minusDays(2);
+        Sprint sprint = Sprint.builder()
+                .id(2)
+                .name("Pusty sprint")
+                .startDate(start.atStartOfDay(ZoneId.systemDefault()))
+                .build();
+
+        when(sprintRepository.findById(2)).thenReturn(Optional.of(sprint));
+        when(issueRepository.findAllBySprint(sprint)).thenReturn(Collections.emptyList());
+
+        BurndownChartDTO result = sprintAnalyticsService.getBurndownChart(2);
+
+        assertEquals(0, result.initialScope());
+        assertEquals(3, result.points().size());
+        assertTrue(result.points().stream().allMatch(p -> p.remainingWork() == 0));
+    }
+
+    @Test
+    void shouldCalculateBurndownChronologicallyAndHandleNullEstimationsAndFallbackDate() {
+        LocalDate day1 = LocalDate.now().minusDays(2);
+        LocalDate day2 = LocalDate.now().minusDays(1);
+        LocalDate day3 = LocalDate.now();
+        ZoneId zone = ZoneId.systemDefault();
+
+        Sprint sprint = Sprint.builder()
+                .id(3)
+                .name("Sprint 3")
+                .startDate(day1.atStartOfDay(zone))
+                .build();
+
+        IssueStatus doneStatus = new IssueStatus(5, IssueStatusEnum.DONE);
+        IssueStatus inProgressStatus = new IssueStatus(2, IssueStatusEnum.IN_PROGRESS);
+
+        Issue doneDay1 = Issue.builder()
+                .estimation(5)
+                .issueStatus(doneStatus)
+                .completedAt(day1.atTime(14, 0).atZone(zone))
+                .build();
+
+        Issue doneDay2Fallback = Issue.builder()
+                .estimation(8)
+                .issueStatus(doneStatus)
+                .completedAt(null)
+                .build();
+        doneDay2Fallback.setLastModifiedDate(Date.from(day2.atTime(12, 0).atZone(zone).toInstant()));
+
+        Issue inProgress = Issue.builder()
+                .estimation(7)
+                .issueStatus(inProgressStatus)
+                .build();
+
+        Issue noEstimation = Issue.builder()
+                .estimation(null)
+                .issueStatus(doneStatus)
+                .completedAt(day1.atTime(10, 0).atZone(zone))
+                .build();
+
+        Issue negativeEstimation = Issue.builder()
+                .estimation(-3)
+                .issueStatus(inProgressStatus)
+                .build();
+
+        when(sprintRepository.findById(3)).thenReturn(Optional.of(sprint));
+        when(issueRepository.findAllBySprint(sprint))
+                .thenReturn(List.of(doneDay1, doneDay2Fallback, inProgress, noEstimation, negativeEstimation));
+
+        BurndownChartDTO result = sprintAnalyticsService.getBurndownChart(3);
+
+        assertEquals(20, result.initialScope());
+        assertEquals(3, result.points().size());
+
+        assertEquals(day1, result.points().get(0).date());
+        assertEquals(15, result.points().get(0).remainingWork());
+
+        assertEquals(day2, result.points().get(1).date());
+        assertEquals(7, result.points().get(1).remainingWork());
+
+        assertEquals(day3, result.points().get(2).date());
+        assertEquals(7, result.points().get(2).remainingWork());
+    }
+}

@@ -47,7 +47,7 @@ import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.I
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
 import static java.util.Objects.isNull;
 import static java.util.Optional.ofNullable;
-
+import java.time.ZonedDateTime;
 @Service
 @Transactional
 @RequiredArgsConstructor
@@ -266,6 +266,10 @@ public class IssueServiceImpl implements IssueService{
             throw new RuntimeException(STATUS_FLOW_ORDER_VIOLATION);
         }
         updated.setIssueStatus(newStatus);
+        updated.setIssueStatus(newStatus);
+        if (DONE.getStatusID().equals(newStatus.getId())) {
+            updated.setCompletedAt(ZonedDateTime.now());
+        }
         issueRepository.save(updated);
     }
 

@@ -39,7 +39,9 @@ class SprintFilterTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"abc", "2026-13-01", "2026-02-30", "2026-11-1", "01.11.2026", "2026-11-01T00:00:00Z", "", " "})
+    @ValueSource(strings = {"abc", "2026-13-01", "2026-02-30", "2026-11-1", "01.11.2026", "2026-11-01T00:00:00Z", "", " ",
+            // LocalDate.parse accepts signed and extended years; the API accepts only YYYY-MM-DD.
+            "-0001-01-01", "+10000-01-01", "+2026-11-01", "10000-01-01", "-2026-11-01", " 2026-11-01", "2026-11-01 "})
     void invalidFromReturnsBadRequestNamingTheParameter(String value) {
         ResponseStatusException error = assertThrows(ResponseStatusException.class, () -> SprintFilter.of(value, null));
 
@@ -54,6 +56,23 @@ class SprintFilterTest {
 
         assertEquals(BAD_REQUEST, error.getStatusCode());
         assertEquals("Invalid date 'to': 'tomorrow'. Expected format YYYY-MM-DD", error.getReason());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-0001-01-01", "+10000-01-01"})
+    void signedOrExtendedYearInToReturnsBadRequest(String value) {
+        ResponseStatusException error = assertThrows(ResponseStatusException.class, () -> SprintFilter.of(null, value));
+
+        assertEquals(BAD_REQUEST, error.getStatusCode());
+        assertEquals("Invalid date 'to': '" + value + "'. Expected format YYYY-MM-DD", error.getReason());
+    }
+
+    @Test
+    void constructorStillAcceptsExtremeDates() {
+        SprintFilter filter = new SprintFilter(LocalDate.MIN, LocalDate.MAX);
+
+        assertEquals(LocalDate.MIN, filter.from());
+        assertEquals(LocalDate.MAX, filter.to());
     }
 
     @Test

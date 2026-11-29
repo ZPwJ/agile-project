@@ -209,13 +209,31 @@ class SprintComparisonRestControllerIntegrationTest {
         assertEquals(forOneSprint, forFiveSprints);
     }
 
-    private long countStatements(Project measured, int sprintCount) throws Exception {
+    @Test
+    void activeDateFilterKeepsTheThreeStatementBudgetAndSkipsEventsOfRejectedSprints() throws Exception {
+        // Five sprints of two days each from 2026-11-28, three events per sprint (15 events in total).
+        Project measured = projectWithCompletedSprints("Filtered", 5);
+        compare(measured.getId(), "owner", "from", "2026-12-01", "to", "2026-12-03")
+                .andExpect(jsonPath("$.sprints.length()").value(2));
+
+        long unfiltered = countStatements(measured, 5);
+        // Keeps only the sprints of 30 Nov - 1 Dec and 2 - 3 Dec.
+        long filtered = countStatements(measured, 5, "from", "2026-12-01", "to", "2026-12-03");
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+
+        assertEquals(3, filtered);
+        assertEquals(unfiltered, filtered);
+        assertEquals(6, statistics.getEntityStatistics(SprintIssueEvent.class.getName()).getLoadCount(),
+                "only the events of the two matching sprints are loaded");
+    }
+
+    private long countStatements(Project measured, int sprintCount, String... params) throws Exception {
         entityManager.flush();
         entityManager.clear();
         Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         statistics.clear();
         System.out.println(">>> SQL-START sprints=" + sprintCount);
-        compare(measured.getId(), "owner").andExpect(status().isOk());
+        compare(measured.getId(), "owner", params).andExpect(status().isOk());
         long count = statistics.getPrepareStatementCount();
         System.out.println(">>> SQL-END sprints=" + sprintCount + " statements=" + count
                 + " queries=" + statistics.getQueryExecutionCount()

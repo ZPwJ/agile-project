@@ -64,7 +64,7 @@ _To be completed: velocity, burndown, burnup._
 
 ## 6. Errors
 
-Every error is returned as JSON in the same format, including `401` and errors of the CSV endpoint:
+Every error is returned as JSON in the same format, including `401`:
 
 ```json
 {

@@ -19,6 +19,16 @@ public interface SprintRepository extends JpaRepository<Sprint, Integer> {
     Optional<Sprint> findByActiveAndProject(Boolean active, Project project);
     boolean existsByNameAndProject(String name, Project project);
 
+    /**
+     * @return started (active or completed) sprints of the project in a stable order:
+     * by actual start time, then by identifier; sprints without a recorded start come last
+     */
+    @Query("""
+            select s from Sprint s
+            where s.project = :project and (s.active = true or s.isDone = true)
+            order by s.startedAt asc nulls last, s.id asc""")
+    List<Sprint> findStartedByProjectOrdered(@Param("project") Project project);
+
     // The locks below serialize changes of one sprint. Take them before reading the sprint or its issues.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from Sprint s where s.id = :id")

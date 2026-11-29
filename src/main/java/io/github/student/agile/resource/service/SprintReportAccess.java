@@ -33,7 +33,7 @@ public class SprintReportAccess {
         return sprint;
     }
 
-    private void checkProjectAccess(Project project) {
+    void checkProjectAccess(Project project) {
         String username = userService.getCurrentLoggedUser().getUuid();
         if (username == null || (!username.equals(project.getProjectOwner()) && !project.getUserIDs().contains(username))) {
             throw new ResponseStatusException(FORBIDDEN, "The sprint report is available to project members");

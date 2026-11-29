@@ -19,6 +19,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -33,6 +34,7 @@ import static io.github.student.agile.resource.domain.dictionary.SprintIssueEven
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.COMPLETED;
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.REMOVED;
 import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -61,6 +63,8 @@ class SprintReportRestControllerIntegrationTest {
     private SprintRepository sprints;
     @Autowired
     private SprintIssueEventRepository events;
+    @Autowired
+    private JdbcTemplate jdbc;
     @MockBean
     private JwtDecoder jwtDecoder;
 
@@ -69,6 +73,16 @@ class SprintReportRestControllerIntegrationTest {
     @BeforeEach
     void setUp() {
         project = projects.save(Project.builder().name("G3").projectOwner("owner").userIDs(Set.of("member")).build());
+    }
+
+    @Test
+    void defaultTestDatabaseDoesNotContainDemoData() {
+        assertEquals(0, jdbc.queryForObject("""
+                select (select count(*) from project where projectid = -110)
+                     + (select count(*) from sprint where projectid = -110)
+                     + (select count(*) from issue where projectid = -110)
+                     + (select count(*) from sprint_issue_event where sprintid between -1103 and -1101)
+                """, Integer.class));
     }
 
     @Test

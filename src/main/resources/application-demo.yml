@@ -1,0 +1,8 @@
+spring:
+    datasource:
+        url: jdbc:postgresql://localhost:5432/agiledb_demo
+    sql:
+        init:
+            data-locations:
+                - classpath:data-postgres.sql
+                - classpath:demo/sprint-analytics.sql

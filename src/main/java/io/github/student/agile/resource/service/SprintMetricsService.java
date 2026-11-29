@@ -3,6 +3,7 @@ package io.github.student.agile.resource.service;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.SprintIssueEvent;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -17,6 +18,9 @@ public interface SprintMetricsService {
 
     /** Replays events of one sprint that have already been limited to the reporting period. */
     SprintMetrics calculate(List<SprintIssueEvent> events);
+
+    /** Replays events of one sprint once, returning a snapshot for each ascending, inclusive cutoff. */
+    List<SprintMetrics> calculateAt(List<SprintIssueEvent> events, List<Instant> cutoffs);
 
     /**
      * Calculates metrics for one sprint. The map contains only issues in scope at the

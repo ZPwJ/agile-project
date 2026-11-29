@@ -118,7 +118,7 @@ Poniższe reguły, w tym D10, D11, D12 i D14 w zakresie burndown, są przyjęte 
 - **[PROPOZYCJA]** Pusty sprint: liczniki i sumy punktów wynoszą 0.
 - **[PROPOZYCJA]** Brak sprintów spełniających warunki: pusta lista `sprints`.
 - Metryki, których nie da się wiarygodnie odtworzyć, zwracają `null` (D11) — uzgodnione z Oleksandrem w komentarzu do #172.
-- Przy obliczeniach ujemna estymacja jest traktowana jak 0, także wartość już zapisana w zdarzeniach (D20) — uzgodnione z Oleksandrem w komentarzu do #172. Walidacja nowych wartości to osobna sprawa dla #99.
+- Przy obliczeniach ujemna estymacja jest traktowana jak 0, także wartość już zapisana w zdarzeniach (D20) — uzgodnione z Oleksandrem w komentarzu do #172. Nowe ujemne wartości są odrzucane przy zapisie zadania z kodem 400 (#99).
 
 ## 5. Zestawienie, filtry i CSV
 
@@ -145,7 +145,7 @@ Rozstrzyga D16. Przyjęte w implementacji (#108), do potwierdzenia przez zespó�
 - Sprint bez `startedAt` (starsze dane) wchodzi tylko wtedy, gdy nie podano żadnej granicy, bo nie da się go umieścić w czasie.
 - Filtr nie zmienia kolejności (5.1) ani nie dodaje zapytań: sprinty są filtrowane po odczycie, a zdarzenia czytane jednym zapytaniem tylko dla pasujących sprintów.
 - Parametry są sprawdzane przed odczytem projektu, więc zły parametr daje 400 także dla nieistniejącego projektu.
-- Komunikaty 400: `Invalid date 'from': 'abc'. Expected format YYYY-MM-DD` oraz `'from' (2026-12-01) must not be later than 'to' (2026-11-01)`. Format odpowiedzi to domyślny format błędu Spring Boot (`timestamp`, `status`, `error`, `message`, `path`), dopóki wspólny format z #99 nie zostanie dodany.
+- Komunikaty 400: `Invalid date 'from': 'abc'. Expected format YYYY-MM-DD` oraz `'from' (2026-12-01) must not be later than 'to' (2026-11-01)`. Format odpowiedzi to wspólny format błędu z #99 (`timestamp`, `status`, `error`, `message`, `path`), opisany w `docs/error-handling.md`.
 
 Przykłady dla `from=2026-11-01&to=2026-11-30`:
 
@@ -190,7 +190,7 @@ Rozstrzyga D15. Przyjęte w implementacji (#109), do potwierdzenia przez zespó�
 
 - **[PROPOZYCJA]** Kody: 400 niepoprawne parametry, 403 brak uprawnień, 404 brak zasobu, 409 sprint jeszcze nieuruchomiony.
 - **[PROPOZYCJA]** Raporty są dostępne dla uczestników projektu; pozostali dostają 403 (D17).
-- **[PROPOZYCJA]** Format błędów z zadania 03 (#99): czas, status, komunikat, ścieżka. Nazwy pól ustala zadanie 03 (D21).
+- Format błędów z zadania 03 (#99): `timestamp`, `status`, `error`, `message`, `path` (D21) — przyjęte w implementacji (#99), do potwierdzenia przez zespół. Szczegóły: `docs/error-handling.md`.
 - **[WYMAGANIE]** Błędy są czytelne, bez stosu wywołań i szczegółów wewnętrznych. Odpowiedzi JSON mają spójną strukturę (WNF-6).
 
 ## 7. Kontrakt DTO
@@ -250,7 +250,7 @@ W CSV kolumna `projectID` pochodzi z `SprintComparisonDTO.projectID`.
 - `SprintMetrics`: `initialIssueCount`, `completedIssueCount`, `uncompletedIssueCount`, `velocity`, `uncompletedPoints`.
 - Zestawienie pobiera zdarzenia wszystkich sprintów naraz, grupuje je i dopiero wtedy woła `SprintMetricsService`.
 - Eksport CSV korzysta z wyniku `SprintComparisonService`, więc filtry są wspólne.
-- Wyjątki dla 403, 404 i 409 pochodzą z zadania 03.
+- Serwisy analityczne zwracają 400, 403, 404 i 409 przez `ResponseStatusException`; `GlobalExceptionHandler` z zadania 03 (#99) nadaje im wspólny format błędu.
 - Kontrolery nie zawierają obliczeń (WNF-2).
 - Sygnatura `SprintMetricsService` zakłada liczenie ze zdarzeń (D1).
 
@@ -263,7 +263,7 @@ W CSV kolumna `projectID` pochodzi z `SprintComparisonDTO.projectID`.
 - Sprint zakończony po wdrożeniu PR #173, a przed wdrożeniem PR #174, nie zachowuje składu.
 - Zmiana estymacji po wejściu zadania do zakresu nie wpływa na raport tego sprintu.
 - Zadania z innego projektu lub o statusie `DONE`, dodane do sprintów przed PR #174, nie są poprawiane, a sprint z nimi się nie uruchomi.
-- Ujemna estymacja jest nadal przyjmowana przy zapisie; w obliczeniach jest traktowana jak 0 (D20).
+- Ujemna estymacja jest odrzucana przy zapisie zadania (#99), ale wartości zapisane wcześniej mogą pozostać w bazie i w zdarzeniach; w obliczeniach są traktowane jak 0 (D20).
 
 ### Kwestie do ustalenia i potwierdzenia
 
@@ -275,7 +275,7 @@ W CSV kolumna `projectID` pochodzi z `SprintComparisonDTO.projectID`.
 | D2 | Inna estymacja przy wejściu do zakresu i przy ukończeniu: pozostała praca nie spada do zera albo wychodzi ujemna. | Jedna wartość, z wejścia do zakresu: `REMOVED` i `COMPLETED` kopiują ją z ostatniego `COMMITTED` lub `ADDED`. Zmienia to ustalenie pomocnicze o wartości z chwili zdarzenia — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół. |
 | D3 | Usunięcie zadania `DONE` ze sprintu. | Zapisać `REMOVED`; przy liczeniu odjąć z zakresu i z pracy ukończonej. Usunięcie zadania przez sprint, do którego nie należy, jest odrzucane — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół. |
 | D4 | Usunięcie zadania z systemu w trakcie sprintu (#102 nie wymienia `deleteIssue`). | `deleteIssue` zadania w aktywnym sprincie zapisuje `REMOVED` dla sprintu, do którego zadanie należy; dziennik przechowuje identyfikatory bez kluczy obcych — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół. |
-| D5 | Zmiany w zakończonym sprincie (zadania, edycja, kasowanie). | Ponowne uruchomienie i dodanie zadania są odrzucane, na razie z kodem 500 — przyjęte w implementacji (PR #173), do potwierdzenia przez zespół. Otwarte: edycja i usuwanie zakończonego sprintu oraz kod 409. |
+| D5 | Zmiany w zakończonym sprincie (zadania, edycja, kasowanie). | Ponowne uruchomienie i dodanie zadania są odrzucane z kodem 409 — przyjęte w implementacji (PR #173, kod 409 z #99), do potwierdzenia przez zespół. Otwarte: edycja i usuwanie zakończonego sprintu. |
 | D6 | Zdarzenia przed startem sprintu. | Zdarzenia powstają tylko dla aktywnego sprintu; stan na starcie to `COMMITTED` — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół. |
 | D7 | Dodanie do sprintu zadania, które już jest `DONE` (API na to pozwala). | Do sprintu nie można dodać zadania o statusie `DONE` — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół. |
 | D8 | Czy zadania `DONE` zostają przypięte do zakończonego sprintu. | Zadania `DONE` są odpinane przy zakończeniu jak dotąd; skład sprintu wynika z dziennika — przyjęte w implementacji (PR #173 i #174), do potwierdzenia przez zespół. |
@@ -290,8 +290,8 @@ W CSV kolumna `projectID` pochodzi z `SprintComparisonDTO.projectID`.
 | D17 | Uprawnienia do raportów. Członek dodany po e-mailu nie jest dziś rozpoznawany, bo liczy się login. | Uczestnicy projektu, inni 403. |
 | D18 | Kto naprawia błędy bez przypisanego Issue: zadanie z innego projektu można dodać do sprintu (WNF-4); brak kontroli członkostwa w istniejących endpointach; usunięcie projektu, którego sprint ma zadania, kończy się błędem. | Zadanie z innego projektu: przejęte przez zadanie 06, dodanie jest odrzucane — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół. Otwarte, bez propozycji: kontrola członkostwa i usuwanie projektu ze sprintem z zadaniami. |
 | D19 | Nazwy pól: `sprintID` jak w kodzie czy `sprintId` jak w opisach #103–#109. | `sprintID`, `projectID`. |
-| D20 | Ujemna estymacja jest dziś przyjmowana. | Przy obliczeniach traktowana jak 0, także w zapisanych zdarzeniach — uzgodnione z Oleksandrem w komentarzu do #172. Otwarte: odrzucanie nowych wartości przy zapisie (#99) |
-| D21 | Nazwy pól błędu i klasy wyjątków. | Uzgodnić z wykonawcą zadania 03. |
+| D20 | Ujemna estymacja jest dziś przyjmowana. | Przy obliczeniach traktowana jak 0, także w zapisanych zdarzeniach — uzgodnione z Oleksandrem w komentarzu do #172. Nowe ujemne wartości są odrzucane przy zapisie zadania z kodem 400 — przyjęte w implementacji (#99), do potwierdzenia przez zespół. |
+| D21 | Nazwy pól błędu i klasy wyjątków. | Pola `timestamp`, `status`, `error`, `message`, `path`; wyjątki `ResourceNotFoundException` (404), `InvalidRequestException` (400), `ForbiddenOperationException` (403), `BusinessRuleViolationException` (409) — przyjęte w implementacji (#99), do potwierdzenia przez zespół. Szczegóły: `docs/error-handling.md`. |
 
 ## 10. Powiązanie z wymaganiami
 

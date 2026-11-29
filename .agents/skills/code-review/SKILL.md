@@ -20,7 +20,6 @@ Czytaj pełne pliki wokół zmian, nie tylko diff.
 - [ ] base = `feature/I1S-7.7-g2`
 - [ ] branch `<typ>/<imie>/<id>/<opis>`, imię z listy `piotr|czarek|bartek|kacper|michal`
 - [ ] tytuł `[<imie>] <typ>(#<id>): <opis>`, imię i ID = z brancha
-- [ ] commity `<typ>(#<id>): <opis>`, ID = z brancha
 - [ ] body zawiera `Closes #<id>`
 - [ ] zero atrybucji AI (Co-Authored-By AI, „Generated with”, 🤖)
 - [ ] PR dotyczy jednego taska; zmiany niezwiązane → do wydzielenia

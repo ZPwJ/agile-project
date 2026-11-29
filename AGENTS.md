@@ -1,137 +1,135 @@
 # AGENTS.md
 
-Zasady dla ludzi i agentów AI (Claude Code, Codex, inne). Obowiązkowe. Brak zgodności = PR odrzucony.
+Rules for humans and AI agents (Claude Code, Codex, others). Mandatory. Non-compliance = PR rejected.
 
 ## Stack
 
-- Java 21, Spring Boot 3, Maven (zawsze `./mvnw`, nigdy globalny `mvn` w skryptach), PostgreSQL, H2 w testach, Lombok, JUnit 5, Mockito.
-- Setup: `make setup`. Pełna weryfikacja: `make verify`.
+- Java 21, Spring Boot 3, Maven (always `./mvnw`, never global `mvn` in scripts), PostgreSQL, H2 in tests, Lombok, JUnit 5, Mockito.
+- Setup: `make setup`. Full verification: `make verify`.
 
-## Branch bazowy
+## Base branch
 
-- `feature/I1S-7.7-g2` = nasz **main**. Wszystkie PR-y idą do niego.
-- Zakaz commitów i pushy bezpośrednio na `feature/I1S-7.7-g2` i `main` (blokują hooki + branch protection).
-- Merge wyłącznie przez PR.
+- `feature/I1S-7.7-g2` = our **main**. All PRs target it.
+- No direct commits or pushes to `feature/I1S-7.7-g2` or `main` (blocked by hooks + branch protection).
+- Merge only via PR.
 
-## Taski — GitHub Project
+## Tasks — GitHub Project
 
-- Tablica: https://github.com/orgs/ZPwJ/projects/13
-- Task = issue w `ZPwJ/agile-project` dodane do projektu 13. **ID taska = numer issue.**
-- Najpierw task na tablicy, potem kod. Bez taska nie ma brancha.
-- Pola:
-  - `Status`: `Todo` → `In Progress` (start pracy) → `Done` (po merge).
-  - `Assignees`: osoba odpowiedzialna (też gdy wykonuje AI).
+- Board: https://github.com/orgs/ZPwJ/projects/13
+- Task = issue in `ZPwJ/agile-project` added to project 13. **Task ID = issue number.**
+- Task on the board first, code second. No task, no branch.
+- Fields:
+  - `Status`: `Todo` → `In Progress` (work started) → `Done` (after merge).
+  - `Assignees`: person responsible (also when AI does the work).
   - `Executor`: `Human` | `AI`.
-- AI bierze task tylko gdy: `Executor = AI`, `Status = Todo`, jest assignee. Szczegóły: skill `project-task`.
+- AI picks up a task only when: `Executor = AI`, `Status = Todo`, and it has an assignee. Details: skill `project-task`.
 
-## Osoby
+## People
 
-Dozwolone imiona: `piotr` | `czarek` | `bartek` | `kacper` | `michal`. Inne = odrzucone przez hooki i CI.
+Allowed names: `piotr` | `czarek` | `bartek` | `kacper` | `michal`. Others = rejected by hooks and CI.
 
 ## 1 branch = 1 feature
 
-- Jeden branch = jeden task = jeden PR. Nie mieszać zmian.
-- Format: `<typ>/<imie>/<id-taska>/<krotki-opis>`
-  - typ: `feat` | `fix` | `refactor` | `test` | `docs` | `chore` | `ci` | `perf` | `build`
-  - opis: kebab-case, `[a-z0-9-]`
-  - przykład: `feat/piotr/12/sprint-velocity-endpoint`
-- Branch zawsze od świeżego `origin/feature/I1S-7.7-g2`.
+- One branch = one task = one PR. Don't mix changes.
+- Format: `<type>/<name>/<task-id>/<short-description>`
+  - type: `feat` | `fix` | `refactor` | `test` | `docs` | `chore` | `ci` | `perf` | `build`
+  - description: kebab-case, `[a-z0-9-]`
+  - example: `feat/piotr/12/sprint-velocity-endpoint`
+- Always branch from a fresh `origin/feature/I1S-7.7-g2`.
 
-## Commity
+## Commits
 
-- Format: `<typ>(#<id>): <opis>` — np. `feat(#12): add sprint velocity endpoint`
-- `<id>` musi być równe ID z nazwy brancha.
-- Opis: tryb rozkazujący, małą literą, bez kropki, max 72 znaki w linii tytułu.
-- **Zakaz atrybucji AI**: żadnych `Co-Authored-By: Claude/Codex/...`, `Generated with ...`, 🤖. Commit wygląda jak commit autora. Hook odrzuca.
+- Free-form message. History stays clean anyway: PRs are squash-merged with the PR title.
+- **No AI attribution**: no `Co-Authored-By: Claude/Codex/...`, `Generated with ...`, 🤖. A commit looks like the author's commit. Hook rejects it.
 
 ## Pull Request
 
 - Target: `feature/I1S-7.7-g2`.
-- Tytuł: `[<imie>] <typ>(#<id>): <opis>` — np. `[piotr] feat(#12): add sprint velocity endpoint`
-- Imię i ID w tytule = imię i ID z brancha (sprawdza CI).
-- Body: szablon PR + `Closes #<id>` (linkuje PR z taskiem w projekcie).
-- Bez atrybucji AI w tytule i body.
-- Review: **@pr3civk** (CODEOWNERS). Merge dopiero po approve + zielonym CI. Merge: squash.
+- Title: `[<name>] <type>(#<id>): <description>` — e.g. `[piotr] feat(#12): add sprint velocity endpoint`
+- Name and ID in the title = name and ID from the branch (checked by CI).
+- Body: PR template + `Closes #<id>` (links the PR to the task in the project).
+- No AI attribution in title or body.
+- Review: **@pr3civk** (CODEOWNERS). Merge only after approval + green CI. Merge: squash.
 
 ## Quality gates (husky)
 
-| Hook | Sprawdza |
+| Hook | Checks |
 |---|---|
-| `pre-commit` | nazwa brancha, brak commitów na base/main, skan sekretów w staged diffie |
-| `commit-msg` | format commita, zgodność ID z branchem, brak atrybucji AI |
-| `pre-push` | nazwa brancha, blokada push na base/main, format wszystkich nowych commitów, `./mvnw -B verify` (build + wszystkie testy = regresja) |
+| `pre-commit` | branch name, no commits on base/main, secret scan of the staged diff |
+| `commit-msg` | no AI attribution |
+| `pre-push` | branch name, push to base/main blocked, no AI attribution in new commits, `./mvnw -B verify` (build + all tests = regression) |
 
-- Push nieprzetestowanego brancha też musi mieć zielony build i testy.
-- **Zakaz `--no-verify`.** CI powtarza te same checki — obejście hooków i tak wyjdzie na PR.
+- Pushing an untested branch also requires a green build and tests.
+- **No `--no-verify`.** CI repeats the same checks — bypassing hooks surfaces on the PR anyway.
 
-## Zasady kodu
+## Code rules
 
-Szczegóły i przykłady: skill `java-clean-code`.
+Details and examples: skill `java-clean-code`.
 
-- **KISS**: najprostsze rozwiązanie, które działa. Brak spekulatywnych abstrakcji i „na zapas”.
-- **YAGNI / DRY**: tylko to, czego wymaga task; bez kopiuj-wklej logiki.
+- **KISS**: the simplest solution that works. No speculative or "just in case" abstractions.
+- **YAGNI / DRY**: only what the task requires; no copy-pasted logic.
 - **SOLID**:
-  - S — klasa/metoda ma jeden powód do zmiany.
-  - O — rozszerzanie przez nowe implementacje, nie przez `if`-y po typie.
-  - L — implementacje w pełni zastępowalne przez interfejs.
-  - I — małe, celowe interfejsy.
-  - D — zależność od abstrakcji, wstrzykiwanie przez konstruktor (`@RequiredArgsConstructor` + `private final`). Zakaz `@Autowired` na polach.
-- **Styl funkcyjny** (preferowany mimo Javy):
-  - niemutowalność: `record`, pola `final`, `List.of`/`Stream.toList()`, brak setterów w nowym kodzie domenowym poza encjami JPA,
-  - Stream API zamiast pętli z akumulatorem, gdy czytelne,
-  - czyste funkcje bez efektów ubocznych w logice biznesowej; efekty (DB, IO) na brzegach (serwis/repozytorium),
-  - `Optional` jako wynik, nigdy jako pole/parametr; nie zwracamy `null`,
-  - `sealed` interfejsy + pattern matching `switch` zamiast łańcuchów `if/instanceof`,
-  - małe funkcje, kompozycja zamiast dziedziczenia.
-- **Bez komentarzy w kodzie.** Kod ma być czytelny przez nazwy. Komentarz = sygnał do refaktoru (wyjątek: wymagane Javadoc publicznego API, jeśli task tego wymaga).
-- Nazewnictwo: klasy `PascalCase` rzeczowniki, metody `camelCase` czasowniki, stałe `UPPER_SNAKE_CASE`, booleany `is/has/can`. Bez skrótów i `Util`/`Manager`/`Helper` w nowych klasach.
-- Warstwy: `controller` → `service` → `repository`; DTO na granicy API, mapper do konwersji; encje nie wychodzą poza serwis.
-- Wyjątki: dedykowane, z komunikatem z `ExceptionMessages`; obsługa w jednym `@ControllerAdvice`.
-- Zmiany chirurgiczne: nie refaktoryzuj kodu niezwiązanego z taskiem; zauważony problem → osobny task.
+  - S — a class/method has one reason to change.
+  - O — extend via new implementations, not type-based `if`s.
+  - L — implementations fully substitutable through the interface.
+  - I — small, purposeful interfaces.
+  - D — depend on abstractions, constructor injection (`@RequiredArgsConstructor` + `private final`). No field `@Autowired`.
+- **Functional style** (preferred despite Java):
+  - immutability: `record`, `final` fields, `List.of`/`Stream.toList()`, no setters in new domain code except JPA entities,
+  - Stream API instead of accumulator loops, when readable,
+  - pure functions without side effects in business logic; effects (DB, IO) at the edges (service/repository),
+  - `Optional` as a return value, never as a field/parameter; never return `null`,
+  - `sealed` interfaces + pattern matching `switch` instead of `if/instanceof` chains,
+  - small functions, composition over inheritance.
+- **No comments in code.** Code must read through its names. A comment = a signal to refactor (exception: public API Javadoc, if the task requires it).
+- Naming: classes `PascalCase` nouns, methods `camelCase` verbs, constants `UPPER_SNAKE_CASE`, booleans `is/has/can`. No abbreviations and no `Util`/`Manager`/`Helper` in new classes.
+- Layers: `controller` → `service` → `repository`; DTOs at the API boundary, mapper for conversion; entities don't leave the service.
+- Exceptions: dedicated, with messages from `ExceptionMessages`; handled in a single `@ControllerAdvice`.
+- Surgical changes: don't refactor code unrelated to the task; spotted problem → separate task.
 
-## Testy — BDD
+## Tests — BDD
 
-- Każdy feature i bugfix ma testy. Bugfix = najpierw test reprodukujący błąd.
-- Nazwa: `should<Oczekiwanie>When<Warunek>` + `@DisplayName("given ..., when ..., then ...")`.
-- Ciało testu w trzech blokach given / when / then oddzielonych pustą linią (bez komentarzy).
-- Jeden scenariusz = jeden test. Buildery testowe z `src/test/.../builder`.
-- Regresja: `./mvnw verify` uruchamia **cały** zestaw testów. Żaden istniejący test nie może zostać usunięty ani wyłączony (`@Disabled`) bez zgody reviewera.
-- Istniejące testy w starym stylu zostają; nowe piszemy w BDD.
+- Every feature and bugfix has tests. Bugfix = first a test reproducing the bug.
+- Name: `should<Expectation>When<Condition>` + `@DisplayName("given ..., when ..., then ...")`.
+- Test body in three blocks given / when / then separated by a blank line (no comments).
+- One scenario = one test. Test builders from `src/test/.../builder`.
+- Regression: `./mvnw verify` runs the **entire** test suite. No existing test may be removed or disabled (`@Disabled`) without reviewer approval.
+- Existing old-style tests stay; new ones are written in BDD.
 
 ## Security
 
-- Zero sekretów w repo (hasła, tokeny, klucze). Konfiguracja przez zmienne środowiskowe / profile.
-- Walidacja wejścia na granicy API (`@Valid`, Bean Validation).
-- Autoryzacja na każdym endpoincie (Spring Security, role z Keycloak); domyślnie deny.
-- Tylko zapytania parametryzowane (JPA/`@Query` z parametrami), zakaz sklejania SQL/JPQL ze stringów.
-- Nie logujemy danych wrażliwych (tokeny, hasła, dane osobowe).
-- Błędy API bez stack trace’ów i szczegółów implementacji.
-- Nowe zależności tylko z uzasadnieniem w PR; bez wersji z znanymi CVE.
-- Eksport CSV: neutralizacja formula injection (`=`, `+`, `-`, `@` na początku komórki).
+- Zero secrets in the repo (passwords, tokens, keys). Configuration via environment variables / profiles.
+- Input validation at the API boundary (`@Valid`, Bean Validation).
+- Authorization on every endpoint (Spring Security, Keycloak roles); deny by default.
+- Parameterized queries only (JPA/`@Query` with parameters), no SQL/JPQL string concatenation.
+- Don't log sensitive data (tokens, passwords, personal data).
+- API errors without stack traces or implementation details.
+- New dependencies only with justification in the PR; no versions with known CVEs.
+- CSV export: neutralize formula injection (`=`, `+`, `-`, `@` at the start of a cell).
 
 ## Prompt history
 
-- Każdy prompt do AI jest logowany w `prompt-history/<gh-login>/<YYYY-MM-DD>.md`.
-- Claude Code: automatycznie (hook `UserPromptSubmit` w `.claude/settings.json`).
-- Inne agenty (Codex itd.): na początku każdej odpowiedzi agent sam dopisuje prompt użytkownika:
+- Every AI prompt is logged in `prompt-history/<gh-login>/<YYYY-MM-DD>.md`.
+- Claude Code: automatically (`UserPromptSubmit` hook in `.claude/settings.json`).
+- Other agents (Codex etc.): at the start of every response the agent appends the user's prompt itself:
   `printf '%s' "<prompt>" | node scripts/log-prompt.mjs codex`
-- Pliki commitujemy razem z taskiem. Nie wklejaj sekretów do promptów — pre-commit je wytnie z commita, ale zostaną lokalnie.
+- Files are committed together with the task. Don't paste secrets into prompts — pre-commit strips them from the commit, but they stay locally.
 
-## Skille
+## Skills
 
-Katalog: `.agents/skills/` (Claude widzi je przez `.claude/skills`).
+Directory: `.agents/skills/` (Claude sees them via `.claude/skills`).
 
-| Skill | Kiedy |
+| Skill | When |
 |---|---|
-| `project-task` | start/koniec taska: tablica, branch, commit, PR |
-| `java-clean-code` | pisanie i refaktor kodu Java |
-| `code-review` | review PR/diffu: czystość, SOLID, KISS, testy, security |
+| `project-task` | task start/end: board, branch, commit, PR |
+| `java-clean-code` | writing and refactoring Java code |
+| `code-review` | PR/diff review: cleanliness, SOLID, KISS, tests, security |
 
-## Checklist przed PR
+## Pre-PR checklist
 
-- [ ] task na tablicy, `Status = In Progress`
-- [ ] nazwa brancha, commity, tytuł PR zgodne z formatem
-- [ ] `make verify` zielone
-- [ ] testy BDD dla nowej logiki
-- [ ] brak komentarzy, sekretów, atrybucji AI
-- [ ] self-review skillem `code-review`
+- [ ] task on the board, `Status = In Progress`
+- [ ] branch name and PR title match the format
+- [ ] `make verify` green
+- [ ] BDD tests for new logic
+- [ ] no comments, secrets, AI attribution
+- [ ] self-review with the `code-review` skill

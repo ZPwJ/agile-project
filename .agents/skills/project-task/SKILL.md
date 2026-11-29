@@ -49,7 +49,7 @@ AI do realizacji bierze tylko item z `Status = Todo`, `Executor = AI` i assignee
 
 ## Commity
 
-`<typ>(#<id>): <opis>`, bez atrybucji AI. Hooki sprawdzą format.
+Dowolna treść, bez atrybucji AI (sprawdza hook).
 
 ## Koniec pracy
 

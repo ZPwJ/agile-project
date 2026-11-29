@@ -139,7 +139,7 @@ Poniższe reguły, w tym D10, D11, D12 i D14 w zakresie burndown, są przyjęte 
 
 Rozstrzyga D16. Przyjęte w implementacji (#108), do potwierdzenia przez zespół.
 
-- `from` i `to` to dni kalendarzowe UTC w formacie `YYYY-MM-DD`. Oba parametry są opcjonalne, a brak jednego zostawia tę stronę przedziału otwartą. Bez obu parametrów zestawienie jest takie samo jak w #107.
+- `from` i `to` to dni kalendarzowe UTC w formacie `YYYY-MM-DD`: dokładnie cztery cyfry roku, bez znaku i bez roku rozszerzonego, więc `-0001-01-01` i `+10000-01-01` dają 400. Oba parametry są opcjonalne, a brak jednego zostawia tę stronę przedziału otwartą. Bez obu parametrów zestawienie jest takie samo jak w #107.
 - Obie granice są włączne: `from` zaczyna się o 00:00 UTC, `to` kończy o 23:59:59.999999999 UTC.
 - Sprint wchodzi do wyniku, gdy `startedAt ≤ koniec dnia to` i `koniec sprintu ≥ początek dnia from`. Koniec zakończonego sprintu to `endedAt`, a aktywnego chwila bieżąca.
 - Sprint bez `startedAt` (starsze dane) wchodzi tylko wtedy, gdy nie podano żadnej granicy, bo nie da się go umieścić w czasie.

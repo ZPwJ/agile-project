@@ -20,6 +20,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 
+import java.net.URI;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.when;
 import static org.springframework.boot.test.context.SpringBootTest.WebEnvironment.RANDOM_PORT;
@@ -60,7 +62,12 @@ class SprintComparisonHttpErrorTest {
             "from=                            | Invalid date 'from': ''. Expected format YYYY-MM-DD",
             "from=2026-11-01&from=2026-11-02  | Invalid date 'from': '2026-11-01,2026-11-02'. Expected format YYYY-MM-DD",
             "to=tomorrow                      | Invalid date 'to': 'tomorrow'. Expected format YYYY-MM-DD",
-            "from=2026-12-01&to=2026-11-01    | 'from' (2026-12-01) must not be later than 'to' (2026-11-01)"})
+            "from=2026-12-01&to=2026-11-01    | 'from' (2026-12-01) must not be later than 'to' (2026-11-01)",
+            // Regression: LocalDate.parse accepts these, so they used to reach the project lookup (404).
+            "from=-0001-01-01                 | Invalid date 'from': '-0001-01-01'. Expected format YYYY-MM-DD",
+            "from=%2B10000-01-01              | Invalid date 'from': '+10000-01-01'. Expected format YYYY-MM-DD",
+            "to=%2B2026-11-30                 | Invalid date 'to': '+2026-11-30'. Expected format YYYY-MM-DD",
+            "to=10000-01-01                   | Invalid date 'to': '10000-01-01'. Expected format YYYY-MM-DD"})
     void invalidDateReturns400WithReadableMessage(String query, String message) throws Exception {
         ResponseEntity<String> response = get("/api/report/project/1/sprints?" + query);
 
@@ -84,9 +91,10 @@ class SprintComparisonHttpErrorTest {
         assertEquals(400, response.getStatusCode().value(), response.getBody());
     }
 
+    /** Sends the URL as written, so %2B reaches the server as an encoded plus sign. */
     private ResponseEntity<String> get(String url) {
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(TOKEN);
-        return rest.exchange(url, GET, new HttpEntity<>(headers), String.class);
+        return rest.exchange(URI.create(rest.getRootUri() + url), GET, new HttpEntity<>(headers), String.class);
     }
 }

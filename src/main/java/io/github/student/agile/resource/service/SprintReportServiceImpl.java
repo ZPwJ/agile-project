@@ -7,12 +7,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import static io.github.student.agile.resource.service.ReportUnits.STORY_POINTS;
+
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class SprintReportServiceImpl implements SprintReportService {
-
-    static final String STORY_POINTS = "STORY_POINTS";
 
     private final SprintReportAccess sprintReportAccess;
     private final SprintMetricsService sprintMetricsService;

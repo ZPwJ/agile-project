@@ -15,7 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.COMMITTED;
-import static io.github.student.agile.resource.service.SprintReportServiceImpl.STORY_POINTS;
+import static io.github.student.agile.resource.service.ReportUnits.STORY_POINTS;
 
 @Service
 @RequiredArgsConstructor

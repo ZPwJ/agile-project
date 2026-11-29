@@ -1,5 +1,6 @@
 package io.github.student.agile.integration;
 
+import com.jayway.jsonpath.JsonPath;
 import io.github.student.agile.config.TestConfiguration;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
@@ -32,16 +33,21 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Set;
 
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.COMMITTED;
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.COMPLETED;
 import static org.hamcrest.Matchers.contains;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
+import static org.springframework.http.HttpHeaders.CONTENT_DISPOSITION;
+import static org.springframework.http.HttpHeaders.CONTENT_TYPE;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -54,6 +60,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class SprintComparisonRestControllerIntegrationTest {
 
     private static final String URL = "/api/report/project/{projectID}/sprints";
+    private static final String EXPORT_URL = URL + "/export";
+    private static final String CSV_HEADER =
+            "projectID,sprintID,sprintName,startedAt,endedAt,completedIssueCount,uncompletedIssueCount,velocity\r\n";
     private static final Instant START = Instant.parse("2026-11-28T10:00:00Z");
     private static final Instant NOW = Instant.parse("2026-12-20T12:00:00Z");
     private static final long DAY = 86_400;
@@ -111,6 +120,71 @@ class SprintComparisonRestControllerIntegrationTest {
         compare(project.getId(), "member", "from", "abc")
                 .andExpect(status().isBadRequest())
                 .andExpect(status().reason("Invalid date 'from': 'abc'. Expected format YYYY-MM-DD"));
+    }
+
+    @Test
+    void exportReturnsCsvAttachmentWithEscapedNamesAndFilteredSprints() throws Exception {
+        Sprint tricky = saveSprint(project, "Sprint, \"beta\"\ndruga linia", false, true,
+                Instant.parse("2026-11-02T08:00:00Z"), Instant.parse("2026-11-16T16:00:00Z"));
+        record(tricky, 1, COMMITTED, 3, Instant.parse("2026-11-02T08:00:00Z"));
+        record(tricky, 2, COMMITTED, 5, Instant.parse("2026-11-02T08:00:00Z"));
+        record(tricky, 1, COMPLETED, 3, Instant.parse("2026-11-03T08:00:00Z"));
+        Sprint active = saveSprint(project, "Active", true, false, Instant.parse("2026-11-20T08:00:00Z"), null);
+        saveSprint(project, "October", false, true,
+                Instant.parse("2026-10-01T08:00:00Z"), Instant.parse("2026-10-15T16:00:00Z"));
+
+        compareExport(project.getId(), "member", "from", "2026-11-01", "to", "2026-11-30")
+                .andExpect(status().isOk())
+                .andExpect(header().string(CONTENT_TYPE, "text/csv;charset=UTF-8"))
+                .andExpect(header().string(CONTENT_DISPOSITION,
+                        "attachment; filename=\"sprints-project-" + project.getId() + ".csv\""))
+                .andExpect(content().string(CSV_HEADER
+                        + "%d,%d,\"Sprint, \"\"beta\"\"\ndruga linia\",2026-11-02T08:00:00Z,2026-11-16T16:00:00Z,1,1,3\r\n"
+                        .formatted(project.getId(), tricky.getId())
+                        + "%d,%d,Active,2026-11-20T08:00:00Z,,,,\r\n".formatted(project.getId(), active.getId())));
+    }
+
+    @Test
+    void exportListsTheSameSprintsAsTheComparisonForTheSameFilter() throws Exception {
+        for (int day = 1; day <= 28; day += 3) {
+            Instant start = Instant.parse("2026-10-%02dT08:00:00Z".formatted(day)).plusSeconds(20 * DAY);
+            Sprint sprint = saveSprint(project, "Sprint " + day, false, true, start, start.plusSeconds(2 * DAY));
+            record(sprint, day, COMMITTED, day, start);
+            record(sprint, day, COMPLETED, day, start.plusSeconds(DAY));
+        }
+        String[] filter = {"from", "2026-11-05", "to", "2026-11-20"};
+
+        String json = compare(project.getId(), "member", filter).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String csv = compareExport(project.getId(), "member", filter).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        List<Integer> jsonIDs = JsonPath.read(json, "$.sprints[*].sprintID");
+        List<Number> jsonVelocities = JsonPath.read(json, "$.sprints[*].velocity");
+        List<String[]> rows = csv.lines().skip(1).map(line -> line.split(",")).toList();
+        assertEquals(jsonIDs, rows.stream().map(row -> Integer.valueOf(row[1])).toList());
+        assertEquals(jsonVelocities.stream().map(Number::longValue).toList(),
+                rows.stream().map(row -> Long.valueOf(row[7])).toList());
+        assertTrue(jsonIDs.size() > 1 && jsonIDs.size() < 10, "the filter must keep some sprints and drop others");
+    }
+
+    @Test
+    void exportOfEmptyComparisonContainsOnlyTheHeader() throws Exception {
+        saveSprint(project, "Planned", false, false, null, null);
+
+        compareExport(project.getId(), "owner").andExpect(status().isOk())
+                .andExpect(header().string(CONTENT_TYPE, "text/csv;charset=UTF-8"))
+                .andExpect(content().string(CSV_HEADER));
+    }
+
+    @Test
+    void exportReportsTheSameErrorsAsTheComparison() throws Exception {
+        compareExport(project.getId(), "member", "from", "abc")
+                .andExpect(status().isBadRequest())
+                .andExpect(status().reason("Invalid date 'from': 'abc'. Expected format YYYY-MM-DD"));
+        compareExport(-1, "member").andExpect(status().isNotFound());
+        compareExport(project.getId(), "outsider").andExpect(status().isForbidden());
+        mvc.perform(get(EXPORT_URL, project.getId())).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -275,10 +349,18 @@ class SprintComparisonRestControllerIntegrationTest {
 
     /** @param params alternating query parameter names and values */
     private ResultActions compare(int projectID, String username, String... params) throws Exception {
+        return perform(URL, projectID, username, params);
+    }
+
+    private ResultActions compareExport(int projectID, String username, String... params) throws Exception {
+        return perform(EXPORT_URL, projectID, username, params);
+    }
+
+    private ResultActions perform(String url, int projectID, String username, String... params) throws Exception {
         String token = "token-for-" + username;
         when(jwtDecoder.decode(token)).thenReturn(Jwt.withTokenValue(token)
                 .header("alg", "RS256").subject(username).claim("preferred_username", username).build());
-        MockHttpServletRequestBuilder request = get(URL, projectID).header(AUTHORIZATION, "Bearer " + token);
+        MockHttpServletRequestBuilder request = get(url, projectID).header(AUTHORIZATION, "Bearer " + token);
         for (int i = 0; i < params.length; i += 2) {
             request.param(params[i], params[i + 1]);
         }

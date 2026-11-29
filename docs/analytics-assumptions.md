@@ -164,7 +164,17 @@ Przykłady dla `from=2026-11-01&to=2026-11-30`:
 - **[WYMAGANIE]** Eksport respektuje te same filtry co zestawienie, ma wiersz nagłówka, poprawnie escapuje separator, cudzysłów i nową linię, ma właściwy typ treści i nazwę pliku. Puste zestawienie daje przewidywalny wynik.
 - **[PROPOZYCJA]** Escapowanie według RFC 4180, `Content-Type: text/csv; charset=UTF-8`, `Content-Disposition: attachment`. Puste zestawienie: sam nagłówek.
 - **[PROPOZYCJA]** Nazwy kolumn: `projectID`, `sprintID`, `sprintName`, `startedAt`, `endedAt`, `completedIssueCount`, `uncompletedIssueCount`, `velocity`.
-- **[DO USTALENIA]** Separator, nazwy nagłówków, nazwa pliku, puste daty, BOM: D15.
+
+#### Format pliku w zadaniu #109
+
+Rozstrzyga D15. Przyjęte w implementacji (#109), do potwierdzenia przez zespół.
+
+- `GET /api/report/project/{projectID}/sprints/export?from=&to=` zapisuje wynik `SprintComparisonService.compare(projectID, filter)`. Dostęp, filtr (5.2), kolejność i metryki są więc takie same jak w zestawieniu, a eksport niczego nie liczy sam.
+- Separator to przecinek, a każdy wiersz, także ostatni, kończy się CRLF. Pole z przecinkiem, cudzysłowem, CR lub LF jest w cudzysłowach, a cudzysłów w środku jest podwojony (RFC 4180). Escapowanie jest własne (`CsvWriter`), bez dodatkowej biblioteki.
+- Nagłówek: `projectID,sprintID,sprintName,startedAt,endedAt,completedIssueCount,uncompletedIssueCount,velocity`. Puste zestawienie daje sam nagłówek.
+- Daty w ISO-8601 UTC (`2026-11-02T08:00:00Z`). Brak wartości, np. `endedAt` sprintu aktywnego albo metryka sprintu bez historii, daje puste pole.
+- `Content-Type: text/csv;charset=UTF-8`, bez BOM. `Content-Disposition: attachment; filename="sprints-project-{projectID}.csv"`.
+- Błędy 400, 403 i 404 są takie same jak w zestawieniu i wracają jako JSON.
 
 ## 6. Endpointy, kody odpowiedzi i uprawnienia
 
@@ -275,7 +285,7 @@ W CSV kolumna `projectID` pochodzi z `SprintComparisonDTO.projectID`.
 | D12 | Burndown i burnup sprintu nieuruchomionego. | Oba endpointy zwracają 409, jak raport — przyjęte w implementacji burndown (PR #179) i zastosowane w burnup (#106). |
 | D13 | Wartości `status` i raport sprintu aktywnego. | `ACTIVE`, `COMPLETED`; raport aktywnego dozwolony. |
 | D14 | Format punktów wykresu, bieżący dzień sprintu aktywnego, powtarzalność wyniku (WNF-4). | Burndown zwraca `timestamp` dla startu, końców dni UTC i ostatniej chwili okresu. Dla sprintu aktywnego używa wstrzykiwanego zegara (sekcja 4.3) — przyjęte w implementacji (PR #179), do potwierdzenia przez zespół. Burnup stosuje te same znaczniki czasu (#106). |
-| D15 | CSV: separator, nazwy nagłówków, nazwa pliku, puste daty, BOM. | Przecinek i CRLF (RFC 4180); nagłówki jak pola DTO; pusta wartość dla braku daty. Nazwa pliku i BOM bez propozycji. |
+| D15 | CSV: separator, nazwy nagłówków, nazwa pliku, puste daty, BOM. | Przecinek i CRLF (RFC 4180); nagłówki jak pola DTO; pusta wartość dla braku daty lub metryki; plik `sprints-project-{projectID}.csv`, UTF-8 bez BOM — przyjęte w implementacji (#109), do potwierdzenia przez zespół. Szczegóły: sekcja 5.3. |
 | D16 | Filtr dat: data czy data z godziną, granice, tylko `from` albo tylko `to`, sprinty bez `startedAt` i ich miejsce w kolejności. | Daty UTC (`YYYY-MM-DD`), granice włącznie, oba parametry opcjonalne; sprinty bez `startedAt` poza filtrem, a bez filtra na końcu listy — przyjęte w implementacji (#108), do potwierdzenia przez zespół. Reguła: sekcja 5.2. |
 | D17 | Uprawnienia do raportów. Członek dodany po e-mailu nie jest dziś rozpoznawany, bo liczy się login. | Uczestnicy projektu, inni 403. |
 | D18 | Kto naprawia błędy bez przypisanego Issue: zadanie z innego projektu można dodać do sprintu (WNF-4); brak kontroli członkostwa w istniejących endpointach; usunięcie projektu, którego sprint ma zadania, kończy się błędem. | Zadanie z innego projektu: przejęte przez zadanie 06, dodanie jest odrzucane — przyjęte w implementacji (PR #174), do potwierdzenia przez zespół. Otwarte, bez propozycji: kontrola członkostwa i usuwanie projektu ze sprintem z zadaniami. |

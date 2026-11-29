@@ -36,4 +36,5 @@ public interface ExceptionMessages {
     String COMMITMENT_RULE_DOES_NOT_EXISTS = "Commitment rule with given ID does not exists";
     String ISSUE_NAME_EMPTY = "Name field is empty";
     String ISSUE_DESCRIPTION_EMPTY = "Description field is empty";
+    String NEGATIVE_ESTIMATION = "Estimation must not be negative";
 }

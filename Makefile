@@ -1,4 +1,4 @@
-JAVA_HOME ?= $(shell /usr/libexec/java_home -v 21 2>/dev/null)
+JAVA_HOME := $(shell sh scripts/find-jdk21.sh)
 export JAVA_HOME
 
 MVN := ./mvnw -B

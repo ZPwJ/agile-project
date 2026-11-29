@@ -1,5 +1,6 @@
 package io.github.student.agile.exception.handler;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 
@@ -15,7 +16,18 @@ import java.time.Instant;
  * @param message   readable description of the error, without internal details
  * @param path      request path
  */
-public record ApiError(Instant timestamp, int status, String error, String message, String path) {
+@Schema(description = "Standard API error response")
+public record ApiError(
+        @Schema(description = "Time of the error in UTC")
+        Instant timestamp,
+        @Schema(description = "HTTP status code", example = "400")
+        int status,
+        @Schema(description = "HTTP reason phrase", example = "Bad Request")
+        String error,
+        @Schema(description = "Readable reason for rejecting the request")
+        String message,
+        @Schema(description = "Request path")
+        String path) {
 
     public static ApiError of(HttpStatusCode status, String message, String path) {
         HttpStatus resolved = HttpStatus.resolve(status.value());

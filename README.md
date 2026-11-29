@@ -22,6 +22,7 @@
 - [Getting Started](#getting-started)
 - [Running Without Docker](#running-without-docker)
 - [Running Tests](#running-tests)
+- [Sprint analytics demo](#sprint-analytics-demo)
 - [Authentication](#authentication)
 - [API Documentation](#api-documentation)
 - [Useful URLs](#useful-urls)
@@ -221,6 +222,10 @@ docker run --rm -u "$(id -u):$(id -g)" \
 ```
 
 The `-u` option keeps the generated `target/` directory owned by your user. Test reports are written to `target/surefire-reports/`.
+
+## Sprint analytics demo
+
+See the [demo setup and API walkthrough](docs/sprint-analytics-demo.md).
 
 ## Authentication
 

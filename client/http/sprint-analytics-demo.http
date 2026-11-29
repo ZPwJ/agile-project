@@ -1,0 +1,42 @@
+@apiUrl = http://localhost:8081
+@projectID = -110
+@sprintID = -1101
+
+### Get a bearer token for the demo project owner
+POST {{serverUrl}}/realms/agile-project/protocol/openid-connect/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=password&client_id={{clientId}}&client_secret={{clientSecret}}&username=developer%40agile.local&password={{demoPassword}}
+
+> {%
+    client.global.set("analyticsDemoToken", response.body.access_token);
+%}
+
+### Sprint report: 3 committed, 2 completed, 1 unfinished, velocity 5, 8 points left
+GET {{apiUrl}}/api/report/sprint/{{sprintID}}
+Authorization: Bearer {{analyticsDemoToken}}
+
+### Burndown: remaining points start at 8, rise to 16, then drop to 13 and 8
+GET {{apiUrl}}/api/report/sprint/{{sprintID}}/burndown
+Authorization: Bearer {{analyticsDemoToken}}
+
+### Burnup: scope changes from 8 to 16 to 13, completed points finish at 5
+GET {{apiUrl}}/api/report/sprint/{{sprintID}}/burnup
+Authorization: Bearer {{analyticsDemoToken}}
+
+### Project comparison: three sprints with velocities 5, 2 and 0
+GET {{apiUrl}}/api/report/project/{{projectID}}/sprints
+Authorization: Bearer {{analyticsDemoToken}}
+
+### Filter by overlapping UTC dates: sprints -1101 and -1102
+GET {{apiUrl}}/api/report/project/{{projectID}}/sprints?from=2026-11-06&to=2026-11-09
+Authorization: Bearer {{analyticsDemoToken}}
+
+### Reversed date range: 400
+GET {{apiUrl}}/api/report/project/{{projectID}}/sprints?from=2026-11-09&to=2026-11-06
+Authorization: Bearer {{analyticsDemoToken}}
+
+### Export the same two sprints as CSV
+GET {{apiUrl}}/api/report/project/{{projectID}}/sprints/export?from=2026-11-06&to=2026-11-09
+Accept: text/csv
+Authorization: Bearer {{analyticsDemoToken}}

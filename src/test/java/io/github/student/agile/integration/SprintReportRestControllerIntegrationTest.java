@@ -18,6 +18,7 @@ import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -48,6 +49,7 @@ class SprintReportRestControllerIntegrationTest {
 
     private static final String URL = "/api/report/sprint/{sprintID}";
     private static final String BURNDOWN_URL = URL + "/burndown";
+    private static final String BURNUP_URL = URL + "/burnup";
     private static final Instant START = Instant.parse("2026-11-28T10:00:00Z");
     private static final Instant END = START.plusSeconds(60);
 
@@ -175,17 +177,20 @@ class SprintReportRestControllerIntegrationTest {
     }
 
     @Test
-    void burndownWithoutCommitmentsHasNoPoints() throws Exception {
+    void chartsWithoutCommitmentsHaveNoPoints() throws Exception {
         Sprint sprint = saveSprint(false, true, START, END);
         record(sprint, 1, ADDED, 5, END);
 
         request(BURNDOWN_URL, sprint.getId(), "owner").andExpect(status().isOk())
                 .andExpect(jsonPath("$.historyAvailable").value(false))
                 .andExpect(jsonPath("$.points").isEmpty());
+        request(BURNUP_URL, sprint.getId(), "owner").andExpect(status().isOk())
+                .andExpect(jsonPath("$.historyAvailable").value(false))
+                .andExpect(jsonPath("$.points").isEmpty());
     }
 
     @Test
-    void incompleteJournalPreservesTheReportFlagButCannotProduceABurndown() throws Exception {
+    void incompleteJournalPreservesTheReportFlagButCannotProduceChartPoints() throws Exception {
         Sprint sprint = saveSprint(false, true, START, END);
         record(sprint, 1, COMMITTED, 5, START);
         record(sprint, 2, COMPLETED, 3, END);
@@ -195,6 +200,9 @@ class SprintReportRestControllerIntegrationTest {
                 .andExpect(jsonPath("$.initialIssueCount").value(1))
                 .andExpect(jsonPath("$.uncompletedPoints").value(nullValue()));
         request(BURNDOWN_URL, sprint.getId(), "member").andExpect(status().isOk())
+                .andExpect(jsonPath("$.historyAvailable").value(false))
+                .andExpect(jsonPath("$.points").isEmpty());
+        request(BURNUP_URL, sprint.getId(), "member").andExpect(status().isOk())
                 .andExpect(jsonPath("$.historyAvailable").value(false))
                 .andExpect(jsonPath("$.points").isEmpty());
     }
@@ -211,6 +219,67 @@ class SprintReportRestControllerIntegrationTest {
         request(BURNDOWN_URL, sprint.getId(), "owner").andExpect(status().isConflict());
         request(BURNDOWN_URL, sprint.getId(), "outsider").andExpect(status().isForbidden());
         mvc.perform(get(BURNDOWN_URL, sprint.getId())).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void burnupUsesLongTotalsOnlyFromTheSelectedSprintThroughActualEnd() throws Exception {
+        Sprint sprint = saveSprint(false, true, START, END);
+        record(sprint, 1, COMMITTED, Integer.MAX_VALUE, START);
+        record(sprint, 2, ADDED, Integer.MAX_VALUE, START.plusSeconds(1));
+        record(sprint, 1, COMPLETED, 1, START.plusSeconds(2));
+        record(sprint, 2, COMPLETED, 1, END);
+        record(sprint, 1, REMOVED, 1, END.plusSeconds(1));
+        Sprint other = saveSprint(false, true, START, END);
+        record(other, 3, COMMITTED, 99, START);
+        record(other, 3, COMPLETED, 99, END);
+
+        request(BURNUP_URL, sprint.getId(), "member").andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {
+                          "sprintID": %d, "unit": "STORY_POINTS", "historyAvailable": true,
+                          "points": [
+                            {"timestamp": "%s", "completedPoints": 0, "scopePoints": 2147483647},
+                            {"timestamp": "%s", "completedPoints": 4294967294, "scopePoints": 4294967294}
+                          ]
+                        }
+                        """.formatted(sprint.getId(), START, END), true));
+    }
+
+    @Test
+    void burnupSerializesMultiDayPointsAtUtcBoundaries() throws Exception {
+        Instant firstMidnight = Instant.parse("2026-11-29T00:00:00Z");
+        Instant secondMidnight = Instant.parse("2026-11-30T00:00:00Z");
+        Instant end = Instant.parse("2026-11-30T10:00:00Z");
+        Sprint sprint = saveSprint(false, true, START, end);
+        record(sprint, 1, COMMITTED, 5, START);
+        record(sprint, 2, ADDED, 3, firstMidnight.minusNanos(1_000));
+        record(sprint, 1, COMPLETED, 5, firstMidnight);
+        record(sprint, 1, REMOVED, 5, secondMidnight);
+        record(sprint, 2, COMPLETED, 3, end);
+
+        request(BURNUP_URL, sprint.getId(), "member").andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(content().json("""
+                        {
+                          "sprintID": %d, "unit": "STORY_POINTS", "historyAvailable": true,
+                          "points": [
+                            {"timestamp": "2026-11-28T10:00:00Z", "completedPoints": 0, "scopePoints": 5},
+                            {"timestamp": "2026-11-28T23:59:59.999999999Z", "completedPoints": 0, "scopePoints": 8},
+                            {"timestamp": "2026-11-29T23:59:59.999999999Z", "completedPoints": 5, "scopePoints": 8},
+                            {"timestamp": "2026-11-30T10:00:00Z", "completedPoints": 3, "scopePoints": 3}
+                          ]
+                        }
+                        """.formatted(sprint.getId()), true));
+    }
+
+    @Test
+    void burnupUsesReportAuthorizationAndLifecycleErrors() throws Exception {
+        Sprint sprint = saveSprint(false, false, null, null);
+
+        request(BURNUP_URL, -1, "member").andExpect(status().isNotFound());
+        request(BURNUP_URL, sprint.getId(), "owner").andExpect(status().isConflict());
+        request(BURNUP_URL, sprint.getId(), "outsider").andExpect(status().isForbidden());
+        mvc.perform(get(BURNUP_URL, sprint.getId())).andExpect(status().isUnauthorized());
     }
 
     private Sprint saveSprint(boolean active, boolean completed, Instant startedAt, Instant endedAt) {

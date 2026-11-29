@@ -16,11 +16,13 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 
 import java.net.URI;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.when;
@@ -82,6 +84,38 @@ class SprintComparisonHttpErrorTest {
     void invalidDateIsReportedBeforeLookingUpTheProject() {
         assertEquals(400, get("/api/report/project/-1/sprints?from=abc").getStatusCode().value());
         assertEquals(404, get("/api/report/project/-1/sprints?from=2026-11-01").getStatusCode().value());
+    }
+
+    @Test
+    void invalidDateInExportReturns400EvenWhenTheClientAcceptsOnlyCsv() throws Exception {
+        ResponseEntity<String> json = get("/api/report/project/1/sprints/export?from=abc");
+        assertEquals(400, json.getStatusCode().value(), json.getBody());
+        assertEquals("Invalid date 'from': 'abc'. Expected format YYYY-MM-DD",
+                objectMapper.readTree(json.getBody()).get("message").asText());
+
+        HttpHeaders csvOnly = new HttpHeaders();
+        csvOnly.setBearerAuth(TOKEN);
+        csvOnly.setAccept(List.of(MediaType.valueOf("text/csv")));
+        ResponseEntity<String> csv = rest.exchange("/api/report/project/1/sprints/export?from=abc",
+                GET, new HttpEntity<>(csvOnly), String.class);
+        assertEquals(400, csv.getStatusCode().value(), csv.getBody());
+    }
+
+    /** The export builds its filter with the same SprintFilter.of, so it rejects the same values. */
+    @ParameterizedTest(name = "[{index}] export ?{0}")
+    @CsvSource(delimiter = '|', value = {
+            "from=-0001-01-01                 | Invalid date 'from': '-0001-01-01'. Expected format YYYY-MM-DD",
+            "from=%2B10000-01-01              | Invalid date 'from': '+10000-01-01'. Expected format YYYY-MM-DD",
+            "to=%2B2026-11-30                 | Invalid date 'to': '+2026-11-30'. Expected format YYYY-MM-DD",
+            "from=2026-12-01&to=2026-11-01    | 'from' (2026-12-01) must not be later than 'to' (2026-11-01)"})
+    void exportRejectsTheSameDatesAsTheComparison(String query, String message) throws Exception {
+        ResponseEntity<String> comparison = get("/api/report/project/1/sprints?" + query);
+        ResponseEntity<String> export = get("/api/report/project/1/sprints/export?" + query);
+
+        assertEquals(400, comparison.getStatusCode().value(), comparison.getBody());
+        assertEquals(400, export.getStatusCode().value(), export.getBody());
+        assertEquals(message, objectMapper.readTree(comparison.getBody()).get("message").asText());
+        assertEquals(message, objectMapper.readTree(export.getBody()).get("message").asText());
     }
 
     @Test

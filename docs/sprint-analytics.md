@@ -63,7 +63,43 @@ _To be completed with each requirement (WF-1 – WF-7)._
 _To be completed: velocity, burndown, burnup._
 
 ## 6. Errors
-_To be completed: HTTP status codes and error response format._
+
+Every error is returned as JSON in the same format, including `401`:
+
+```json
+{
+  "timestamp": "2026-11-28T19:10:05.123Z",
+  "status": 404,
+  "error": "Not Found",
+  "message": "Sprint with given ID does not exists",
+  "path": "/api/analytics/sprints/999/report"
+}
+```
+
+| Field | Description |
+|---|---|
+| `timestamp` | moment of the error, ISO-8601 in UTC |
+| `status` | HTTP status code |
+| `error` | HTTP reason phrase |
+| `message` | human-readable description; never contains a stack trace or internal details |
+| `path` | request path |
+
+| Status | When | Source |
+|---|---|---|
+| 400 | invalid input: missing identifier, empty required field, wrong parameter type (e.g. `/sprints/abc`), malformed JSON, missing required parameter, failed validation (message lists the invalid fields) | `InvalidRequestException`, `NullIdentifierException`, Spring MVC |
+| 401 | missing, invalid or expired JWT token | `JsonAuthenticationEntryPoint` (Spring Security) |
+| 403 | the user lacks the required role or is not allowed to perform the operation (e.g. editing another user's comment) | `ForbiddenOperationException`, `AccessDeniedException` |
+| 404 | the resource identified in the request does not exist (project, sprint, issue, comment, status, rule, ...) | `ResourceNotFoundException` |
+| 405 | HTTP method not supported by the endpoint | Spring MVC |
+| 409 | a business rule is violated (e.g. non-unique name, another active sprint, invalid status change) | `BusinessRuleException` |
+| 500 | any other error; the response has the generic message `Unexpected server error`, details are written only to the server log | any other exception |
+
+Rules:
+- Exceptions are defined in `exception.definition`, error messages in `ExceptionMessages`.
+- Services throw the exception matching the situation; controllers do not catch exceptions.
+- A generic `IllegalArgumentException` (e.g. from a library) is treated as a server error (500), not as invalid input.
+- Errors are translated in `resource.controller.ApiExceptionHandler`; `401` is produced by Spring Security before
+  the request reaches the controllers, so it is handled by `security.JsonAuthenticationEntryPoint`.
 
 ## 7. Limitations
 _To be completed. Must include:_

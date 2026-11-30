@@ -24,6 +24,7 @@ import static org.springframework.security.config.http.SessionCreationPolicy.STA
 public class SecurityConfig {
 
     private final JwtAuthConverter authConverter;
+    private final JsonAuthenticationEntryPoint authenticationEntryPoint;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -35,7 +36,10 @@ public class SecurityConfig {
                         .authenticated()
                 );
 
-        http.oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(authConverter)));
+        http.oauth2ResourceServer(oauth2 -> oauth2
+                .authenticationEntryPoint(authenticationEntryPoint)
+                .jwt(jwt -> jwt.jwtAuthenticationConverter(authConverter)));
+        http.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(authenticationEntryPoint));
         http.sessionManagement(session -> session.sessionCreationPolicy(STATELESS));
         http.cors(cors -> cors.configurationSource(corsConfigurationSource()));
 

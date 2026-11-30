@@ -3,6 +3,9 @@ package io.github.student.agile.service;
 import io.github.student.agile.builder.ProjectBuilder;
 import io.github.student.agile.builder.UserBuilder;
 import io.github.student.agile.config.TestConfiguration;
+import io.github.student.agile.exception.definition.BusinessRuleException;
+import io.github.student.agile.exception.definition.ForbiddenOperationException;
+import io.github.student.agile.exception.definition.ResourceNotFoundException;
 import io.github.student.agile.resource.domain.Backlog;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.Project;
@@ -139,7 +142,7 @@ public class ProjectServiceTest {
 
         //when
         projectService.createProject(duplicatedProjectName);
-        Exception exception = assertThrows(RuntimeException.class, () -> projectService.createProject(duplicatedProjectName));
+        Exception exception = assertThrows(BusinessRuleException.class, () -> projectService.createProject(duplicatedProjectName));
 
         //then
         assertEquals(PROJECT_NAME_NOT_UNIQUE, exception.getMessage());
@@ -226,7 +229,7 @@ public class ProjectServiceTest {
         //when
         ProjectDTO createdProject = projectService.createProject(project);
         Integer notExistingProjectID = createdProject.getProjectID() + 1;
-        Exception exception = assertThrows(RuntimeException.class, () -> projectService.deleteProject(notExistingProjectID));
+        Exception exception = assertThrows(ResourceNotFoundException.class, () -> projectService.deleteProject(notExistingProjectID));
 
         //then
         assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
@@ -260,7 +263,7 @@ public class ProjectServiceTest {
         //when
         Integer fakeProjectID = projectService.createProject(baseProject).getProjectID() + 1;
         updatedProject.setProjectID(fakeProjectID);
-        Exception exception = assertThrows(RuntimeException.class, () -> projectService.updateProject(updatedProject));
+        Exception exception = assertThrows(ResourceNotFoundException.class, () -> projectService.updateProject(updatedProject));
 
         //then
         assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
@@ -296,7 +299,7 @@ public class ProjectServiceTest {
         when(userService.isProjectOwner(any())).thenReturn(false);
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> projectService.associateUserWithProject(null, null));
+        Exception exception = assertThrows(ForbiddenOperationException.class, () -> projectService.associateUserWithProject(null, null));
 
         //then
         assertEquals(ACTION_NOT_ALLOWED, exception.getMessage());
@@ -310,7 +313,7 @@ public class ProjectServiceTest {
         Integer fakeProjectID = 1;
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> projectService.associateUserWithProject(null, fakeProjectID));
+        Exception exception = assertThrows(ResourceNotFoundException.class, () -> projectService.associateUserWithProject(null, fakeProjectID));
 
         //then
         assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
@@ -341,7 +344,7 @@ public class ProjectServiceTest {
         when(userService.isProjectOwner(any())).thenReturn(false);
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> projectService.deleteUserFromProject(null, null));
+        Exception exception = assertThrows(ForbiddenOperationException.class, () -> projectService.deleteUserFromProject(null, null));
 
         //then
         assertEquals(ACTION_NOT_ALLOWED, exception.getMessage());
@@ -355,7 +358,7 @@ public class ProjectServiceTest {
         Integer fakeProjectID = 1;
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> projectService.deleteUserFromProject(null, fakeProjectID));
+        Exception exception = assertThrows(ResourceNotFoundException.class, () -> projectService.deleteUserFromProject(null, fakeProjectID));
 
         //then
         assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
@@ -392,7 +395,7 @@ public class ProjectServiceTest {
         Integer fakeProjectID = -1;
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> projectService.getProjectDetails(fakeProjectID));
+        Exception exception = assertThrows(ResourceNotFoundException.class, () -> projectService.getProjectDetails(fakeProjectID));
 
         //then
         assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
@@ -424,7 +427,7 @@ public class ProjectServiceTest {
         when(userService.getUserByEmail(SECOND_USER_EMAIL)).thenReturn(prepareAnotherUserMock());
 
         //when
-        Exception exception = assertThrows(RuntimeException.class,
+        Exception exception = assertThrows(BusinessRuleException.class,
                 () -> projectService.associateUserWithProject(SECOND_USER_EMAIL, project.getId()));
         Project actual = projectRepository.findById(project.getId()).orElseThrow();
 

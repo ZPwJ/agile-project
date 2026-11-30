@@ -1,6 +1,7 @@
 package io.github.student.agile.service;
 
 import io.github.student.agile.config.TestConfiguration;
+import io.github.student.agile.exception.definition.ResourceNotFoundException;
 import io.github.student.agile.resource.domain.CommitmentRule;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.dto.CommitmentRuleDTO;
@@ -15,7 +16,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 
-import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -25,6 +25,7 @@ import static io.github.student.agile.builder.CommitmentRuleBuilder.UPDATED_RULE
 import static io.github.student.agile.builder.CommitmentRuleBuilder.createRuleEntity;
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
 import static io.github.student.agile.builder.UserBuilder.createCurrentLoggedInUser;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.COMMITMENT_RULE_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -102,7 +103,7 @@ public class CommitmentRuleServiceTest {
     public void getAllRules_throwsProjectDoesNotExistsExceptionTest() {
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> commitmentRuleService.getAllRules(FAKE_ID));
+        Exception exception = assertThrows(ResourceNotFoundException.class, () -> commitmentRuleService.getAllRules(FAKE_ID));
 
         //then
         assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
@@ -144,7 +145,7 @@ public class CommitmentRuleServiceTest {
         long expectedRulesAmount = ruleRepository.count();
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> commitmentRuleService.defineRule(FAKE_ID, RULE_NAME));
+        Exception exception = assertThrows(ResourceNotFoundException.class, () -> commitmentRuleService.defineRule(FAKE_ID, RULE_NAME));
 
         //then
         assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
@@ -169,8 +170,11 @@ public class CommitmentRuleServiceTest {
     @Test
     public void updateRule_throwsWhenRuleDoesNotExistTest() {
 
-        //when, then
-        assertThrows(NoSuchElementException.class, () -> commitmentRuleService.updateRule(FAKE_ID, UPDATED_RULE_NAME));
+        //when
+        Exception exception = assertThrows(ResourceNotFoundException.class, () -> commitmentRuleService.updateRule(FAKE_ID, UPDATED_RULE_NAME));
+
+        //then
+        assertEquals(COMMITMENT_RULE_DOES_NOT_EXISTS, exception.getMessage());
     }
 
     @Test
@@ -196,7 +200,7 @@ public class CommitmentRuleServiceTest {
         CommitmentRuleDTO rule = commitmentRuleService.defineRule(defaultScrumProject.getId(), RULE_NAME);
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> commitmentRuleService.deleteRule(FAKE_ID, rule.getRuleID()));
+        Exception exception = assertThrows(ResourceNotFoundException.class, () -> commitmentRuleService.deleteRule(FAKE_ID, rule.getRuleID()));
 
         //then
         assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
@@ -210,9 +214,10 @@ public class CommitmentRuleServiceTest {
         addRulesToProject(defaultScrumProject, RULE_NAME);
 
         //when
-        assertThrows(NoSuchElementException.class, () -> commitmentRuleService.deleteRule(defaultScrumProject.getId(), FAKE_ID));
+        Exception exception = assertThrows(ResourceNotFoundException.class, () -> commitmentRuleService.deleteRule(defaultScrumProject.getId(), FAKE_ID));
 
         //then
+        assertEquals(COMMITMENT_RULE_DOES_NOT_EXISTS, exception.getMessage());
         assertEquals(Set.of(RULE_NAME), ruleNames(commitmentRuleService.getAllRules(defaultScrumProject.getId())));
     }
 
@@ -252,7 +257,7 @@ public class CommitmentRuleServiceTest {
     public void deleteAllRules_throwsProjectDoesNotExistsExceptionTest() {
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> commitmentRuleService.deleteAllRules(FAKE_ID));
+        Exception exception = assertThrows(ResourceNotFoundException.class, () -> commitmentRuleService.deleteAllRules(FAKE_ID));
 
         //then
         assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());

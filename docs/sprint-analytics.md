@@ -112,7 +112,7 @@ Each point is the state of the sprint at its `timestamp` (see 1.4), after replay
 | Value | Rule |
 |---|---|
 | `totalScope` | sum of estimations of issues in scope (`SCOPE_AT_START` + `ADDED` − `REMOVED`) |
-| `completedWork` | sum of estimations of completed issues in scope, taken from the `COMPLETED` event; the last point equals `velocity` (5.1) |
+| `completedWork` | sum of estimations of completed issues in scope, taken from the `COMPLETED` event; drops when a completed issue is removed from the sprint; the last point equals `velocity` (5.1) |
 | `remainingWork` | `totalScope − completedWork`; rises when the scope grows |
 
 ## 6. Errors

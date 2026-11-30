@@ -8,10 +8,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 import java.util.List;
 
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
 
+=======
+>>>>>>> origin/tasks/g1-l4-marta
 =======
 >>>>>>> origin/tasks/g1-l4-marta
 @Service
@@ -24,11 +27,14 @@ public class SprintAnalyticsService {
 
     @Transactional(readOnly = true)
 <<<<<<< HEAD
+<<<<<<< HEAD
     public List<BurnupPoint> getBurnup(Integer sprintId) {
         Sprint sprint = sprintRepository.findById(sprintId)
                 .orElseThrow(() -> new IllegalArgumentException(SPRINT_DOES_NOT_EXISTS));
         return metricsCalculator.burnup(sprint, issueRepository.findAllBySprint(sprint));
 =======
+=======
+>>>>>>> origin/tasks/g1-l4-marta
     public SprintReport getSprintReport(Integer sprintId) {
         if (sprintId == null || sprintId <= 0) {
             throw new IllegalArgumentException("Sprint ID must be a positive integer");
@@ -49,6 +55,9 @@ public class SprintAnalyticsService {
         return new SprintReport(sprint.getId(), sprint.getName(), sprint.getProject().getId(),
                 sprint.getStartDate(), sprint.getEndDate(), metrics.completedIssues() + incompleteIssues,
                 metrics.completedIssues(), incompleteIssues, metrics.velocity(), incompleteEstimation);
+<<<<<<< HEAD
+>>>>>>> origin/tasks/g1-l4-marta
+=======
 >>>>>>> origin/tasks/g1-l4-marta
     }
 }

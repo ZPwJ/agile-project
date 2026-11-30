@@ -26,6 +26,10 @@ sprint comparison with filtering and CSV export.
 - Scope changes during a sprint are taken from `ADDED` / `REMOVED` events.
 - If a sprint has **no recorded history**, chart endpoints return an empty `points` list
   with `historyAvailable = false`. No data is guessed.
+- A sprint has no recorded history when it has not been started yet or was started before events were recorded.
+  For such a sprint the sprint report returns `historyAvailable = false` and `initialIssueCount = null`
+  (the scope at start cannot be determined); the other metrics are calculated from the issues currently
+  assigned to the sprint and their current estimations.
 
 ### 1.4. Dates
 - Format: **ISO-8601** (`YYYY-MM-DD` for days, full timestamp with offset for date-times).
@@ -60,7 +64,31 @@ sprint comparison with filtering and CSV export.
 _To be completed with each requirement (WF-1 – WF-7)._
 
 ## 5. Calculation rules
-_To be completed: velocity, burndown, burnup._
+
+### 5.1. Sprint metrics and velocity
+Calculated by `SprintMetricsCalculatorImpl`.
+
+For a sprint **with history**, the events are replayed in chronological order. The issues currently assigned
+to the sprint are not used, because they are unassigned when the sprint stops.
+
+| Metric | Rule |
+|---|---|
+| `initialIssueCount` | number of issues with a `SCOPE_AT_START` event |
+| scope | `SCOPE_AT_START` + `ADDED` − `REMOVED` (an issue removed during the sprint is not counted, even if it was completed) |
+| `completedIssueCount` | issues in scope with a `COMPLETED` event |
+| `uncompletedIssueCount` | issues in scope without a `COMPLETED` event |
+| `velocity` | sum of estimations of completed issues, taken from the `COMPLETED` event (estimation at the moment of completion) |
+| `uncompletedEstimation` | sum of the last known estimations of uncompleted issues |
+
+For a sprint **without history**, see 1.3: completed issues are the current issues with status `DONE`,
+velocity and `uncompletedEstimation` use the current estimations, and `initialIssueCount` is `null`.
+
+Example: a sprint starts with issues A (3 SP), B (5 SP) and C (no estimation); D (2 SP) is added during the sprint;
+A and D are completed; A's estimation is later changed to 8 SP. Result: `initialIssueCount = 3`,
+`completedIssueCount = 2`, `uncompletedIssueCount = 2`, `velocity = 5` (3 + 2), `uncompletedEstimation = 5` (5 + 0).
+
+### 5.2. Burndown and burnup
+_To be completed._
 
 ## 6. Errors
 

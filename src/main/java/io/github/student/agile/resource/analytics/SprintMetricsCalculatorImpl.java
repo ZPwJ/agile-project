@@ -10,12 +10,15 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
+import static io.github.student.agile.resource.domain.dictionary.SprintEventType.SCOPE_AT_START;
 
 /**
- * Calculates sprint metrics from the sprint event history or, when there is no history, from the current issues.
+ * Calculates sprint metrics from the sprint event history or, when the start of the sprint was not recorded,
+ * from the current issues.
  *
  * <p>An issue is completed when its status is {@code DONE}. An issue without an estimation counts towards
  * the issue counts but adds 0 points.</p>
@@ -25,10 +28,35 @@ public class SprintMetricsCalculatorImpl implements SprintMetricsCalculator {
 
     @Override
     public SprintMetrics calculate(Sprint sprint, List<Issue> issues, List<SprintIssueEvent> events) {
-        if (events == null || events.isEmpty()) {
+        List<SprintIssueEvent> sprintEvents = events == null ? List.of() : events;
+        requireEventsOfSprint(sprint, sprintEvents);
+
+        if (!isStartRecorded(sprintEvents)) {
             return calculateFromCurrentIssues(issues == null ? List.of() : issues);
         }
-        return calculateFromHistory(events);
+        return calculateFromHistory(sprintEvents);
+    }
+
+    /**
+     * Events of another sprint mean a bug in the caller (e.g. events of many sprints loaded in one query
+     * and not grouped), so they are rejected instead of being silently mixed into the metrics.
+     */
+    private static void requireEventsOfSprint(Sprint sprint, List<SprintIssueEvent> events) {
+        for (SprintIssueEvent event : events) {
+            if (event.getSprint() == null || !Objects.equals(event.getSprint().getId(), sprint.getId())) {
+                throw new IllegalArgumentException(
+                        "Event " + event.getId() + " does not belong to sprint " + sprint.getId());
+            }
+        }
+    }
+
+    /**
+     * The history is complete only when the start of the sprint was recorded. A sprint cannot be started
+     * without issues, so a recorded start always has at least one {@code SCOPE_AT_START} event. Events without it
+     * come from a sprint that was already active when the events started to be recorded.
+     */
+    private static boolean isStartRecorded(List<SprintIssueEvent> events) {
+        return events.stream().anyMatch(event -> event.getEventType() == SCOPE_AT_START);
     }
 
     /**
@@ -90,8 +118,9 @@ public class SprintMetricsCalculatorImpl implements SprintMetricsCalculator {
     }
 
     /**
-     * Sprint without history (not started yet or started before events were recorded): only the issues currently
-     * assigned to the sprint and their current estimations are known, so the initial issue count is unknown.
+     * Sprint without history (not started yet or started before events were recorded, even if it has later events):
+     * only the issues currently assigned to the sprint and their current estimations are known,
+     * so the initial issue count is unknown.
      */
     private static SprintMetrics calculateFromCurrentIssues(List<Issue> issues) {
         int completedIssueCount = 0;

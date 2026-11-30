@@ -21,6 +21,7 @@ public interface SprintMetricsCalculator {
      * @param issues issues currently assigned to the sprint
      * @param events events of this sprint in chronological order
      * @return sprint metrics
+     * @throws IllegalArgumentException when an event belongs to another sprint
      */
     SprintMetrics calculate(Sprint sprint, List<Issue> issues, List<SprintIssueEvent> events);
 }

@@ -15,8 +15,9 @@ sprint comparison with filtering and CSV export.
 - Unit: **story points** (`Issue.estimation`), returned in responses as `STORY_POINTS`.
 - An issue **without an estimation** is counted in issue counts but adds **0 points** to every sum
   (velocity, remaining work, scope). It never causes an error.
-- Reports use the estimation stored in the sprint history (`SprintIssueEvent.estimation`),
-  not the current value of `Issue.estimation`.
+- For a sprint with history (see 1.3), reports use the estimation stored in the sprint history
+  (`SprintIssueEvent.estimation`), not the current value of `Issue.estimation`.
+  A sprint without history uses the current estimations.
 - A completed issue counts with its estimation at the moment of completion (`COMPLETED` event);
   later estimation changes of that issue are ignored.
 
@@ -26,10 +27,13 @@ sprint comparison with filtering and CSV export.
 - Scope changes during a sprint are taken from `ADDED` / `REMOVED` events.
 - If a sprint has **no recorded history**, chart endpoints return an empty `points` list
   with `historyAvailable = false`. No data is guessed.
-- A sprint has no recorded history when it has not been started yet or was started before events were recorded.
-  For such a sprint the sprint report returns `historyAvailable = false` and `initialIssueCount = null`
-  (the scope at start cannot be determined); the other metrics are calculated from the issues currently
-  assigned to the sprint and their current estimations.
+- A sprint **has history** only when the start of the sprint was recorded, i.e. it has at least one
+  `SCOPE_AT_START` event (a sprint cannot be started without issues, so a recorded start always has one).
+- A sprint **has no history** when it has not been started yet or was started before events were recorded,
+  even if it has later events (`ADDED`, `COMPLETED`, ...). Such partial history is not used, because the scope
+  at start is unknown. For such a sprint the sprint report returns `historyAvailable = false` and
+  `initialIssueCount = null`; the other metrics are calculated from the issues currently assigned to the sprint
+  and their current estimations.
 
 ### 1.4. Dates
 - Format: **ISO-8601** (`YYYY-MM-DD` for days, full timestamp with offset for date-times).
@@ -80,7 +84,7 @@ to the sprint are not used, because they are unassigned when the sprint stops.
 | `velocity` | sum of estimations of completed issues, taken from the `COMPLETED` event (estimation at the moment of completion) |
 | `uncompletedEstimation` | sum of the last known estimations of uncompleted issues |
 
-For a sprint **without history**, see 1.3: completed issues are the current issues with status `DONE`,
+For a sprint **without history** (no `SCOPE_AT_START` event, see 1.3): completed issues are the current issues with status `DONE`,
 velocity and `uncompletedEstimation` use the current estimations, and `initialIssueCount` is `null`.
 
 Example: a sprint starts with issues A (3 SP), B (5 SP) and C (no estimation); D (2 SP) is added during the sprint;
@@ -132,3 +136,5 @@ Rules:
 ## 7. Limitations
 _To be completed. Must include:_
 - _Estimation changes of an issue after its completion are not reflected in reports (see 1.2)._
+- For a sprint without history (see 1.3) the initial issue count is unknown (`null`) and points are calculated
+  from the current estimations, not from the estimations at the time of the sprint.

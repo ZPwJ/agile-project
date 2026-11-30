@@ -23,6 +23,7 @@ import static io.github.student.agile.resource.domain.dictionary.SprintEventType
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SprintMetricsCalculatorImplTest {
@@ -257,6 +258,43 @@ class SprintMetricsCalculatorImplTest {
         assertEquals(1, metrics.completedIssueCount());
         assertEquals(0, metrics.uncompletedIssueCount());
         assertEquals(3, metrics.velocity());
+    }
+
+    // --- incomplete history and events of another sprint ---
+
+    @Test
+    void eventsWithoutScopeAtStart_areTreatedAsNoHistory() {
+        // the sprint was already active when events started to be recorded: only later events exist
+        List<Issue> currentIssues = List.of(
+                issue(3, IssueStatusID.DONE),
+                issue(5, IssueStatusID.TO_DO));
+        List<SprintIssueEvent> events = events(
+                event(9, ADDED, 7),
+                event(9, COMPLETED, 7));
+
+        SprintMetrics metrics = calculator.calculate(sprint, currentIssues, events);
+
+        assertFalse(metrics.historyAvailable());
+        assertNull(metrics.initialIssueCount(), "initial scope cannot be determined without a recorded start");
+        assertEquals(1, metrics.completedIssueCount());
+        assertEquals(1, metrics.uncompletedIssueCount());
+        assertEquals(3, metrics.velocity());
+        assertEquals(5, metrics.uncompletedEstimation());
+    }
+
+    @Test
+    void eventsOfAnotherSprint_areRejected() {
+        Sprint anotherSprint = Sprint.builder().id(2).name("Sprint 2").build();
+        SprintIssueEvent eventOfAnotherSprint = SprintIssueEvent.builder()
+                .sprint(anotherSprint)
+                .issueId(2)
+                .eventType(SCOPE_AT_START)
+                .estimation(5)
+                .occurredAt(SPRINT_START)
+                .build();
+        List<SprintIssueEvent> events = List.of(event(1, SCOPE_AT_START, 3), eventOfAnotherSprint);
+
+        assertThrows(IllegalArgumentException.class, () -> calculator.calculate(sprint, List.of(), events));
     }
 
     // --- helpers ---

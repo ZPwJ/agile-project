@@ -105,6 +105,34 @@ class SprintComparisonCsvWriterTest {
         assertEquals(HEADER + "7,10,,,,0,0,0\r\n", csv);
     }
 
+    // --- formula injection ---
+
+    @Test
+    void namesStartingWithFormulaCharacters_arePrefixedWithApostrophe() {
+        List<SprintComparisonRowDTO> rows = List.of(
+                row(1, "=HYPERLINK(\"http://example.com\")", null, null, 0, 0, 0),
+                row(2, "+1", null, null, 0, 0, 0),
+                row(3, "-hotfix", null, null, 0, 0, 0),
+                row(4, "@admin", null, null, 0, 0, 0),
+                row(5, "\tSprint", null, null, 0, 0, 0));
+
+        String csv = writer.write(rows);
+
+        assertEquals(HEADER
+                + "7,1,\"'=HYPERLINK(\"\"http://example.com\"\")\",,,0,0,0\r\n"
+                + "7,2,'+1,,,0,0,0\r\n"
+                + "7,3,'-hotfix,,,0,0,0\r\n"
+                + "7,4,'@admin,,,0,0,0\r\n"
+                + "7,5,'\tSprint,,,0,0,0\r\n", csv);
+    }
+
+    @Test
+    void formulaCharacterInsideName_isNotPrefixed() {
+        String csv = writer.write(List.of(row(10, "Sprint 1 - login = done", null, null, 0, 0, 0)));
+
+        assertEquals(HEADER + "7,10,Sprint 1 - login = done,,,0,0,0\r\n", csv);
+    }
+
     private static SprintComparisonRowDTO row(Integer sprintId, String name, ZonedDateTime start, ZonedDateTime end,
                                               int completed, int uncompleted, int velocity) {
         return new SprintComparisonRowDTO(7, sprintId, name, start, end, completed, uncompleted, velocity);

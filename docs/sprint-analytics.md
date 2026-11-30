@@ -120,6 +120,9 @@ according to RFC 4180:
   a missing date (e.g. `endDate` of an active sprint) is an empty field;
 - a value containing `,`, `"`, CR or LF is enclosed in double quotes and every `"` inside it is doubled,
   e.g. `Sprint "Alpha", part 1` → `"Sprint ""Alpha"", part 1"`. A line break inside a quoted value is kept.
+- protection against CSV injection: a sprint name starting with `=`, `+`, `-`, `@`, a tab or CR gets
+  a `'` prefix (e.g. `=1+1` → `'=1+1`), so Excel and LibreOffice show it as text instead of running a formula.
+  The prefix is visible in the file; other columns are numbers and dates and are never changed.
 
 Example:
 

@@ -69,7 +69,6 @@ class SprintBurndownTest {
 
         for (BurndownPoint point : points) {
             assertTrue(point.remainingWork() >= 0, "Remaining work must be >= 0, was " + point.remainingWork());
-            assertTrue(point.remaining() >= 0, "Remaining accessor must be >= 0");
             assertEquals("STORY_POINTS", point.unit());
         }
     }
@@ -176,6 +175,57 @@ class SprintBurndownTest {
         assertEquals(6, points.get(2).remainingWork());  // Nov 3 (done task completed)
         assertEquals(6, points.get(3).remainingWork());  // Nov 4
         assertEquals(6, points.get(4).remainingWork());  // Nov 5 (end of sprint, incomplete work left is 6)
+    }
+
+    @Test
+    void completedSprintClampsDoneIssuesModifiedAfterEndDate() {
+        Sprint completedSprint = Sprint.builder()
+                .id(6)
+                .name("Completed sprint edited later")
+                .startDate(start)
+                .endDate(end)
+                .active(false)
+                .isDone(true)
+                .incompleteIssueCount(1)
+                .incompleteEstimation(6)
+                .build();
+        Issue doneEditedLater = issue(DONE, 4, 10);
+        doneEditedLater.setSprint(completedSprint);
+
+        List<BurndownPoint> points = calculator.calculateBurndown(completedSprint, List.of(doneEditedLater));
+
+        assertEquals(5, points.size());
+        assertEquals(10, points.get(0).remainingWork()); // Nov 1
+        assertEquals(10, points.get(1).remainingWork()); // Nov 2
+        assertEquals(10, points.get(2).remainingWork()); // Nov 3
+        assertEquals(10, points.get(3).remainingWork()); // Nov 4
+        assertEquals(6, points.get(4).remainingWork());  // Nov 5 (clamped to endDate)
+    }
+
+    @Test
+    void plannedSprintDoesNotGeneratePointsForFutureDays() {
+        LocalDate mockToday = LocalDate.of(2026, 11, 2);
+        Sprint plannedSprint = Sprint.builder()
+                .id(7)
+                .name("Planned sprint")
+                .startDate(start)
+                .endDate(end)
+                .active(false)
+                .isDone(false)
+                .build();
+        Issue todo = issue(TO_DO, 5, null);
+        todo.setSprint(plannedSprint);
+
+        List<BurndownPoint> points = calculator.calculateBurndown(plannedSprint, List.of(todo), mockToday);
+
+        assertEquals(2, points.size());
+        assertEquals(LocalDate.of(2026, 11, 1), points.get(0).date());
+        assertEquals(LocalDate.of(2026, 11, 2), points.get(1).date());
+        assertEquals(5, points.get(0).remainingWork());
+        assertEquals(5, points.get(1).remainingWork());
+
+        LocalDate beforeStart = LocalDate.of(2026, 10, 31);
+        assertEquals(List.of(), calculator.calculateBurndown(plannedSprint, List.of(todo), beforeStart));
     }
 
     @Test

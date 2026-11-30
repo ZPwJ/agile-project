@@ -96,7 +96,6 @@ class SprintAnalyticsIntegrationTest {
                 .andExpect(jsonPath("$").isArray())
                 .andExpect(jsonPath("$[0].date").exists())
                 .andExpect(jsonPath("$[0].remainingWork").value(0))
-                .andExpect(jsonPath("$[0].remaining").value(0))
                 .andExpect(jsonPath("$[0].unit").value("STORY_POINTS"));
     }
 
@@ -114,7 +113,7 @@ class SprintAnalyticsIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray())
                 .andExpect(jsonPath("$[0].date").exists())
-                .andExpect(jsonPath("$[0].remainingWork").exists())
+                .andExpect(jsonPath("$[-1:].remainingWork").value(8))
                 .andExpect(jsonPath("$[0].unit").value("STORY_POINTS"));
     }
 

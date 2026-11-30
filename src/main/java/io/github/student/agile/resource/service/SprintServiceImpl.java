@@ -31,6 +31,7 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.NO_
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_ALREADY_STARTED;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_END_DATE_BEFORE_START_DATE;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_NAME_NOT_UNIQUE;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_START_DATE_IN_THE_FUTURE;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
@@ -94,9 +95,12 @@ public class SprintServiceImpl implements SprintService {
             throw new RuntimeException(SPRINT_NAME_NOT_UNIQUE);
         }
 
+        validateSprintDatesOrder(sprintDTO.getStartTime(), sprintDTO.getEndTime());
+
         Sprint sprint = Sprint.builder()
                 .name(sprintDTO.getName())
                 .startDate(sprintDTO.getStartTime())
+                .endDate(sprintDTO.getEndTime())
                 .sprintIssues(new HashSet<>())
                 .sprintGoal(sprintDTO.getSprintGoal())
                 .active(FALSE)
@@ -122,9 +126,12 @@ public class SprintServiceImpl implements SprintService {
             }
         }
 
+        validateSprintDatesOrder(sprintDTO.getStartTime(), sprintDTO.getEndTime());
+
         updated.setName(sprintDTO.getName());
         updated.setSprintGoal(sprintDTO.getSprintGoal());
         updated.setStartDate(sprintDTO.getStartTime());
+        updated.setEndDate(sprintDTO.getEndTime());
 
         sprintRepository.save(updated);
         return sprintDTOMapper.map(updated);
@@ -198,7 +205,7 @@ public class SprintServiceImpl implements SprintService {
         Sprint updated = sprintRepository.findById(ofNullable(sprintID).orElseThrow(NullIdentifierException::new))
                 .orElseThrow(() -> new IllegalArgumentException(SPRINT_DOES_NOT_EXISTS));
 
-        if(sprintRepository.findByActiveAndProject(TRUE, updated.getProject()).isPresent()) {
+        if (sprintRepository.findByActiveAndProject(TRUE, updated.getProject()).isPresent()) {
             throw new RuntimeException(ACTIVE_SPRINT_EXISTS);
         }
 
@@ -214,6 +221,8 @@ public class SprintServiceImpl implements SprintService {
         if (isNull(updated.getStartDate())) {
             updated.setStartDate(ZonedDateTime.now());
         }
+
+        validateSprintDatesOrder(updated.getStartDate(), updated.getEndDate());
 
         updated.setActive(TRUE);
         sprintRepository.save(updated);
@@ -232,24 +241,25 @@ public class SprintServiceImpl implements SprintService {
         Set<Issue> doneIssues = dividedSet.getKey();
         Set<Issue> uncompletedIssues = dividedSet.getValue();
 
-        doneIssues.forEach(issue -> {
-            issue.setSprint(null);
-            issueRepository.save(issue);
-        });
-
         uncompletedIssues.forEach(issue -> {
             issue.setSprint(null);
             issue.setIssueStatus(issueStatusRepository.findById(TO_DO.getStatusID()).orElseThrow());
             issueRepository.save(issue);
         });
 
-        updated.setSprintIssues(new HashSet<>());
-        sprintRepository.save(updated);
-
+        updated.setSprintIssues(new HashSet<>(doneIssues));
         updated.setActive(FALSE);
         updated.setIsDone(TRUE);
+        if (isNull(updated.getEndDate())) {
+            updated.setEndDate(ZonedDateTime.now());
+        }
         sprintRepository.save(updated);
-        sprintRepository.deleteById(updated.getId());
+    }
+
+    private void validateSprintDatesOrder(ZonedDateTime startDate, ZonedDateTime endDate) {
+        if (!isNull(startDate) && !isNull(endDate) && endDate.isBefore(startDate)) {
+            throw new IllegalArgumentException(SPRINT_END_DATE_BEFORE_START_DATE);
+        }
     }
 
     private Pair<Boolean, String> validateSprintDatesForStart(Sprint sprint) {

@@ -1,5 +1,6 @@
 package io.github.student.agile.service;
 
+import io.github.student.agile.exception.definition.ResourceNotFoundException;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.dto.UserDTO;
 import io.github.student.agile.resource.repository.ProjectRepository;
@@ -214,8 +215,11 @@ public class UserServiceImplTest {
         authenticate(createCurrentUserJwt());
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.empty());
 
-        //when, then
-        assertThrows(RuntimeException.class, () -> userService.isProjectOwner(PROJECT_ID));
+        //when
+        Exception exception = assertThrows(ResourceNotFoundException.class, () -> userService.isProjectOwner(PROJECT_ID));
+
+        //then
+        assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
     }
 
     @Test
@@ -252,7 +256,7 @@ public class UserServiceImplTest {
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.empty());
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> userService.getAllProjectUsersUUIDs(PROJECT_ID));
+        Exception exception = assertThrows(ResourceNotFoundException.class, () -> userService.getAllProjectUsersUUIDs(PROJECT_ID));
 
         //then
         assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());

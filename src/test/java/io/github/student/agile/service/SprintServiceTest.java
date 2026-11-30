@@ -2,7 +2,9 @@ package io.github.student.agile.service;
 
 import io.github.student.agile.builder.SprintBuilder;
 import io.github.student.agile.config.TestConfiguration;
+import io.github.student.agile.exception.definition.BusinessRuleException;
 import io.github.student.agile.exception.definition.NullIdentifierException;
+import io.github.student.agile.exception.definition.ResourceNotFoundException;
 import io.github.student.agile.resource.domain.Backlog;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.IssueStatus;
@@ -135,7 +137,7 @@ public class SprintServiceTest {
         Integer fakeProjectID = defaultScrumProject.getId() + 1;
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> sprintService.getActiveSprint(fakeProjectID));
+        Exception exception = assertThrows(ResourceNotFoundException.class, () -> sprintService.getActiveSprint(fakeProjectID));
 
         //then
         assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
@@ -189,7 +191,7 @@ public class SprintServiceTest {
         sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE));
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> sprintService.createSprint(createSprint(defaultScrumProject.getId())));
+        Exception exception = assertThrows(BusinessRuleException.class, () -> sprintService.createSprint(createSprint(defaultScrumProject.getId())));
 
         //then
         assertEquals(SPRINT_NAME_NOT_UNIQUE, exception.getMessage());
@@ -203,7 +205,7 @@ public class SprintServiceTest {
         SprintDTO sprintDTO = createSprint(fakeProjectID);
 
         //when
-        Exception exception = Assertions.assertThrows(RuntimeException.class, () -> sprintService.createSprint(sprintDTO));
+        Exception exception = Assertions.assertThrows(ResourceNotFoundException.class, () -> sprintService.createSprint(sprintDTO));
 
         //then
         assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
@@ -232,7 +234,7 @@ public class SprintServiceTest {
         Integer fakeIssueID = -10;
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> sprintService.addIssueToSprint(fakeIssueID, null));
+        Exception exception = assertThrows(ResourceNotFoundException.class, () -> sprintService.addIssueToSprint(fakeIssueID, null));
 
         //then
         assertEquals(ISSUE_DOES_NOT_EXISTS, exception.getMessage());
@@ -246,7 +248,7 @@ public class SprintServiceTest {
         Integer fakeSprintID = -10;
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> sprintService.addIssueToSprint(issueID, fakeSprintID));
+        Exception exception = assertThrows(ResourceNotFoundException.class, () -> sprintService.addIssueToSprint(issueID, fakeSprintID));
 
         //then
         assertEquals(SPRINT_DOES_NOT_EXISTS, exception.getMessage());
@@ -260,7 +262,7 @@ public class SprintServiceTest {
         Issue issue = issueRepository.save(createIssueEntityWithSprint(sprint));
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> sprintService.addIssueToSprint(issue.getId(), sprint.getId()));
+        Exception exception = assertThrows(BusinessRuleException.class, () -> sprintService.addIssueToSprint(issue.getId(), sprint.getId()));
 
         //then
         assertEquals(ISSUE_ALREADY_HAS_SPRINT, exception.getMessage());
@@ -296,7 +298,7 @@ public class SprintServiceTest {
         Integer unactivatedSprintID = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE)).getId();
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> sprintService.startSprint(unactivatedSprintID));
+        Exception exception = assertThrows(BusinessRuleException.class, () -> sprintService.startSprint(unactivatedSprintID));
 
         //then
         assertEquals(ACTIVE_SPRINT_EXISTS, exception.getMessage());
@@ -309,7 +311,7 @@ public class SprintServiceTest {
         Integer fakeSprintID = -10;
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> sprintService.startSprint(fakeSprintID));
+        Exception exception = assertThrows(ResourceNotFoundException.class, () -> sprintService.startSprint(fakeSprintID));
 
         //then
         assertEquals(SPRINT_DOES_NOT_EXISTS, exception.getMessage());
@@ -322,7 +324,7 @@ public class SprintServiceTest {
         Integer sprintWithoutIssuesID = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE)).getId();
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> sprintService.startSprint(sprintWithoutIssuesID));
+        Exception exception = assertThrows(BusinessRuleException.class, () -> sprintService.startSprint(sprintWithoutIssuesID));
 
         //then
         assertEquals(EMPTY_SPRINT, exception.getMessage());
@@ -341,7 +343,7 @@ public class SprintServiceTest {
         sprintRepository.save(sprint);
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> sprintService.startSprint(sprint.getId()));
+        Exception exception = assertThrows(BusinessRuleException.class, () -> sprintService.startSprint(sprint.getId()));
 
         //then
         assertEquals(SPRINT_START_DATE_IN_THE_FUTURE, exception.getMessage());
@@ -433,7 +435,7 @@ public class SprintServiceTest {
         Integer fakeProjectID = -10;
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> sprintService.stopSprint(fakeProjectID));
+        Exception exception = assertThrows(ResourceNotFoundException.class, () -> sprintService.stopSprint(fakeProjectID));
 
         //then
         assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
@@ -446,7 +448,7 @@ public class SprintServiceTest {
         sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE));
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> sprintService.stopSprint(defaultScrumProject.getId()));
+        Exception exception = assertThrows(BusinessRuleException.class, () -> sprintService.stopSprint(defaultScrumProject.getId()));
 
         //then
         assertEquals(NO_ACTIVE_SPRINT_IN_PROJECT, exception.getMessage());
@@ -493,7 +495,7 @@ public class SprintServiceTest {
         Integer fakeSprintID = -10;
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> sprintService.deleteSprint(fakeSprintID));
+        Exception exception = assertThrows(ResourceNotFoundException.class, () -> sprintService.deleteSprint(fakeSprintID));
 
         //then
         assertEquals(SPRINT_DOES_NOT_EXISTS, exception.getMessage());
@@ -525,7 +527,7 @@ public class SprintServiceTest {
         Integer fakeSprintID = sprint.getId() + 1;
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> sprintService.deleteIssueFromSprint(fakeSprintID, null));
+        Exception exception = assertThrows(ResourceNotFoundException.class, () -> sprintService.deleteIssueFromSprint(fakeSprintID, null));
 
         //then
         assertEquals(SPRINT_DOES_NOT_EXISTS, exception.getMessage());
@@ -540,7 +542,7 @@ public class SprintServiceTest {
         Integer fakeIssueID = issue.getId() + 1;
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> sprintService.deleteIssueFromSprint(sprint.getId(), fakeIssueID));
+        Exception exception = assertThrows(ResourceNotFoundException.class, () -> sprintService.deleteIssueFromSprint(sprint.getId(), fakeIssueID));
 
         //then
         assertEquals(ISSUE_DOES_NOT_EXISTS, exception.getMessage());
@@ -586,7 +588,7 @@ public class SprintServiceTest {
         Integer fakeProjectID = -10;
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> sprintService.getAllNonActivatedSprints(fakeProjectID));
+        Exception exception = assertThrows(ResourceNotFoundException.class, () -> sprintService.getAllNonActivatedSprints(fakeProjectID));
 
         //then
         assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
@@ -640,7 +642,7 @@ public class SprintServiceTest {
         SprintDTO update = prepareSprintUpdate(anotherSprint, SPRINT_NAME, anotherSprint.getStartDate());
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> sprintService.updateSprint(update));
+        Exception exception = assertThrows(BusinessRuleException.class, () -> sprintService.updateSprint(update));
 
         //then
         assertEquals(SPRINT_NAME_NOT_UNIQUE, exception.getMessage());
@@ -674,7 +676,7 @@ public class SprintServiceTest {
         update.setProjectID(-10);
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> sprintService.updateSprint(update));
+        Exception exception = assertThrows(ResourceNotFoundException.class, () -> sprintService.updateSprint(update));
 
         //then
         assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
@@ -689,7 +691,7 @@ public class SprintServiceTest {
         update.setId(-10);
 
         //when
-        Exception exception = assertThrows(RuntimeException.class, () -> sprintService.updateSprint(update));
+        Exception exception = assertThrows(ResourceNotFoundException.class, () -> sprintService.updateSprint(update));
 
         //then
         assertEquals(SPRINT_DOES_NOT_EXISTS, exception.getMessage());

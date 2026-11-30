@@ -177,3 +177,11 @@ The imported configuration defines the following realm and client:
 ### Sample accounts
 
 The realm
+
+## Database Migrations
+
+Database schema and initial dictionary data (`issue_status`, `issue_type`, `issue_priority`) are managed by **Flyway** (`src/main/resources/db/migration`).
+
+- Hibernate runs with `spring.jpa.hibernate.ddl-auto: validate` (schema changes must be added as new Flyway SQL migrations, e.g. `V2__...`, `V3__...`).
+- For local Docker runs via `compose.yaml`, provide required database and Keycloak credentials in a local `.env` file (ignored by Git).
+- For unit/integration tests running on in-memory H2 (`src/test/resources/application.yml`), Flyway is disabled (`spring.flyway.enabled: false`) and Hibernate uses `create-drop`.

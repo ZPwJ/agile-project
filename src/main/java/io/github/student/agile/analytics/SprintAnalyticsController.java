@@ -24,4 +24,10 @@ public class SprintAnalyticsController {
     public List<BurndownPoint> getSprintBurndown(@PathVariable Integer sprintId) {
         return analyticsService.getSprintBurndown(sprintId);
     }
+
+    @GetMapping("/sprints/{sprintId}/burnup")
+    public BurnupDTO getSprintBurnup(@PathVariable Integer sprintId) {
+        return analyticsService.getSprintBurnup(sprintId);
+    }
+
 }

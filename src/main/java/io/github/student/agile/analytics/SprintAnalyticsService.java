@@ -39,6 +39,14 @@ public class SprintAnalyticsService {
         return metricsCalculator.calculateBurndown(sprint, issueRepository.findAllBySprint(sprint));
     }
 
+
+    @Transactional(readOnly = true)
+    public BurnupDTO getSprintBurnup(Integer sprintId) {
+        Sprint sprint = requireSprint(sprintId);
+        return metricsCalculator.calculateBurnup(
+                sprint, issueRepository.findAllBySprint(sprint));
+    }
+
     private Sprint requireSprint(Integer sprintId) {
         if (sprintId == null || sprintId <= 0) {
             throw new IllegalArgumentException("Sprint ID must be a positive integer");

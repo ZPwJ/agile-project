@@ -120,6 +120,14 @@
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
                 <version>0.8.15</version>
+                <configuration>
+                    <!-- Shared by every goal, so `mvn test jacoco:report` measures the same scope as CI. -->
+                    <excludes>
+                        <exclude>io/github/student/agile/AgileServerApplication.class</exclude>
+                        <exclude>io/github/student/agile/config/**</exclude>
+                        <exclude>io/github/student/agile/security/SecurityConfig.class</exclude>
+                    </excludes>
+                </configuration>
                 <executions>
                     <execution>
                         <id>prepare-agent</id>
@@ -133,13 +141,6 @@
                         <goals>
                             <goal>report</goal>
                         </goals>
-                        <configuration>
-                            <excludes>
-                                <exclude>io/github/student/agile/AgileServerApplication.class</exclude>
-                                <exclude>io/github/student/agile/config/**</exclude>
-                                <exclude>io/github/student/agile/security/SecurityConfig.class</exclude>
-                            </excludes>
-                        </configuration>
                     </execution>
                     <execution>
                         <id>check</id>
@@ -148,11 +149,6 @@
                             <goal>check</goal>
                         </goals>
                         <configuration>
-                            <excludes>
-                                <exclude>io/github/student/agile/AgileServerApplication.class</exclude>
-                                <exclude>io/github/student/agile/config/**</exclude>
-                                <exclude>io/github/student/agile/security/SecurityConfig.class</exclude>
-                            </excludes>
                             <rules>
                                 <rule>
                                     <element>BUNDLE</element>

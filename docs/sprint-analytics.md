@@ -38,6 +38,8 @@ sprint comparison with filtering and CSV export.
 ### 1.4. Dates
 - Format: **ISO-8601** (`YYYY-MM-DD` for days, full timestamp with offset for date-times).
 - Sprint days are calculated in **UTC**.
+- Burndown and burnup points are snapshots (`timestamp`, UTC) at the sprint start (`startedAt`),
+  every UTC midnight during the sprint and the sprint end (`endDate`, or now for an ongoing sprint).
 
 ### 1.5. Date filter
 - A sprint is included if it **overlaps** the `from`–`to` range (both bounds inclusive),
@@ -92,7 +94,14 @@ A and D are completed; A's estimation is later changed to 8 SP. Result: `initial
 `completedIssueCount = 2`, `uncompletedIssueCount = 2`, `velocity = 5` (3 + 2), `uncompletedEstimation = 5` (5 + 0).
 
 ### 5.2. Burndown and burnup
-_To be completed._
+Calculated by `SprintChartCalculatorImpl` only for a sprint with history (see 1.3); otherwise there are no points.
+Each point is the state of the sprint at its `timestamp` (see 1.4), after replaying the events up to that moment.
+
+| Value | Rule |
+|---|---|
+| `totalScope` | sum of estimations of issues in scope (`SCOPE_AT_START` + `ADDED` − `REMOVED`) |
+| `completedWork` | sum of estimations of completed issues in scope, taken from the `COMPLETED` event; the last point equals `velocity` (5.1) |
+| `remainingWork` | `totalScope − completedWork`; rises when the scope grows |
 
 ## 6. Errors
 

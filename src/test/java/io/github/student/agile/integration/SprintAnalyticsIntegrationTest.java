@@ -32,6 +32,8 @@ import static io.github.student.agile.builder.SprintBuilder.createSprintEntity;
 import static io.github.student.agile.builder.UserBuilder.createCurrentLoggedInUser;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_PROGRESS;
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -86,6 +88,17 @@ class SprintAnalyticsIntegrationTest {
         mvc.perform(get("/api/analytics/sprints/0/burndown"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400));
+        mvc.perform(get("/api/analytics/sprints/999999/burnup"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.message").value("Sprint not found: 999999"));
+        mvc.perform(get("/api/analytics/sprints/abc/burnup"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").exists());
+        mvc.perform(get("/api/analytics/sprints/0/burnup"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
     }
 
     @Test
@@ -115,6 +128,55 @@ class SprintAnalyticsIntegrationTest {
                 .andExpect(jsonPath("$[0].date").exists())
                 .andExpect(jsonPath("$[-1:].remainingWork").value(8))
                 .andExpect(jsonPath("$[0].unit").value("STORY_POINTS"));
+    }
+
+    @Test
+    void burnupEmptySprintReturnsZeroScopeAndWork() throws Exception {
+        Sprint sprint = sprintRepository.save(createSprintEntity(project, false));
+        mvc.perform(get("/api/analytics/sprints/{id}/burnup", sprint.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sprintId").value(sprint.getId()))
+                .andExpect(jsonPath("$.estimationUnit").value("STORY_POINTS"))
+                .andExpect(jsonPath("$.startDate").exists())
+                .andExpect(jsonPath("$.endDate").exists())
+                .andExpect(jsonPath("$.scopeHistoryAvailable").value(false))
+                .andExpect(jsonPath("$.points[0].day").value(0))
+                .andExpect(jsonPath("$.points[0].completedWork").value(0))
+                .andExpect(jsonPath("$.points[0].totalScope").value(0))
+                .andExpect(jsonPath("$.points[-1:].completedWork").value(0))
+                .andExpect(jsonPath("$.points[-1:].totalScope").value(0));
+    }
+
+    @Test
+    void burnupTracksCompletedWorkOfActiveSprint() throws Exception {
+        Sprint sprint = sprintRepository.save(createSprintEntity(project, false));
+        Issue done1 = issue(sprint, DONE.getStatusID(), 5);
+        Issue done2 = issue(sprint, DONE.getStatusID(), 3);
+        Issue inProgress = issue(sprint, IN_PROGRESS.getStatusID(), 8);
+        sprint.setSprintIssues(new HashSet<>(Set.of(done1, done2, inProgress)));
+
+        sprintService.startSprint(sprint.getId());
+
+        mvc.perform(get("/api/analytics/sprints/{id}/burnup", sprint.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sprintId").value(sprint.getId()))
+                .andExpect(jsonPath("$.scopeHistoryAvailable").value(false))
+                .andExpect(jsonPath("$.points[0].day").value(0))
+                .andExpect(jsonPath("$.points[0].completedWork").value(0))
+                .andExpect(jsonPath("$.points[*].totalScope", everyItem(is(16))))
+                .andExpect(jsonPath("$.points[-1:].completedWork").value(8));
+    }
+
+    @Test
+    void burnupOfSprintWithoutStartDateHasNoPoints() throws Exception {
+        Sprint unscheduled = createSprintEntity(project, false);
+        unscheduled.setStartDate(null);
+        Sprint sprint = sprintRepository.save(unscheduled);
+
+        mvc.perform(get("/api/analytics/sprints/{id}/burnup", sprint.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sprintId").value(sprint.getId()))
+                .andExpect(jsonPath("$.points").isEmpty());
     }
 
     @Test
@@ -164,6 +226,11 @@ class SprintAnalyticsIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray())
                 .andExpect(jsonPath("$[-1:].remainingWork").value(8));
+        mvc.perform(get("/api/analytics/sprints/{id}/burnup", sprint.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.endDate").exists())
+                .andExpect(jsonPath("$.points[*].totalScope", everyItem(is(13))))
+                .andExpect(jsonPath("$.points[-1:].completedWork").value(5));
     }
 
     private void assertReport(Integer id) throws Exception {

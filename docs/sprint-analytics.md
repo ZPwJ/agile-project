@@ -67,6 +67,7 @@ sprint comparison with filtering and CSV export.
 | Sprint metrics (counts, velocity) | `SprintMetricsCalculator` → `SprintMetrics` |
 | Burndown / burnup points | `SprintChartCalculator` → `SprintChartDTO`, `ChartPointDTO` |
 | Sprint comparison, CSV source | `SprintComparisonService` → `SprintComparisonRowDTO` |
+| CSV export of the sprint comparison | `SprintComparisonCsvWriter` |
 | Sprint report | `SprintReportDTO` |
 | Sprint history | `SprintIssueEvent`, `SprintEventType`, `SprintIssueEventRepository` |
 
@@ -105,6 +106,28 @@ A and D are completed; A's estimation is later changed to 8 SP. Result: `initial
 
 ### 5.2. Burndown and burnup
 _To be completed._
+
+### 5.3. CSV export format
+The sprint comparison (rows of `SprintComparisonRowDTO`) is exported by `SprintComparisonCsvWriter`
+according to RFC 4180:
+
+- separator `,`, line ending CRLF (`\r\n`) after every row, including the last one;
+- the first row is the header, with the same names as the JSON fields:
+  `projectId,sprintId,sprintName,startDate,endDate,completedIssueCount,uncompletedIssueCount,velocity`;
+- one row per sprint, in the order returned by `SprintComparisonService` (oldest sprint first);
+- an empty comparison gives a file with the header row only;
+- dates are ISO-8601 date-times in UTC, e.g. `2026-11-02T09:00:00Z` (the same as in JSON responses);
+  a missing date (e.g. `endDate` of an active sprint) is an empty field;
+- a value containing `,`, `"`, CR or LF is enclosed in double quotes and every `"` inside it is doubled,
+  e.g. `Sprint "Alpha", part 1` → `"Sprint ""Alpha"", part 1"`. A line break inside a quoted value is kept.
+
+Example:
+
+```text
+projectId,sprintId,sprintName,startDate,endDate,completedIssueCount,uncompletedIssueCount,velocity
+7,10,"Sprint 1, login",2026-11-02T09:00:00Z,2026-11-16T17:30:00Z,4,1,13
+7,11,Sprint 2,2026-11-16T17:30:00Z,,0,6,0
+```
 
 ## 6. Errors
 

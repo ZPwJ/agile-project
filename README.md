@@ -20,6 +20,7 @@
 - [Technology Stack](#technology-stack)
 - [Prerequisites](#prerequisites)
 - [Getting Started](#getting-started)
+- [Tests and Coverage](#tests-and-coverage)
 - [Authentication](#authentication)
 - [API Documentation](#api-documentation)
 - [Useful URLs](#useful-urls)
@@ -111,7 +112,23 @@ cd agile-project
 
 Replace `<repository-url>` with the URL of your Git repository.
 
-### 2. Start the application
+### 2. Create the environment file
+
+Docker Compose reads passwords and secrets from a `.env` file in the repository root. Create it from the template:
+
+```bash
+cp .env.example .env
+```
+
+On Windows (cmd or PowerShell):
+
+```bat
+copy .env.example .env
+```
+
+Replace the `change-me-*` passwords with your own local values. `.env` is ignored by Git.
+
+### 3. Start the application
 
 Run the following command from the repository root:
 
@@ -127,7 +144,7 @@ To run the stack in the background:
 docker compose -f compose.yaml up --build -d
 ```
 
-### 3. Verify the services
+### 4. Verify the services
 
 Once the services have started, the main endpoints are:
 
@@ -140,7 +157,7 @@ Once the services have started, the main endpoints are:
 
 The API may require authentication for protected endpoints.
 
-### 4. Stop the application
+### 5. Stop the application
 
 ```bash
 docker compose -f compose.yaml down
@@ -153,6 +170,21 @@ docker compose -f compose.yaml down -v
 ```
 
 **Warning:** The `-v` option removes associated volumes and can permanently delete locally stored database data.
+
+## Tests and Coverage
+
+Running the tests requires Java 21. The project includes the Maven Wrapper, so Maven does not need to be installed.
+
+```bash
+./mvnw verify        # Linux / macOS / Git Bash
+.\mvnw.cmd verify    # Windows (cmd, PowerShell)
+```
+
+`verify` runs all tests and fails the build when instruction coverage of production code is below 75%.
+The HTML coverage report is generated in `target/site/jacoco/index.html`.
+
+The threshold, the scope of the measurement and the CI setup are described in
+[docs/sprint-analytics.md, section 8](docs/sprint-analytics.md#8-test-coverage-wnf-3).
 
 ## Authentication
 

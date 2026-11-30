@@ -1,8 +1,5 @@
 package io.github.student.agile.analytics;
 
-import com.fasterxml.jackson.annotation.JsonAlias;
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 import java.time.LocalDate;
 
 /**
@@ -14,8 +11,6 @@ import java.time.LocalDate;
  */
 public record BurndownPoint(
         LocalDate date,
-        @JsonProperty("remainingWork")
-        @JsonAlias({"remaining", "remainingPoints", "remainingEstimation"})
         int remainingWork,
         String unit) {
 
@@ -23,10 +18,5 @@ public record BurndownPoint(
 
     public BurndownPoint(LocalDate date, int remainingWork) {
         this(date, remainingWork, STORY_POINTS);
-    }
-
-    @JsonProperty("remaining")
-    public int remaining() {
-        return remainingWork;
     }
 }

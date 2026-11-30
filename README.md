@@ -202,13 +202,13 @@ snapshot cannot produce a reliable report and fails explicitly instead of report
 
 Each element in the returned list contains:
 - `date` (`LocalDate`, ISO-8601 string `yyyy-MM-dd`): calendar day of the sprint point.
-- `remainingWork` (`int`): estimated story points remaining at the end of that day (never negative, `>= 0`). Also exposed as `remaining`.
+- `remainingWork` (`int`): estimated story points remaining at the end of that day (never negative, `>= 0`).
 - `unit` (`String`): estimation unit, always `STORY_POINTS`.
 
 #### Calculation rules
 
-- **Timeline range:** Points cover every day from `Sprint.startDate` to `Sprint.endDate` in chronological order. For an active sprint, the points run from `startDate` up to today (`LocalDate.now()`).
-- **Completion date:** An issue is considered completed when its status is `DONE` (`IssueStatusID.DONE`, id `5`), based on `Issue.lastModifiedDate`. The estimation of the issue is subtracted from remaining work starting from that day onwards.
+- **Timeline range:** Points cover every day from `Sprint.startDate` to `Sprint.endDate` in chronological order for completed sprints (`isDone=true`). For active or unstarted sprints, points are capped at today (`LocalDate.now()`); sprints that have not started yet (`startDate > today`) return an empty list.
+- **Completion date:** An issue is considered completed when its status is `DONE` (`IssueStatusID.DONE`, id `5`), based on `Issue.lastModifiedDate`. For completed sprints (`isDone=true`), completion dates after `endDate` are clamped to `endDate`. The estimation of the issue is subtracted from remaining work starting from that day onwards.
 - **Sprint scope:** Scope is the current sum of estimations of issues in the sprint (and incomplete snapshot for stopped sprints). Tasks added during the sprint form part of the current scope; historical scope changes are not reconstructed.
 - **Non-negative remaining work:** Remaining work is bounded by `Math.max(0, totalScope - completedPointsUpToDay)` and never drops below 0 (`>= 0`).
 - **Unestimated sprint:** A sprint without estimations produces `0` remaining work for all days.

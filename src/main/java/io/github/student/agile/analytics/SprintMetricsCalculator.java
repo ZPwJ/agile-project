@@ -97,8 +97,8 @@ public class SprintMetricsCalculator {
      *
      * <p>Rules:
      * <ul>
-     *     <li>Points cover every day from {@code startDate} to {@code endDate} (or today for an active sprint).</li>
-     *     <li>A DONE issue is completed according to {@code lastModifiedDate}.</li>
+     *     <li>Points cover every day from {@code startDate} to {@code endDate} for completed sprints, or capped at {@code today} for active/planned sprints.</li>
+     *     <li>A DONE issue is completed according to {@code lastModifiedDate}, clamped to {@code endDate} for completed sprints.</li>
      *     <li>Scope is the current sum of estimations of issues in the sprint (no history).</li>
      *     <li>Remaining work is never negative (>= 0).</li>
      * </ul>
@@ -118,12 +118,13 @@ public class SprintMetricsCalculator {
         LocalDate startLocalDate = sprint.getStartDate().toLocalDate();
 
         LocalDate endLocalDate;
-        if (Boolean.TRUE.equals(sprint.getActive())) {
+        if (Boolean.TRUE.equals(sprint.getIsDone())) {
+            endLocalDate = sprint.getEndDate() != null ? sprint.getEndDate().toLocalDate() : today;
+        } else if (Boolean.TRUE.equals(sprint.getActive()) || sprint.getEndDate() == null) {
             endLocalDate = today;
-        } else if (sprint.getEndDate() != null) {
-            endLocalDate = sprint.getEndDate().toLocalDate();
         } else {
-            endLocalDate = today;
+            LocalDate plannedEnd = sprint.getEndDate().toLocalDate();
+            endLocalDate = plannedEnd.isAfter(today) ? today : plannedEnd;
         }
 
         if (startLocalDate.isAfter(endLocalDate)) {
@@ -147,6 +148,9 @@ public class SprintMetricsCalculator {
                     }
                     if (isCompleted(issue)) {
                         LocalDate completionDate = resolveCompletionDate(issue, startLocalDate, zone);
+                        if (Boolean.TRUE.equals(sprint.getIsDone()) && completionDate.isAfter(endLocalDate)) {
+                            completionDate = endLocalDate;
+                        }
                         if (!completionDate.isAfter(d)) {
                             completedUpToDay += estimationOrZero(issue);
                         }
@@ -178,7 +182,7 @@ public class SprintMetricsCalculator {
     }
 
     private ZoneId resolveZone(Sprint sprint) {
-        if (sprint != null && sprint.getStartDate() != null && sprint.getStartDate().getZone() != null) {
+        if (sprint != null && sprint.getStartDate() != null) {
             return sprint.getStartDate().getZone();
         }
         return ZoneId.systemDefault();

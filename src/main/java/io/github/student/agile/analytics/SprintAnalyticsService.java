@@ -19,19 +19,12 @@ public class SprintAnalyticsService {
 
     @Transactional(readOnly = true)
     public SprintReport getSprintReport(Integer sprintId) {
-        if (sprintId == null || sprintId <= 0) {
-            throw new IllegalArgumentException("Sprint ID must be a positive integer");
-        }
-        Sprint sprint = sprintRepository.findById(sprintId)
-                .orElseThrow(() -> new AnalyticsNotFoundException("Sprint not found: " + sprintId));
+        Sprint sprint = requireSprint(sprintId);
         SprintMetrics metrics = metricsCalculator.calculate(sprint, issueRepository.findAllBySprint(sprint));
 
         int incompleteIssues = metrics.incompleteIssues();
         int incompleteEstimation = metrics.incompleteEstimation();
         if (Boolean.TRUE.equals(sprint.getIsDone())) {
-            if (sprint.getIncompleteIssueCount() == null || sprint.getIncompleteEstimation() == null) {
-                throw new IllegalStateException("Completed sprint has no incomplete issue snapshot: " + sprintId);
-            }
             incompleteIssues += sprint.getIncompleteIssueCount();
             incompleteEstimation += sprint.getIncompleteEstimation();
         }
@@ -42,18 +35,20 @@ public class SprintAnalyticsService {
 
     @Transactional(readOnly = true)
     public List<BurndownPoint> getSprintBurndown(Integer sprintId) {
+        Sprint sprint = requireSprint(sprintId);
+        return metricsCalculator.calculateBurndown(sprint, issueRepository.findAllBySprint(sprint));
+    }
+
+    private Sprint requireSprint(Integer sprintId) {
         if (sprintId == null || sprintId <= 0) {
             throw new IllegalArgumentException("Sprint ID must be a positive integer");
         }
         Sprint sprint = sprintRepository.findById(sprintId)
                 .orElseThrow(() -> new AnalyticsNotFoundException("Sprint not found: " + sprintId));
-
-        if (Boolean.TRUE.equals(sprint.getIsDone())) {
-            if (sprint.getIncompleteIssueCount() == null || sprint.getIncompleteEstimation() == null) {
-                throw new IllegalStateException("Completed sprint has no incomplete issue snapshot: " + sprintId);
-            }
+        if (Boolean.TRUE.equals(sprint.getIsDone())
+                && (sprint.getIncompleteIssueCount() == null || sprint.getIncompleteEstimation() == null)) {
+            throw new IllegalStateException("Completed sprint has no incomplete issue snapshot: " + sprintId);
         }
-
-        return metricsCalculator.calculateBurndown(sprint, issueRepository.findAllBySprint(sprint));
+        return sprint;
     }
 }

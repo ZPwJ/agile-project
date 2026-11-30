@@ -1,5 +1,6 @@
 package io.github.student.agile.resource.dto.analytics;
 
+import io.github.student.agile.resource.analytics.SprintChartPoint;
 import lombok.Builder;
 
 import java.util.List;
@@ -17,6 +18,6 @@ public record SprintChartDTO(
         Integer sprintId,
         String unit,
         boolean historyAvailable,
-        List<ChartPointDTO> points
+        List<SprintChartPoint> points
 ) {
 }

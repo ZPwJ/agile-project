@@ -65,7 +65,7 @@ sprint comparison with filtering and CSV export.
 | Element | Class |
 |---|---|
 | Sprint metrics (counts, velocity) | `SprintMetricsCalculator` → `SprintMetrics` |
-| Burndown / burnup points | `SprintChartCalculator` → `SprintChartDTO`, `ChartPointDTO` |
+| Burndown / burnup points | `SprintChartCalculator` → `SprintChartPoint` (internal), `SprintChartDTO` |
 | Sprint comparison, CSV source | `SprintComparisonService` → `SprintComparisonRowDTO` |
 | Sprint report | `SprintReportDTO` |
 | Sprint history | `SprintIssueEvent`, `SprintEventType`, `SprintIssueEventRepository` |

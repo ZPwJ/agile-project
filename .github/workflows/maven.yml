@@ -1,18 +1,25 @@
-# This workflow will build a Java project with Maven, and cache/restore any dependencies to improve the workflow execution time
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-java-with-maven
-
-# This workflow uses actions that are not certified by GitHub.
-# They are provided by a third-party and are governed by
-# separate terms of service, privacy policy, and support
-# documentation.
+# Builds the project, runs the tests and checks the JaCoCo coverage threshold (WNF-3).
+# Scope of the coverage measurement: docs/sprint-analytics.md, section "Test coverage".
 
 name: Java CI with Maven
 
 on:
   push:
-    branches: [ "main" ]
+    branches:
+      - "main"
+      - "feature/sprint-analytics-io74-g2"
+      - "task/*-io74-g2"
   pull_request:
-    branches: [ "main" ]
+    branches:
+      - "main"
+      - "feature/sprint-analytics-io74-g2"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -21,11 +28,39 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
+
     - name: Set up JDK 21
       uses: actions/setup-java@v4
       with:
         java-version: '21'
         distribution: 'temurin'
         cache: maven
-    - name: Build with Maven
-      run: mvn -B package --file pom.xml
+
+    - name: Build, test and check coverage
+      run: ./mvnw -B verify
+
+    - name: Coverage summary
+      if: ${{ !cancelled() }}
+      run: |
+        csv=target/site/jacoco/jacoco.csv
+        if [ ! -f "$csv" ]; then
+          echo "JaCoCo report was not generated." >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+        threshold=$(sed -n 's:.*<jacoco.minimum.coverage>\(.*\)</jacoco.minimum.coverage>.*:\1:p' pom.xml)
+        awk -F, -v threshold="$threshold" 'NR > 1 { missed += $4; covered += $5 }
+          END {
+            total = missed + covered
+            pct = total > 0 ? 100 * covered / total : 0
+            printf "### JaCoCo coverage\n\n| Counter | Covered | Total | Coverage | Threshold |\n|---|---|---|---|---|\n"
+            printf "| Instructions | %d | %d | %.2f%% | %.0f%% |\n", covered, total, pct, 100 * threshold
+          }' "$csv" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload JaCoCo report
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: jacoco-report
+        path: target/site/jacoco/
+        if-no-files-found: warn
+        retention-days: 14

@@ -13,7 +13,7 @@ import java.time.ZonedDateTime;
  *
  * @param timestamp     moment of the snapshot (UTC): sprint start, a UTC midnight or sprint end
  * @param remainingWork totalScope - completedWork; rises when the scope grows - burndown Y axis
- * @param completedWork cumulative completed work - burnup Y axis
+ * @param completedWork completed work of issues in scope - burnup Y axis
  * @param totalScope    total sprint scope at that moment - burnup scope line
  */
 @Builder

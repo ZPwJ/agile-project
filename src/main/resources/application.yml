@@ -25,6 +25,8 @@ spring:
             hibernate:
                 format_sql: true
         show-sql: true
+    flyway:
+        baseline-on-migrate: true
     security:
         oauth2:
             resourceserver:

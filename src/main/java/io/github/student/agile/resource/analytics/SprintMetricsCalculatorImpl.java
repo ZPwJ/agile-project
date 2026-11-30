@@ -10,11 +10,9 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
-import static io.github.student.agile.resource.domain.dictionary.SprintEventType.SCOPE_AT_START;
 
 /**
  * Calculates sprint metrics from the sprint event history or, when the start of the sprint was not recorded,
@@ -29,34 +27,12 @@ public class SprintMetricsCalculatorImpl implements SprintMetricsCalculator {
     @Override
     public SprintMetrics calculate(Sprint sprint, List<Issue> issues, List<SprintIssueEvent> events) {
         List<SprintIssueEvent> sprintEvents = events == null ? List.of() : events;
-        requireEventsOfSprint(sprint, sprintEvents);
+        SprintHistory.requireEventsOfSprint(sprint, sprintEvents);
 
-        if (!isStartRecorded(sprintEvents)) {
+        if (!SprintHistory.isStartRecorded(sprintEvents)) {
             return calculateFromCurrentIssues(issues == null ? List.of() : issues);
         }
         return calculateFromHistory(sprintEvents);
-    }
-
-    /**
-     * Events of another sprint mean a bug in the caller (e.g. events of many sprints loaded in one query
-     * and not grouped), so they are rejected instead of being silently mixed into the metrics.
-     */
-    private static void requireEventsOfSprint(Sprint sprint, List<SprintIssueEvent> events) {
-        for (SprintIssueEvent event : events) {
-            if (event.getSprint() == null || !Objects.equals(event.getSprint().getId(), sprint.getId())) {
-                throw new IllegalArgumentException(
-                        "Event " + event.getId() + " does not belong to sprint " + sprint.getId());
-            }
-        }
-    }
-
-    /**
-     * The history is complete only when the start of the sprint was recorded. A sprint cannot be started
-     * without issues, so a recorded start always has at least one {@code SCOPE_AT_START} event. Events without it
-     * come from a sprint that was already active when the events started to be recorded.
-     */
-    private static boolean isStartRecorded(List<SprintIssueEvent> events) {
-        return events.stream().anyMatch(event -> event.getEventType() == SCOPE_AT_START);
     }
 
     /**
@@ -100,10 +76,10 @@ public class SprintMetricsCalculatorImpl implements SprintMetricsCalculator {
         for (Integer issueId : scope) {
             if (completionEstimation.containsKey(issueId)) {
                 completedIssueCount++;
-                velocity += points(completionEstimation.get(issueId));
+                velocity += SprintHistory.points(completionEstimation.get(issueId));
             } else {
                 uncompletedIssueCount++;
-                uncompletedEstimation += points(lastEstimation.get(issueId));
+                uncompletedEstimation += SprintHistory.points(lastEstimation.get(issueId));
             }
         }
 
@@ -130,10 +106,10 @@ public class SprintMetricsCalculatorImpl implements SprintMetricsCalculator {
         for (Issue issue : issues) {
             if (isDone(issue)) {
                 completedIssueCount++;
-                velocity += points(issue.getEstimation());
+                velocity += SprintHistory.points(issue.getEstimation());
             } else {
                 uncompletedIssueCount++;
-                uncompletedEstimation += points(issue.getEstimation());
+                uncompletedEstimation += SprintHistory.points(issue.getEstimation());
             }
         }
 
@@ -149,10 +125,5 @@ public class SprintMetricsCalculatorImpl implements SprintMetricsCalculator {
 
     private static boolean isDone(Issue issue) {
         return issue.getIssueStatus() != null && DONE.getStatusID().equals(issue.getIssueStatus().getId());
-    }
-
-    /** An issue without an estimation adds 0 points. */
-    private static int points(Integer estimation) {
-        return estimation == null ? 0 : estimation;
     }
 }

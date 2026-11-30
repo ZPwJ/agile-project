@@ -161,19 +161,65 @@ The analytics module (package `io.github.student.agile.analytics`) provides spri
 All endpoints use the same metric rules from `SprintMetricsCalculator`, so a value such as velocity
 is computed in one place only.
 
-### Metric rules (WF-2)
+### Agreed metric rules
 
 | Rule | Definition |
 |---|---|
-| Completed issue | An issue whose status is `DONE` (`IssueStatusID.DONE`, id `5`). `TO_DO`, `IN_PROGRESS`, `CODE_REVIEW`, `IN_TESTS` and an issue without status are not completed. |
+| Completed issue | An issue whose status is `DONE` (`IssueStatusID.DONE`, id `5`). Other statuses and an issue without status are not completed. |
 | Estimation unit | `Issue.estimation`, an integer number of story points (`STORY_POINTS`). |
-| Issue without estimation | Counted in the number of issues (completed or not completed), adds 0 story points. A negative estimation is also treated as 0, so point sums are never negative. |
-| Sprint scope | Only issues assigned to the given sprint (`Issue.sprint`) are counted. Issues of other sprints or of the backlog are ignored. |
-| Velocity | Sum of estimations of completed issues assigned to the sprint. Not completed issues do not increase velocity. A sprint without issues or without completed issues has velocity `0`. |
+| Issue without estimation | Counted as an issue, adds 0 story points. Negative estimations are also treated as 0. |
+| Sprint scope | Only issues currently assigned to the given sprint (`Issue.sprint`) are counted. Issues of other sprints or of the backlog are ignored. |
+| Velocity | Sum of estimations of `DONE` issues assigned to the sprint. |
+| Sprint end | `Sprint.endDate` is the end timestamp recorded when `stopSprint` is called. |
+| Burnup and burndown | Completion time is the issue's `lastModifiedDate` when its status is `DONE`. Scope is the current sum of sprint issue estimations; estimation-change history is not reconstructed. |
+| Sprint date filter | Filters use `Sprint.startDate`, inclusive of both `from` and `to`. A `from` later than `to` is an HTTP 400 error. |
+| Sprint ordering | Sprint comparisons are ordered by ascending `startDate`. |
 
-**Limitation:** the application does not keep a history of estimation changes. Reports use the current
-estimation of every issue, so changing an estimation after the sprint has ended also changes the
-reported velocity of that sprint.
+Burnup data is exposed at `GET /api/analytics/sprints/{sprintId}/burnup`. Each point contains the
+completion date, cumulative completed story points, the current total scope, and the `STORY_POINTS`
+unit. Points include only issues assigned to the requested sprint and are returned chronologically.
+An issue without estimation contributes 0 points.
+
+The analytics API contracts are:
+
+- `GET /api/analytics/sprints/{id}/report`
+- `GET /api/analytics/sprints/{id}/burndown`
+- `GET /api/analytics/sprints/{id}/burnup`
+- `GET /api/analytics/projects/{id}/sprints?from=&to=`
+- `GET /api/analytics/projects/{id}/sprints/export.csv`
+
+**Limitation:** the application does not keep a history of estimation changes. Reports and charts use
+the current estimation of every issue, so changing an estimation after the sprint has ended also
+changes its reported scope and velocity.
+
+### Sprint lifecycle and report
+
+Starting a sprint records the initial issue count and estimated story points. Stopping it records
+`endDate`, the count and estimated points of incomplete issues, sets `active=false` and `isDone=true`,
+and keeps the sprint and its DONE issues. Incomplete issues return to the backlog with status TO_DO.
+DONE issues are not modified, preserving their `lastModifiedDate` for chart completion dates.
+
+`GET /api/analytics/sprints/{sprintId}/report` returns `sprintId`, `sprintName`, `projectId`,
+`startDate`, `endDate`, `totalIssues`, `completedIssues`, `incompleteIssues`, `velocity`, and
+`incompleteEstimation`. Before completion these metrics use the currently assigned issues. After
+completion, incomplete counts and points include the snapshot taken at stopping; completed counts and
+velocity still use currently assigned issues. Issues added later to a completed sprint are also counted.
+Missing sprints return 404 and invalid IDs return 400, with a JSON `status` and `message`.
+
+The `sprint` table gains nullable columns `end_date`, `initial_issue_count`, `initial_estimation`,
+`incomplete_issue_count`, and `incomplete_estimation`; the application uses Hibernate `ddl-auto: update`
+to add them. Existing data cannot supply historical snapshots: a completed sprint without an incomplete
+snapshot cannot produce a reliable report and fails explicitly instead of reporting invented zeros.
+
+### Shared analytics conventions
+
+- Burndown and burnup use `Issue.lastModifiedDate` for completion of DONE issues and the current sum of
+  sprint issue estimations as scope; historical scope changes are not reconstructed.
+- Sprint comparisons filter `startDate` inclusively between `from` and `to`; `from > to` is HTTP 400.
+  Results are ordered by ascending `startDate`.
+- Planned endpoints are `/api/analytics/sprints/{id}/burndown`, `/api/analytics/sprints/{id}/burnup`,
+  `/api/analytics/projects/{id}/sprints?from=&to=`, and `/api/analytics/projects/{id}/sprints/export.csv`;
+  only the report endpoint above is implemented here.
 
 ## Authentication
 

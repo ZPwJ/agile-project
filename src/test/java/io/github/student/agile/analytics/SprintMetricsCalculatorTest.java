@@ -7,8 +7,10 @@ import io.github.student.agile.resource.domain.dictionary.IssueStatusID;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
+import java.util.Date;
 import java.util.List;
 
+import static java.time.Instant.parse;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.CODE_REVIEW;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_PROGRESS;
@@ -117,6 +119,50 @@ class SprintMetricsCalculatorTest {
     @Test
     void calculateRequiresSprint() {
         assertThrows(NullPointerException.class, () -> calculator.calculate(null, List.of()));
+    }
+
+    @Test
+    void burnupReturnsChronologicalCumulativePointsWithCurrentScope() {
+        Issue later = issue(DONE, 5);
+        later.setLastModifiedDate(Date.from(parse("2026-03-03T12:00:00Z")));
+        Issue earlier = issue(DONE, 3);
+        earlier.setLastModifiedDate(Date.from(parse("2026-03-01T12:00:00Z")));
+        Issue incomplete = issue(TO_DO, 2);
+
+        List<BurnupPoint> points = calculator.burnup(sprint, List.of(later, incomplete, earlier));
+
+        assertEquals(2, points.size());
+        assertEquals(Date.from(parse("2026-03-01T12:00:00Z")), points.get(0).date());
+        assertEquals(3, points.get(0).completedWork());
+        assertEquals(10, points.get(0).totalScope());
+        assertEquals(EstimationUnit.STORY_POINTS, points.get(0).unit());
+        assertEquals(Date.from(parse("2026-03-03T12:00:00Z")), points.get(1).date());
+        assertEquals(8, points.get(1).completedWork());
+        assertEquals(10, points.get(1).totalScope());
+    }
+
+    @Test
+    void burnupReturnsNoPointsForEmptySprint() {
+        assertEquals(List.of(), calculator.burnup(sprint, List.of()));
+    }
+
+    @Test
+    void burnupCountsDoneIssuesWithoutEstimationAndIgnoresOtherSprints() {
+        Issue unestimatedDone = issue(DONE, null);
+        unestimatedDone.setLastModifiedDate(Date.from(parse("2026-03-01T12:00:00Z")));
+        Issue localDone = issue(DONE, 5);
+        localDone.setLastModifiedDate(Date.from(parse("2026-03-02T12:00:00Z")));
+        Issue foreignDone = issue(DONE, 20);
+        foreignDone.setSprint(otherSprint);
+        foreignDone.setLastModifiedDate(Date.from(parse("2026-03-03T12:00:00Z")));
+
+        List<BurnupPoint> points = calculator.burnup(sprint, List.of(unestimatedDone, localDone, foreignDone));
+
+        assertEquals(2, points.size());
+        assertEquals(0, points.get(0).completedWork());
+        assertEquals(5, points.get(1).completedWork());
+        assertEquals(5, points.get(0).totalScope());
+        assertEquals(5, points.get(1).totalScope());
     }
 
     private Issue issue(IssueStatusID status, Integer estimation) {

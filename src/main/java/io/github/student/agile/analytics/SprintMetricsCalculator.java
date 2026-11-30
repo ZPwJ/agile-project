@@ -6,7 +6,11 @@ import io.github.student.agile.resource.domain.Sprint;
 import org.springframework.stereotype.Component;
 
 import java.util.Collection;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
 
@@ -52,6 +56,42 @@ public class SprintMetricsCalculator {
      */
     public int velocity(Sprint sprint, Collection<Issue> issues) {
         return calculate(sprint, issues).velocity();
+    }
+
+    /**
+     * Burnup points for completed issues in a sprint. Completion dates come from the
+     * issue's last-modified date, and every point uses the sprint's current scope.
+     */
+    public List<BurnupPoint> burnup(Sprint sprint, Collection<Issue> issues) {
+        Objects.requireNonNull(sprint, "sprint must not be null");
+        if (issues == null || issues.isEmpty()) {
+            return List.of();
+        }
+
+        Map<Date, Integer> completedByDate = new TreeMap<>();
+        for (Issue issue : issues) {
+            if (issue == null || !belongsTo(issue, sprint) || !isCompleted(issue)) {
+                continue;
+            }
+            Date completionDate = issue.getLastModifiedDate();
+            if (completionDate == null) {
+                continue;
+            }
+            completedByDate.merge(completionDate, estimationOrZero(issue), Integer::sum);
+        }
+
+        int totalScope = calculate(sprint, issues).totalEstimation();
+        int completedWork = 0;
+        List<BurnupPoint> points = new java.util.ArrayList<>(completedByDate.size());
+        for (Map.Entry<Date, Integer> completion : completedByDate.entrySet()) {
+            completedWork += completion.getValue();
+            points.add(new BurnupPoint(
+                    completion.getKey(),
+                    completedWork,
+                    totalScope,
+                    EstimationUnit.STORY_POINTS));
+        }
+        return List.copyOf(points);
     }
 
     /**

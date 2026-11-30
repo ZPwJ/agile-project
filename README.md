@@ -246,3 +246,64 @@ The imported configuration defines the following realm and client:
 ### Sample accounts
 
 The realm
+
+### Sprint Burnup (WF-4)
+
+Endpoint:
+
+GET /api/analytics/sprints/{sprintId}/burnup
+
+Returns daily burnup chart data for the selected sprint.
+
+Example response:
+
+```json
+{
+  "sprintId": 1,
+  "estimationUnit": "STORY_POINTS",
+  "startDate": "2026-11-01",
+  "endDate": "2026-11-02",
+  "scopeHistoryAvailable": false,
+  "points": [
+    {
+      "day": 0,
+      "date": "2026-11-01",
+      "completedWork": 0,
+      "totalScope": 10
+    },
+    {
+      "day": 1,
+      "date": "2026-11-01",
+      "completedWork": 4,
+      "totalScope": 10
+    },
+    {
+      "day": 2,
+      "date": "2026-11-02",
+      "completedWork": 7,
+      "totalScope": 10
+    }
+  ]
+}
+```
+
+Rules:
+
+- Estimations are expressed in story points.
+- Only DONE issues assigned to the selected sprint contribute to completed work.
+- Missing and negative estimations count as zero.
+- Completed work is cumulative and never decreases.
+- Day 0 represents the initial state before completed work.
+- Subsequent points represent the state at the end of each day.
+- Total scope remains constant because historical scope changes are not stored.
+- scopeHistoryAvailable is therefore always false.
+- Finished sprints include the incomplete estimation snapshot.
+- Completion dates are approximated using lastModifiedDate, then createdDate, and finally the sprint start date.
+- Completion dates outside the chart period are clamped to its boundaries.
+- Sprints without a start date return an empty points list.
+- Active sprints generate points up to the current date.
+- A nonexistent sprint returns HTTP 404.
+
+Unit tests:
+
+    mvn -Dtest=SprintBurnupTest test

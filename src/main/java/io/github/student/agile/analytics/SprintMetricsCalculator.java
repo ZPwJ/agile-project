@@ -164,6 +164,111 @@ public class SprintMetricsCalculator {
         return points;
     }
 
+
+    /**
+     * Calculates the daily burnup chart data (WF-4).
+     * Scope history is not available, so total scope stays constant.
+     */
+    public BurnupDTO calculateBurnup(Sprint sprint, Collection<Issue> issues) {
+        ZoneId zone = resolveZone(sprint);
+        return calculateBurnup(sprint, issues, LocalDate.now(zone));
+    }
+
+    public BurnupDTO calculateBurnup(Sprint sprint,
+                                     Collection<Issue> issues,
+                                     LocalDate today) {
+        Objects.requireNonNull(sprint, "sprint must not be null");
+
+        if (sprint.getStartDate() == null) {
+            return new BurnupDTO(
+                    sprint.getId(), "STORY_POINTS",
+                    null, null, false, List.of());
+        }
+
+        ZoneId zone = resolveZone(sprint);
+        LocalDate start = sprint.getStartDate().toLocalDate();
+        LocalDate end;
+
+        if (Boolean.TRUE.equals(sprint.getIsDone())) {
+            end = sprint.getEndDate() != null
+                    ? sprint.getEndDate().toLocalDate()
+                    : today;
+        } else if (Boolean.TRUE.equals(sprint.getActive())
+                || sprint.getEndDate() == null) {
+            end = today;
+        } else {
+            LocalDate plannedEnd = sprint.getEndDate().toLocalDate();
+            end = plannedEnd.isAfter(today) ? today : plannedEnd;
+        }
+
+        if (start.isAfter(end)) {
+            return new BurnupDTO(
+                    sprint.getId(), "STORY_POINTS",
+                    start, end, false, List.of());
+        }
+
+        SprintMetrics metrics = calculate(sprint, issues);
+        int totalScope = metrics.totalEstimation();
+
+        if (Boolean.TRUE.equals(sprint.getIsDone())
+                && sprint.getIncompleteEstimation() != null) {
+            totalScope += sprint.getIncompleteEstimation();
+        }
+
+        java.util.Map<LocalDate, Integer> completedByDate =
+                new java.util.HashMap<>();
+
+        if (issues != null) {
+            for (Issue issue : issues) {
+                if (issue == null
+                        || !belongsTo(issue, sprint)
+                        || !isCompleted(issue)) {
+                    continue;
+                }
+
+                LocalDate completionDate =
+                        resolveCompletionDate(issue, start, zone);
+
+                if (completionDate.isBefore(start)) {
+                    completionDate = start;
+                }
+
+                if (completionDate.isAfter(end)) {
+                    completionDate = end;
+                }
+
+                completedByDate.merge(
+                        completionDate,
+                        estimationOrZero(issue),
+                        Integer::sum);
+            }
+        }
+
+        List<BurnupPointDTO> points = new ArrayList<>();
+        points.add(new BurnupPointDTO(0, start, 0, totalScope));
+
+        int day = 1;
+        int completedWork = 0;
+
+        for (LocalDate date = start;
+             !date.isAfter(end);
+             date = date.plusDays(1)) {
+
+            completedWork += completedByDate.getOrDefault(date, 0);
+
+            points.add(new BurnupPointDTO(
+                    day++, date, completedWork, totalScope));
+        }
+
+        return new BurnupDTO(
+                sprint.getId(),
+                "STORY_POINTS",
+                start,
+                end,
+                false,
+                points);
+    }
+
     private LocalDate resolveCompletionDate(Issue issue, LocalDate fallbackDate, ZoneId zone) {
         if (issue.getLastModifiedDate() != null) {
             return toLocalDate(issue.getLastModifiedDate(), zone);

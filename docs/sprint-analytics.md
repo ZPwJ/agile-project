@@ -90,6 +90,27 @@ Rules:
 - Deleting a sprint (`DELETE /api/sprint/{id}`) also deletes its events; otherwise the delete would fail
   on the foreign key from `sprint_issue_event`.
 
+### 1.9. Access (WNF-6)
+- Every endpoint under `/api/analytics/**` requires a valid JWT **and** one of the Scrum team roles
+  of the `agile-project-server` client in Keycloak: `sm`, `po` or `dev`.
+- `client_user` alone is not enough: every account has it (see `realm-export.json`), so it only means
+  "can log in", not "member of a Scrum team". `client_admin` is an administrative role of the client and
+  is not a team role either.
+- The rule is defined by path in `SecurityConfig` (`ANALYTICS_PATH`, `ANALYTICS_ROLES`), so new analytics
+  endpoints are protected automatically. The rest of the API is unchanged and only requires authentication
+  (some project operations additionally require `sm` through `@PreAuthorize`).
+- The JWT roles from `resource_access.agile-project-server.roles` become `ROLE_<role>` authorities
+  (`JwtAuthConverter`).
+
+| Request | Response |
+|---|---|
+| no token, invalid or expired token | `401`, message `Authentication is required` |
+| valid token without `sm`, `po` or `dev` | `403`, message `Access denied` |
+| valid token with `sm`, `po` or `dev` | handled by the endpoint (`200`, `400`, `404`, ...) |
+
+A `403` is returned before routing, so an analytics path that does not exist also gives `403`
+(not `404`) to a user without a team role.
+
 ## 2. Module skeleton
 
 | Element | Class |
@@ -288,7 +309,7 @@ Every error is returned as JSON in the same format, including `401`:
 |---|---|---|
 | 400 | invalid input: missing identifier, empty required field, wrong parameter type (e.g. `/sprints/abc`), malformed JSON, missing required parameter, failed validation (message lists the invalid fields) | `InvalidRequestException`, `NullIdentifierException`, Spring MVC |
 | 401 | missing, invalid or expired JWT token | `JsonAuthenticationEntryPoint` (Spring Security) |
-| 403 | the user lacks the required role or is not allowed to perform the operation (e.g. editing another user's comment) | `ForbiddenOperationException`, `AccessDeniedException` |
+| 403 | the user lacks the required role (see 1.9) or is not allowed to perform the operation (e.g. editing another user's comment) | `ForbiddenOperationException`, `AccessDeniedException`, `JsonAccessDeniedHandler` (Spring Security) |
 | 404 | the resource identified in the request does not exist (project, sprint, issue, comment, status, rule, ...) | `ResourceNotFoundException` |
 | 405 | HTTP method not supported by the endpoint | Spring MVC |
 | 409 | a business rule is violated (e.g. non-unique name, another active sprint, invalid status change) | `BusinessRuleException` |
@@ -300,6 +321,8 @@ Rules:
 - A generic `IllegalArgumentException` (e.g. from a library) is treated as a server error (500), not as invalid input.
 - Errors are translated in `resource.controller.ApiExceptionHandler`; `401` is produced by Spring Security before
   the request reaches the controllers, so it is handled by `security.JsonAuthenticationEntryPoint`.
+  The same applies to `403` from path rules in `SecurityConfig` (e.g. `/api/analytics/**`), handled by
+  `security.JsonAccessDeniedHandler`; `403` from `@PreAuthorize` still goes through `ApiExceptionHandler`.
 
 ## 7. Limitations
 _To be completed. Must include:_
@@ -308,6 +331,8 @@ _To be completed. Must include:_
   from the current estimations, not from the estimations at the time of the sprint.
 - A **finished** sprint without history has no assigned issues, because `stopSprint` unassigns them.
   All its metrics are therefore 0 with `historyAvailable = false`: this means "unknown", not real results.
+- Access to analytics is checked by role only (see 1.9), not by project membership: a user with `sm`, `po`
+  or `dev` can read the analytics of any project, like other existing endpoints that read project data.
 
 ## 8. Test coverage (WNF-3)
 

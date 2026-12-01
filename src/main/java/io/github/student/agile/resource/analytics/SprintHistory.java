@@ -10,9 +10,12 @@ import static io.github.student.agile.resource.domain.dictionary.SprintEventType
 
 /**
  * Rules of the sprint event history shared by the sprint metrics and the sprint chart calculators,
- * so the sprint report and the charts use one definition of the history.
+ * so the sprint report and the charts use one definition of the history and the same unit.
  */
 final class SprintHistory {
+
+    /** Unit of all estimation values in analytics responses, see section 1.2 of {@code docs/sprint-analytics.md}. */
+    static final String UNIT = "STORY_POINTS";
 
     private SprintHistory() {
     }

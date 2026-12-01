@@ -4,7 +4,31 @@
 
 Koncepcja z Issue #100 została omówiona i uzgodniona na spotkaniu zespołu.
 
-Kontrakt DTO, sygnatury serwisów, adresy endpointów i ustalenia pomocnicze to **propozycje, do potwierdzenia**.
+Kontrakt DTO, sygnatury serwisów, adresy endpointów i ustalenia pomocnicze powstały jako **propozycje, do potwierdzenia**. Oznaczenia przy poszczególnych ustaleniach zostawiamy, żeby było widać, skąd pochodzi każda reguła.
+
+### Stan implementacji
+
+Wszystkie zadania 01–16 (#97–#112) są zamknięte, a ich zmiany są w gałęzi `feature/i1s-7_7-g3`. Opisane tu reguły odpowiadają kodowi w tej gałęzi.
+
+| Obszar | Issue | PR |
+|---|---|---|
+| Założenia i kontrakt | #100 | #172 |
+| Rzeczywiste daty sprintu, zachowanie zakończonego sprintu | #101 | #173 |
+| Dziennik zdarzeń sprintu | #102 | #174 |
+| Wspólny serwis metryk, velocity | #104 | #177 |
+| Raport sprintu | #103 | #178 |
+| Burndown | #105 | #179 |
+| Burnup | #106 | #180 |
+| Porównanie sprintów, filtr dat, CSV | #107, #108, #109 | #181, #182, #183 |
+| Dane demonstracyjne, Swagger | #110 | #186 |
+| Testy integracyjne | #111 | #185 |
+| Uruchomienie lokalne, obsługa błędów, JaCoCo | #98, #99, #112 | #188, #189, #187 |
+
+Kwestie, które pozostają otwarte po zakończeniu modułu (sekcja 9):
+
+- D5: edycja i usuwanie zakończonego sprintu nie są blokowane.
+- D17: członek projektu dodany po adresie e-mail nie jest rozpoznawany przy kontroli dostępu do raportów, bo liczy się login.
+- D18: kontrola członkostwa w endpointach spoza modułu analitycznego i usuwanie projektu, którego sprint ma zadania.
 
 Oznaczenia:
 

@@ -78,7 +78,8 @@ Rules:
   has not been started or has already finished.
 - Every event stores the issue **estimation at the moment of the event** (`null` when the issue has no estimation);
   `ESTIMATION_CHANGED` stores the new value.
-- Event times come from the application `Clock` (UTC), the same one the chart calculator uses.
+- Event times, `startedAt` and `endDate` all come from the application `Clock` (UTC), the same one the chart calculator uses,
+  so `SCOPE_AT_START` events are never later than the events recorded during the sprint.
 - **Stopping a sprint records no `REMOVED` events.** Unassigning issues on stop ends the sprint and is not a scope change;
   otherwise every finished sprint would end with an empty scope.
 - `REMOVED` is recorded only when the issue really belongs to the sprint it is removed from.

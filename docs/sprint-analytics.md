@@ -64,6 +64,9 @@ sprint comparison with filtering and CSV export.
 - Because finished sprints are kept, **their names stay reserved** within the project:
   creating or renaming a sprint to the name of a finished one is rejected with `409` (`SPRINT_NAME_NOT_UNIQUE`).
 - Deleting a project (`DELETE /api/scrum-project/{id}`) also deletes the event history of its sprints.
+- A finished sprint is **read-only**, so its reports stay stable. Starting, editing (`PUT /api/sprint`),
+  deleting (`DELETE /api/sprint/{id}`) it and adding or removing its issues are rejected with `409`
+  (`SPRINT_ALREADY_FINISHED`). Deleting would otherwise fail on the `SprintIssueEvent` foreign key or remove the history.
 
 ### 1.8. Recording the sprint history
 Events are recorded by `SprintEventRecorder`, called from `SprintServiceImpl` and `IssueServiceImpl`.

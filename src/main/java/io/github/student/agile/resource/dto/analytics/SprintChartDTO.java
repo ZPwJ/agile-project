@@ -1,6 +1,5 @@
 package io.github.student.agile.resource.dto.analytics;
 
-import io.github.student.agile.resource.analytics.SprintChartPoint;
 import lombok.Builder;
 
 import java.util.List;
@@ -8,16 +7,17 @@ import java.util.List;
 /**
  * Response of the burndown and burnup endpoints.
  *
- * @param unit             unit of the point values, e.g. {@code STORY_POINTS}
- * @param historyAvailable {@code false} when the sprint has no recorded event history
- *                         ({@code points} is then empty instead of guessed data)
+ * @param <P>              point type of the chart, e.g. {@link BurnupPointDTO}
+ * @param unit             unit of the point values, always {@code STORY_POINTS}
+ * @param historyAvailable {@code false} when the sprint start was not recorded (see 1.3 of
+ *                         {@code docs/sprint-analytics.md}); {@code points} is then empty instead of guessed data
  * @param points           points in chronological order
  */
 @Builder
-public record SprintChartDTO(
+public record SprintChartDTO<P>(
         Integer sprintId,
         String unit,
         boolean historyAvailable,
-        List<SprintChartPoint> points
+        List<P> points
 ) {
 }

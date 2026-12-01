@@ -127,6 +127,17 @@ class SprintChartCalculatorImplTest {
         assertEquals(List.of(0, 5, 5, 5, 5, 5), values(points, SprintChartPoint::completedWork));
     }
 
+    @Test
+    void eventAtUtcMidnight_isInThatMidnightPoint() {
+        List<SprintIssueEvent> events = List.of(
+                event(1, SCOPE_AT_START, 5, START),
+                event(1, COMPLETED, 5, day(3, 0)));
+
+        List<SprintChartPoint> points = calculator.calculatePoints(sprint, events);
+
+        assertEquals(List.of(0, 5, 5, 5, 5, 5), values(points, SprintChartPoint::completedWork));
+    }
+
     // --- values ---
 
     @Test

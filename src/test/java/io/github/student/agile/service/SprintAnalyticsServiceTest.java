@@ -10,8 +10,11 @@ import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.IssueStatusRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
+import io.github.student.agile.resource.dto.request.IssueMRO;
 import io.github.student.agile.resource.service.IssueHistoryService;
+import io.github.student.agile.resource.service.IssueService;
 import io.github.student.agile.resource.service.SprintAnalyticsService;
+import io.github.student.agile.resource.service.SprintService;
 import io.github.student.agile.resource.service.UserService;
 import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,11 +24,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 
+import java.util.List;
+
+import static io.github.student.agile.builder.IssueBuilder.createDefaultIssue;
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithSprint;
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
 import static io.github.student.agile.builder.SprintBuilder.createSprintEntity;
 import static io.github.student.agile.builder.UserBuilder.createCurrentLoggedInUser;
+import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.CODE_REVIEW;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
+import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_PROGRESS;
+import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_TESTS;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -38,6 +47,10 @@ class SprintAnalyticsServiceTest {
     private SprintAnalyticsService sprintAnalyticsService;
     @Autowired
     private IssueHistoryService issueHistoryService;
+    @Autowired
+    private IssueService issueService;
+    @Autowired
+    private SprintService sprintService;
     @Autowired
     private SprintRepository sprintRepository;
     @Autowired
@@ -118,6 +131,46 @@ class SprintAnalyticsServiceTest {
         SprintReportDTO r = sprintAnalyticsService.getSprintReport(sprint.getId());
         assertEquals(1, r.getNotDoneCount());
         assertEquals(4, r.getRemainingEstimation());
+    }
+
+    @Test
+    void closedSprint_reportUsesHistoryAtStartAndClose() {
+        Project otherProject = projectRepository.save(createProjectEntity());
+        Sprint closed = createSprintEntity(otherProject, Boolean.FALSE);
+        closed.setStartDate(null);   // startSprint sets it to now, after the issues below were added
+        closed = sprintRepository.save(closed);
+
+        Integer done = newIssue(otherProject, 5);
+        Integer unfinished = newIssue(otherProject, 3);
+        sprintService.addIssueToSprint(done, closed.getId());
+        sprintService.addIssueToSprint(unfinished, closed.getId());
+        sprintService.startSprint(closed.getId());
+
+        Integer removedMidSprint = newIssue(otherProject, 8);
+        sprintService.addIssueToSprint(removedMidSprint, closed.getId());
+        sprintService.deleteIssueFromSprint(closed.getId(), removedMidSprint);
+        for (Integer statusId : List.of(IN_PROGRESS.getStatusID(), CODE_REVIEW.getStatusID(), IN_TESTS.getStatusID(), DONE.getStatusID())) {
+            issueService.changeIssueStatus(done, statusId);
+        }
+        sprintService.stopSprint(otherProject.getId());
+
+        IssueMRO reestimated = createDefaultIssue(otherProject.getId());
+        reestimated.setIssueID(done);
+        reestimated.setEstimation(13);
+        issueService.updateIssue(reestimated);   // after close: must not change the report
+
+        SprintReportDTO r = sprintAnalyticsService.getSprintReport(closed.getId());
+        assertEquals(2, r.getInitialIssueCount());
+        assertEquals(1, r.getDoneCount());
+        assertEquals(1, r.getNotDoneCount());   // unfinished one is back in backlog; removed one is not counted
+        assertEquals(5, r.getVelocity());
+        assertEquals(3, r.getRemainingEstimation());
+    }
+
+    private Integer newIssue(Project project, Integer estimation) {
+        IssueMRO mro = createDefaultIssue(project.getId());
+        mro.setEstimation(estimation);
+        return issueService.createIssue(mro).getIssueID();
     }
 
     @Test

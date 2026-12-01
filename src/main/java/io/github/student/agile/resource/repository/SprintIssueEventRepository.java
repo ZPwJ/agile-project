@@ -36,4 +36,14 @@ public interface SprintIssueEventRepository extends JpaRepository<SprintIssueEve
     @Query("delete from SprintIssueEvent e where e.sprint.id in "
             + "(select s.id from Sprint s where s.project.id = :projectId)")
     int deleteAllByProjectId(@Param("projectId") Integer projectId);
+
+    /**
+     * Deletes the events of a single sprint in a single statement.
+     * Needed before deleting the sprint, because events would block the delete on the foreign key to {@code Sprint}.
+     *
+     * @return number of deleted events
+     */
+    @Modifying
+    @Query("delete from SprintIssueEvent e where e.sprint.id = :sprintId")
+    int deleteAllBySprintId(@Param("sprintId") Integer sprintId);
 }

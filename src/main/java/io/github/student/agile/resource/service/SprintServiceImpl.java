@@ -3,6 +3,7 @@ package io.github.student.agile.resource.service;
 import io.github.student.agile.exception.definition.BusinessRuleException;
 import io.github.student.agile.exception.definition.NullIdentifierException;
 import io.github.student.agile.exception.definition.ResourceNotFoundException;
+import io.github.student.agile.resource.analytics.SprintEventRecorder;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
@@ -11,6 +12,7 @@ import io.github.student.agile.resource.mapper.SprintDTOMapper;
 import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.IssueStatusRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
+import io.github.student.agile.resource.repository.SprintIssueEventRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -56,6 +58,8 @@ public class SprintServiceImpl implements SprintService {
     private final ProjectRepository projectRepository;
     private final IssueStatusRepository issueStatusRepository;
     private final SprintDTOMapper sprintDTOMapper;
+    private final SprintIssueEventRepository sprintIssueEventRepository;
+    private final SprintEventRecorder sprintEventRecorder;
 
     @Override
     public SprintDTO getActiveSprint(Integer projectID) {
@@ -149,6 +153,9 @@ public class SprintServiceImpl implements SprintService {
         sprintToBeDeleted.setSprintIssues(new HashSet<>());
         sprintRepository.save(sprintToBeDeleted);
 
+        // Events would block the delete on the foreign key to Sprint.
+        sprintIssueEventRepository.deleteAllBySprintId(sprintID);
+
         sprintRepository.deleteById(sprintID);
     }
 
@@ -175,6 +182,8 @@ public class SprintServiceImpl implements SprintService {
 
         issue.setSprint(sprint);
         issueRepository.save(issue);
+
+        sprintEventRecorder.recordAdded(sprint, issue);
     }
 
     @Override
@@ -184,6 +193,11 @@ public class SprintServiceImpl implements SprintService {
                 .orElseThrow(() -> new ResourceNotFoundException(SPRINT_DOES_NOT_EXISTS));
         Issue issue = issueRepository.findById(issueID)
                 .orElseThrow(() -> new ResourceNotFoundException(ISSUE_DOES_NOT_EXISTS));
+
+        // Recorded only when the issue really belongs to this sprint.
+        if (!isNull(issue.getSprint()) && sprint.getId().equals(issue.getSprint().getId())) {
+            sprintEventRecorder.recordRemoved(sprint, issue);
+        }
 
         Set<Issue> sprintIssues = sprint.getSprintIssues();
         sprintIssues.remove(issue);
@@ -221,6 +235,8 @@ public class SprintServiceImpl implements SprintService {
         updated.setStartedAt(now);
         updated.setActive(TRUE);
         sprintRepository.save(updated);
+
+        sprintEventRecorder.recordSprintStart(updated, updated.getSprintIssues(), now);
     }
 
     @Override
@@ -247,6 +263,7 @@ public class SprintServiceImpl implements SprintService {
             issueRepository.save(issue);
         });
 
+        // Unassigning issues here is the end of the sprint, not a scope change: no REMOVED events are recorded.
         // The finished sprint is kept for reports. Its issues are still unassigned (uncompleted ones go back
         // to the backlog as TO_DO) so they can be planned again; the sprint's results come from its event history.
         updated.setSprintIssues(new HashSet<>());

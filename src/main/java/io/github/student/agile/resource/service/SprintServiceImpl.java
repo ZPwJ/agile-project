@@ -29,6 +29,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ACTIVE_SPRINT_EXISTS;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.DONE_ISSUE_CANNOT_BE_ADDED_TO_SPRINT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.EMPTY_SPRINT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_ALREADY_HAS_SPRINT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
@@ -170,6 +171,11 @@ public class SprintServiceImpl implements SprintService {
                 .orElseThrow(() -> new ResourceNotFoundException(SPRINT_DOES_NOT_EXISTS));
         if (!isNull(issue.getSprint())) {
             throw new BusinessRuleException(ISSUE_ALREADY_HAS_SPRINT);
+        }
+        // A DONE issue would enter the sprint scope (ADDED) without a COMPLETED event,
+        // so the burndown would never reach 0 and velocity would miss it.
+        if (!isNull(issue.getIssueStatus()) && DONE.getStatusID().equals(issue.getIssueStatus().getId())) {
+            throw new BusinessRuleException(DONE_ISSUE_CANNOT_BE_ADDED_TO_SPRINT);
         }
 
         Set<Issue> sprintIssues;

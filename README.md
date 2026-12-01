@@ -27,6 +27,7 @@
     - [2. Start the application](#2-start-the-application)
     - [3. Verify the services](#3-verify-the-services)
     - [4. Stop the application](#4-stop-the-application)
+  - [Code coverage (JaCoCo)](#code-coverage-jacoco)
   - [Sprint Analytics](#sprint-analytics)
     - [Metric rules (WF-2)](#metric-rules-wf-2)
     - [Sprint lifecycle and report](#sprint-lifecycle-and-report)
@@ -109,10 +110,10 @@ The services and databases are orchestrated through Docker Compose.
 
 Before starting, ensure you have:
 
-- [Docker](https://docs.docker.com/get-docker/)
-- [Docker Compose](https://docs.docker.com/compose/)
+- **Java 21** and **Maven 3.9+** to compile, run tests, and enforce JaCoCo coverage (`mvn verify`).
+- [Docker](https://docs.docker.com/get-docker/) and [Docker Compose](https://docs.docker.com/compose/) to run the full stack locally.
 
-**Java 21 is only required if you want to run the Spring Boot module directly on your machine rather than inside Docker.**
+Java 21 and Maven are sufficient for the backend module and the test suite without Docker; running the application against PostgreSQL still requires Docker Compose unless you provide external database instances.
 
 ## Getting Started
 
@@ -167,6 +168,53 @@ docker compose -f compose.yaml down -v
 ```
 
 **Warning:** The `-v` option removes associated volumes and can permanently delete locally stored database data.
+
+## Code coverage (JaCoCo)
+
+The build enforces **instruction coverage ≥ 75%** on the application bundle (WNF-3) via `jacoco-maven-plugin` 0.8.15 in the `verify` phase.
+
+### For reviewers (JDK and Maven)
+
+From the repository root, with **JDK 21** and **Maven 3.9+** on the `PATH` (no project-local toolchain required):
+
+```bash
+mvn clean verify
+```
+
+GitHub Actions uses the same command (`mvn -B verify`) after `setup-java` with Java 21 (Temurin).
+
+### Report
+
+After a successful `verify`, open the HTML report at:
+
+```text
+target/site/jacoco/index.html
+```
+
+The JaCoCo **check** rule uses counter `INSTRUCTION`, metric `COVEREDRATIO`, element `BUNDLE`, minimum `0.75`.
+
+### Excluded bytecode
+
+These patterns are excluded from the report and the coverage gate because they contain little testable business logic for the sprint-analytics assignment:
+
+| Pattern | Reason |
+|---|---|
+| `io/github/student/agile/AgileServerApplication*.class` | Spring Boot bootstrap (`main`) only |
+| `io/github/student/agile/**/config/**` | Framework wiring and test configuration |
+| `io/github/student/agile/**/security/**` | OAuth2/JWT infrastructure, not analytics domain rules |
+
+Packages such as `io.github.student.agile.analytics` and REST/resource layers that implement WF-1…WF-7 **are not** excluded.
+
+### Latest measured instruction coverage
+
+On the build that produced this documentation (`mvn clean verify`, December 2026):
+
+| Metric | Value |
+|---|---|
+| Instruction coverage (bundle, after excludes) | **78.4%** (3256 covered / 4155 total instructions) |
+| JaCoCo check | passed (≥ 75%) |
+
+Re-run `mvn clean verify` locally to refresh the percentage after code changes.
 
 ## Sprint Analytics
 

@@ -62,6 +62,30 @@ sprint comparison with filtering and CSV export.
   creating or renaming a sprint to the name of a finished one is rejected with `409` (`SPRINT_NAME_NOT_UNIQUE`).
 - Deleting a project (`DELETE /api/scrum-project/{id}`) also deletes the event history of its sprints.
 
+### 1.8. Recording the sprint history
+Events are recorded by `SprintEventRecorder`, called from `SprintServiceImpl` and `IssueServiceImpl`.
+
+| Event | Recorded when | Source |
+|---|---|---|
+| `SCOPE_AT_START` | the sprint starts, one event per issue in the sprint, with the same time as `startedAt` | `startSprint` |
+| `ADDED` | an issue is added to the sprint | `addIssueToSprint` |
+| `REMOVED` | an issue is removed from the sprint, or an issue in the sprint is deleted | `deleteIssueFromSprint`, `deleteIssue` |
+| `ESTIMATION_CHANGED` | the estimation of an issue in the sprint **actually changes** (also to or from no estimation); saving an issue with the same estimation records nothing | `updateIssue` |
+| `COMPLETED` | the status of an issue in the sprint changes to `DONE` | `changeIssueStatus` |
+
+Rules:
+- Events are recorded **only for an active sprint** (`active = true`). Nothing is recorded for a sprint that
+  has not been started or has already finished.
+- Every event stores the issue **estimation at the moment of the event** (`null` when the issue has no estimation);
+  `ESTIMATION_CHANGED` stores the new value.
+- Event times come from the application `Clock` (UTC), the same one the chart calculator uses.
+- **Stopping a sprint records no `REMOVED` events.** Unassigning issues on stop ends the sprint and is not a scope change;
+  otherwise every finished sprint would end with an empty scope.
+- `REMOVED` is recorded only when the issue really belongs to the sprint it is removed from.
+- Events store the issue id without a foreign key, so the history of a deleted issue is kept.
+- Deleting a sprint (`DELETE /api/sprint/{id}`) also deletes its events; otherwise the delete would fail
+  on the foreign key from `sprint_issue_event`.
+
 ## 2. Module skeleton
 
 | Element | Class |

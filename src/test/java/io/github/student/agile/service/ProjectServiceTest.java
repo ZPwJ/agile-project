@@ -6,13 +6,18 @@ import io.github.student.agile.config.TestConfiguration;
 import io.github.student.agile.resource.domain.Backlog;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.Project;
+import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.resource.domain.SprintIssueEvent;
 import io.github.student.agile.resource.dto.ProjectDTO;
 import io.github.student.agile.resource.dto.UserDTO;
 import io.github.student.agile.resource.repository.BacklogRepository;
 import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
+import io.github.student.agile.resource.repository.SprintIssueEventRepository;
+import io.github.student.agile.resource.repository.SprintRepository;
 import io.github.student.agile.resource.service.ProjectService;
 import io.github.student.agile.resource.service.UserService;
+import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -31,13 +37,16 @@ import java.util.UUID;
 import static io.github.student.agile.builder.ProjectBuilder.createAnotherProject;
 import static io.github.student.agile.builder.ProjectBuilder.createProject;
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
+import static io.github.student.agile.builder.SprintBuilder.createSprintEntity;
 import static io.github.student.agile.builder.UserBuilder.CURRENT_USER_UUID;
 import static io.github.student.agile.builder.UserBuilder.SECOND_USER_UUID;
 import static io.github.student.agile.builder.UserBuilder.prepareAnotherUserMock;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ACTION_NOT_ALLOWED;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_NAME_NOT_UNIQUE;
+import static io.github.student.agile.resource.domain.dictionary.SprintEventType.SCOPE_AT_START;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -59,6 +68,15 @@ public class ProjectServiceTest {
 
     @Autowired
     private BacklogRepository backlogRepository;
+
+    @Autowired
+    private SprintRepository sprintRepository;
+
+    @Autowired
+    private SprintIssueEventRepository sprintIssueEventRepository;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @MockBean
     private UserService userService;
@@ -160,6 +178,36 @@ public class ProjectServiceTest {
 
         //then
         assertEquals(expectedIssuesAmount, actualIssuesAmount);
+    }
+
+    @Test
+    public void deleteProject_withFinishedSprintHistoryDeletesEventsTest() {
+
+        //given
+        Project project = projectRepository.save(createProjectEntity());
+        Sprint finishedSprint = sprintRepository.save(createFinishedSprintEntity(project, "Finished sprint"));
+        SprintIssueEvent event = sprintIssueEventRepository.save(createEvent(finishedSprint));
+
+        Project otherProject = createProjectEntity();
+        otherProject.setName("Other project");
+        projectRepository.save(otherProject);
+        Sprint otherSprint = sprintRepository.save(createFinishedSprintEntity(otherProject, "Other finished sprint"));
+        SprintIssueEvent otherEvent = sprintIssueEventRepository.save(createEvent(otherSprint));
+
+        // write everything to the database and forget the loaded entities,
+        // so the delete runs against the real database state (including foreign keys)
+        entityManager.flush();
+        entityManager.clear();
+
+        //when
+        projectService.deleteProject(project.getId());
+        entityManager.flush();
+
+        //then
+        assertFalse(projectRepository.existsById(project.getId()));
+        assertFalse(sprintRepository.existsById(finishedSprint.getId()));
+        assertFalse(sprintIssueEventRepository.existsById(event.getId()));
+        assertTrue(sprintIssueEventRepository.existsById(otherEvent.getId()), "events of other projects must stay");
     }
 
     @Test
@@ -313,5 +361,24 @@ public class ProjectServiceTest {
         project.setUserIDs(usersAssociatedWithProject);
         projectRepository.save(project);
         return project;
+    }
+
+    private static Sprint createFinishedSprintEntity(Project project, String name) {
+        Sprint sprint = createSprintEntity(project, Boolean.FALSE);
+        sprint.setName(name);
+        sprint.setIsDone(Boolean.TRUE);
+        sprint.setStartedAt(ZonedDateTime.parse("2026-11-02T09:00:00Z"));
+        sprint.setEndDate(ZonedDateTime.parse("2026-11-13T17:00:00Z"));
+        return sprint;
+    }
+
+    private static SprintIssueEvent createEvent(Sprint sprint) {
+        return SprintIssueEvent.builder()
+                .sprint(sprint)
+                .issueId(1)
+                .eventType(SCOPE_AT_START)
+                .estimation(3)
+                .occurredAt(ZonedDateTime.parse("2026-11-02T09:00:00Z"))
+                .build();
     }
 }

@@ -11,6 +11,7 @@ import io.github.student.agile.resource.dto.UserDTO;
 import io.github.student.agile.resource.mapper.ProjectDTOMapper;
 import io.github.student.agile.resource.repository.BacklogRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
+import io.github.student.agile.resource.repository.SprintIssueEventRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -33,6 +34,7 @@ public class ProjectServiceImpl implements ProjectService {
     private final ProjectRepository projectRepository;
     private final ProjectDTOMapper projectDTOMapper;
     private final BacklogRepository backlogRepository;
+    private final SprintIssueEventRepository sprintIssueEventRepository;
     private final UserService userService;
 
     @Override
@@ -93,6 +95,9 @@ public class ProjectServiceImpl implements ProjectService {
 
         Project project = projectRepository.findById(projectID)
                 .orElseThrow(() -> new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS));
+        // Sprints are deleted by cascade from Project, but their history is not,
+        // so the events have to go first or the delete fails on the foreign key.
+        sprintIssueEventRepository.deleteAllByProjectId(projectID);
         projectRepository.deleteById(projectID);
         return projectDTOMapper.map(project);
     }

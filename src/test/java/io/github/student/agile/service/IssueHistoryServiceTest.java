@@ -124,6 +124,28 @@ public class IssueHistoryServiceTest {
     }
 
     @Test
+    public void findAllForIssuesEverInSprint_returnsWholeHistoryOfSprintIssuesOnlyTest() {
+
+        //given
+        Sprint sprint = sprintRepository.save(createSprintEntity(project, Boolean.FALSE));
+        var inSprint = issueService.createIssue(createDefaultIssue(project.getId()));
+        var neverInSprint = issueService.createIssue(createDefaultIssue(project.getId()));
+        sprintService.addIssueToSprint(inSprint.getIssueID(), sprint.getId());
+        sprintService.deleteIssueFromSprint(sprint.getId(), inSprint.getIssueID());
+
+        //when
+        List<IssueHistory> history = issueHistoryRepository.findAllForIssuesEverInSprint(sprint.getId());
+
+        //then
+        assertEquals(3, history.size()); // create, add to sprint, delete from sprint
+        assertTrue(history.stream().allMatch(h -> h.getIssueId().equals(inSprint.getIssueID())));
+        assertTrue(history.stream().noneMatch(h -> h.getIssueId().equals(neverInSprint.getIssueID())));
+        assertNull(history.get(0).getSprintId());
+        assertEquals(sprint.getId(), history.get(1).getSprintId());
+        assertNull(history.get(2).getSprintId());
+    }
+
+    @Test
     public void stopSprint_stampsCloseSnapshotWithSprintClosedAtTest() {
 
         //given

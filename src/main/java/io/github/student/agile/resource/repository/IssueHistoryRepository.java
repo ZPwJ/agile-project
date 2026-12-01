@@ -7,7 +7,6 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
-import java.util.Set;
 
 @Repository
 public interface IssueHistoryRepository extends JpaRepository<IssueHistory, Integer> {
@@ -16,6 +15,8 @@ public interface IssueHistoryRepository extends JpaRepository<IssueHistory, Inte
 
     List<IssueHistory> findAllByIssueIdOrderByChangedAtAsc(Integer issueId);
 
-    @Query("select distinct h.issueId from IssueHistory h where h.sprintId = :sprintId")
-    Set<Integer> findIssueIdsEverInSprint(@Param("sprintId") Integer sprintId);
+    @Query("select h from IssueHistory h where h.issueId in " +
+            "(select h2.issueId from IssueHistory h2 where h2.sprintId = :sprintId) " +
+            "order by h.changedAt asc, h.id asc")
+    List<IssueHistory> findAllForIssuesEverInSprint(@Param("sprintId") Integer sprintId);
 }

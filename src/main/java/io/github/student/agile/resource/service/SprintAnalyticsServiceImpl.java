@@ -2,6 +2,7 @@ package io.github.student.agile.resource.service;
 
 import io.github.student.agile.exception.definition.ResourceNotFoundException;
 import io.github.student.agile.resource.domain.Issue;
+import io.github.student.agile.resource.domain.IssueHistory;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.dto.SprintReportDTO;
 import io.github.student.agile.resource.repository.IssueHistoryRepository;
@@ -31,7 +32,9 @@ public class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
         Sprint sprint = sprintRepository.findById(sprintId).orElseThrow(() -> new ResourceNotFoundException(SPRINT_DOES_NOT_EXISTS));
 
         List<Issue> current = issueRepository.findAllBySprint(sprint);
-        Set<Integer> scopeIds = new HashSet<>(issueHistoryRepository.findIssueIdsEverInSprint(sprintId));
+        Set<Integer> scopeIds = issueHistoryRepository.findAllForIssuesEverInSprint(sprintId).stream()
+                .map(IssueHistory::getIssueId)
+                .collect(Collectors.toCollection(HashSet::new));
         current.forEach(issue -> scopeIds.add(issue.getId()));
 
         List<Issue> scope = issueRepository.findAllById(scopeIds);

@@ -26,4 +26,8 @@ public interface ExceptionMessages {
     String FORBIDDEN_COMMENT_ACCESS = "It is not allowed to modify or delete comment of another user";
     String USERS_NUMBER_EXCEEDED = "The maximum number of users has been exceeded";
     String ISSUE_REMOVE_BEFORE_ADD = "It is not allowed to remove an issue from a sprint before it was added";
+    String SPRINT_ALREADY_DONE = "This sprint is already finished";
+    String SPRINT_START_AFTER_END = "The sprint start date is earlier than the end date.";
+    String SPRINT_START_WITHOUT_END = "It is not allowed to set the sprint end date without a start date.";
+    String SPRINT_END_DATE_IN_THE_PAST = "The sprint end date is in the past. It is not allowed to start sprint now";
 }

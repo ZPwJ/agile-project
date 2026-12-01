@@ -68,6 +68,12 @@ public class SprintHistoryServiceImpl implements SprintHistoryService {
     public List<SprintBacklogHistory> getIssuesForSprint(Integer sprintId, ZonedDateTime date) {
         return historyRepository.findAllBySprintIdAndDate(sprintId,roundToMicroseconds(date));
     }
+    @Override public void deleteHistoryForSprint(Integer sprintId){
+        historyRepository.deleteAllBySprintId(sprintId);
+    }
+    @Override public void deleteHistoryForIssue(Integer issueId){
+        historyRepository.deleteAllByIssueId(issueId);
+    }
     private void unconnectIssueFromSprint(Issue issue, ZonedDateTime date){
         if(historyRepository.existsByStartDateAfter(date)) throw new RuntimeException(ISSUE_REMOVE_BEFORE_ADD);
         List<SprintBacklogHistory> unclosed= historyRepository.findAllByIssueIdAndDate(issue.getId(),date);
@@ -82,6 +88,13 @@ public class SprintHistoryServiceImpl implements SprintHistoryService {
                 sprintRepository.save(sprint);
                 historyRepository.save(entry);
             });
+        }
+        Sprint sprint=issue.getSprint();
+        if(!isNull(sprint)){
+            Set<Issue> issues=sprint.getSprintIssues();
+            if(!isNull(issues)) issues.remove(issue);
+            sprint.setSprintIssues(issues);
+            sprintRepository.save(sprint);
         }
         issue.setSprint(null);
     }

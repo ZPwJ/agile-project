@@ -24,10 +24,10 @@ public class SprintBacklogHistory extends Auditable implements Serializable {
     private ZonedDateTime endDate;
 
     @ManyToOne
-    @JoinColumn(name = "SprintID")
+    @JoinColumn(name = "SprintID", nullable = false)
     private Sprint sprint;
     @ManyToOne
-    @JoinColumn(name = "IssueID")
+    @JoinColumn(name = "IssueID", nullable = false)
     private Issue issue;
 
     //istnieja na potrzeby JPQL

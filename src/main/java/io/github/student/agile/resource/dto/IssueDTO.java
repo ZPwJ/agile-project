@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.ZonedDateTime;
 import java.util.List;
 
 @Data
@@ -25,4 +26,5 @@ public class IssueDTO {
     private Integer projectID;
     private Integer sprintID;
     private List<CommentDTO> comments;
+    private ZonedDateTime doneDate;
 }

@@ -15,4 +15,6 @@ public interface SprintHistoryRepository extends JpaRepository<SprintBacklogHist
     boolean existsByStartDateAfter(ZonedDateTime date);
     @Query("SELECT h FROM SprintBacklogHistory h where h.sprintId=:sprint and h.startDate<=:date and (h.endDate is null or h.endDate>:date)")
     List<SprintBacklogHistory> findAllBySprintIdAndDate(@Param("sprint") Integer sprintId, @Param("date") ZonedDateTime date);
+    void deleteAllByIssueId(Integer issueId);
+    void deleteAllBySprintId(Integer sprintId);
 }

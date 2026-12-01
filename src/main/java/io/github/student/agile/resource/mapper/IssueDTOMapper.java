@@ -42,7 +42,7 @@ public class IssueDTOMapper {
                 )
                 .comments(
                         CollectionsUtils.isNullOrEmpty(from.getComments()) ? new ArrayList<>() : commentService.getAllCommentsForIssueID(from.getId())
-                )
+                ).doneDate(from.getDoneDate())
                 .build();
     }
 }

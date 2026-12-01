@@ -13,4 +13,6 @@ public interface SprintHistoryService {
     Issue removeIssueFromSprint(Issue issue, ZonedDateTime date);
     Issue removeIssueFromSprint(Integer issueId, ZonedDateTime date);
     List<SprintBacklogHistory> getIssuesForSprint(Integer sprintId, ZonedDateTime date);
+    void deleteHistoryForSprint(Integer sprintId);
+    void deleteHistoryForIssue(Integer issueId);
 }

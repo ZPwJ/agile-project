@@ -24,6 +24,7 @@ import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -63,6 +64,7 @@ public class IssueServiceImpl implements IssueService{
     private final UserService userService;
     private final IssueDTOMapper issueDTOMapper;
     private final IssueGeneralDTOMapper issueGeneralDTOMapper;
+    private final SprintHistoryService historyHelper;
 
     @Override
     public IssueDTO createIssue(IssueMRO issueDTO) {
@@ -103,7 +105,6 @@ public class IssueServiceImpl implements IssueService{
         Set<Issue> backlogIssues = backlog.getIssues();
         backlogIssues.add(issue);
         backlogRepository.save(backlog);
-
         return issueDTOMapper.map(issue);
     }
 
@@ -153,6 +154,7 @@ public class IssueServiceImpl implements IssueService{
         backlogIssues.remove(issue);
         backlog.setIssues(backlogIssues);
         backlogRepository.save(backlog);
+        historyHelper.deleteHistoryForIssue(issue.getId());
         issueRepository.deleteById(issueID);
     }
 
@@ -266,6 +268,7 @@ public class IssueServiceImpl implements IssueService{
             throw new RuntimeException(STATUS_FLOW_ORDER_VIOLATION);
         }
         updated.setIssueStatus(newStatus);
+        if(newStatus.getId().equals(DONE.getStatusID())) updated.setDoneDate(ZonedDateTime.now());
         issueRepository.save(updated);
     }
 

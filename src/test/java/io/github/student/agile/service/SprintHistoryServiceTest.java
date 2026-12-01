@@ -302,6 +302,63 @@ public class SprintHistoryServiceTest {
         //then
         assertEquals(0,issuesNow.size(),WRONG_ISSUE_COUNT);
     }
+    @Test public void deleteHistoryForSprint_happyPath()
+    {
+        //given
+        ZonedDateTime now=ZonedDateTime.now();
+        Issue firstIssue=createIssueWithHistory(now,null);
+        //when
+        historyService.deleteHistoryForSprint(defaultSprint.getId());
+        List<SprintBacklogHistory> issuesNow=historyService.getIssuesForSprint(defaultSprint.getId(),now);
+        //then
+        assertEquals(0,issuesNow.size(),WRONG_ISSUE_COUNT);
+    }
+    @Test public void deleteHistoryForSprint_otherSprintsIntact()
+    {
+        //given
+        ZonedDateTime now=ZonedDateTime.now();
+        Issue firstIssue=createIssueWithHistory(now,null);
+        Sprint otherSprint=createSprintEntity(defaultProject,false);
+        sprintRepository.save(otherSprint);
+        Issue secondIssue=createIssueEntity();
+        secondIssue.setSprint(otherSprint);
+        issueRepository.save(secondIssue);
+        SprintBacklogHistory historyentry=SprintBacklogHistory.builder().issue(secondIssue).sprint(otherSprint)
+                .startDate(now.truncatedTo(ChronoUnit.MICROS)).build();
+        historyRepository.save(historyentry);
+
+        //when
+        historyService.deleteHistoryForSprint(defaultSprint.getId());
+        List<SprintBacklogHistory> defaultSprintIssues=historyService.getIssuesForSprint(defaultSprint.getId(),now);
+        List<SprintBacklogHistory> otherSprintIssues=historyService.getIssuesForSprint(otherSprint.getId(),now);
+        //then
+        assertEquals(0,defaultSprintIssues.size(),WRONG_ISSUE_COUNT);
+        assertEquals(1,otherSprintIssues.size(),WRONG_ISSUE_COUNT);
+    }
+    @Test public void deleteHistoryForIssue_happyPath()
+    {
+        //given
+        ZonedDateTime now=ZonedDateTime.now();
+        Issue firstIssue=createIssueWithHistory(now,null);
+        //when
+        historyService.deleteHistoryForIssue(firstIssue.getId());
+        List<SprintBacklogHistory> issuesNow=historyService.getIssuesForSprint(defaultSprint.getId(),now);
+        //then
+        assertEquals(0,issuesNow.size(),WRONG_ISSUE_COUNT);
+    }
+    @Test public void deleteHistoryForIssue_otherIssuesIntact()
+    {
+        //given
+        ZonedDateTime now=ZonedDateTime.now();
+        Issue firstIssue=createIssueWithHistory(now,null);
+        Issue secondIssue=createIssueWithHistory(now,null);
+
+        //when
+        historyService.deleteHistoryForIssue(firstIssue.getId());
+        List<SprintBacklogHistory> defaultSprintIssues=historyService.getIssuesForSprint(defaultSprint.getId(),now);
+        //then
+        assertEquals(1,defaultSprintIssues.size(),WRONG_ISSUE_COUNT);
+    }
     private Issue createIssueWithName(String name){
         Issue issue = createIssueEntity();
         issue.setName(name);

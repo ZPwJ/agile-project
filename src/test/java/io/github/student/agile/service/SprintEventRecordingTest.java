@@ -1,6 +1,7 @@
 package io.github.student.agile.service;
 
 import io.github.student.agile.config.TestConfiguration;
+import io.github.student.agile.exception.definition.BusinessRuleException;
 import io.github.student.agile.resource.domain.Backlog;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.Project;
@@ -46,6 +47,7 @@ import static java.lang.Boolean.TRUE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
@@ -163,6 +165,20 @@ class SprintEventRecordingTest {
         sprintService.addIssueToSprint(createIssue(), sprint.getId());
 
         // then
+        assertTrue(events(sprint).isEmpty());
+    }
+
+    @Test
+    void addIssueToSprint_doneIssue_isRejectedAndRecordsNoEvent() {
+        // given
+        Sprint sprint = activeSprint();
+        Integer issueId = createIssue();
+        setStatus(issueId, DONE.getStatusID());
+
+        // when
+        assertThrows(BusinessRuleException.class, () -> sprintService.addIssueToSprint(issueId, sprint.getId()));
+
+        // then: no ADDED without a COMPLETED event
         assertTrue(events(sprint).isEmpty());
     }
 

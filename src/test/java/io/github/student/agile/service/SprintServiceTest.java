@@ -1,6 +1,7 @@
 package io.github.student.agile.service;
 
 import io.github.student.agile.builder.SprintBuilder;
+import io.github.student.agile.exception.definition.BusinessRuleException;
 import io.github.student.agile.config.TestConfiguration;
 import io.github.student.agile.resource.domain.Backlog;
 import io.github.student.agile.resource.domain.Issue;
@@ -42,6 +43,7 @@ import static io.github.student.agile.builder.SprintBuilder.createSprint;
 import static io.github.student.agile.builder.SprintBuilder.createSprintEntity;
 import static io.github.student.agile.builder.UserBuilder.createCurrentLoggedInUser;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ACTIVE_SPRINT_EXISTS;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.DONE_ISSUE_CANNOT_BE_ADDED_TO_SPRINT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.EMPTY_SPRINT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_ALREADY_HAS_SPRINT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
@@ -258,6 +260,41 @@ public class SprintServiceTest {
 
         //then
         assertEquals(ISSUE_ALREADY_HAS_SPRINT, exception.getMessage());
+    }
+
+    @Test
+    public void addIssueToSprint_throwsDoneIssueCannotBeAddedExceptionTest() {
+
+        //given
+        Sprint sprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE));
+        IssueStatus doneStatus = issueStatusRepository.getReferenceById(DONE.getStatusID());
+        Issue doneIssue = issueRepository.save(createIssueEntityWithIssueStatus(doneStatus));
+
+        //when
+        Exception exception = assertThrows(BusinessRuleException.class, () -> sprintService.addIssueToSprint(doneIssue.getId(), sprint.getId()));
+
+        //then
+        assertEquals(DONE_ISSUE_CANNOT_BE_ADDED_TO_SPRINT, exception.getMessage());
+        assertNull(issueRepository.findById(doneIssue.getId()).orElseThrow().getSprint());
+    }
+
+    @Test
+    public void stopSprint_doneIssueCannotBeAddedToNextSprintTest() {
+
+        //given: after the stop the DONE issue stays DONE and has no sprint
+        Issue doneIssue = prepareSprintWithIssuesToStop().doneIssue();
+        sprintService.stopSprint(defaultScrumProject.getId());
+
+        SprintDTO nextSprintDTO = createSprint(defaultScrumProject.getId());
+        nextSprintDTO.setName("Next sprint");
+        SprintDTO nextSprint = sprintService.createSprint(nextSprintDTO);
+
+        //when
+        Exception exception = assertThrows(BusinessRuleException.class, () -> sprintService.addIssueToSprint(doneIssue.getId(), nextSprint.getId()));
+
+        //then
+        assertEquals(DONE_ISSUE_CANNOT_BE_ADDED_TO_SPRINT, exception.getMessage());
+        assertNull(issueRepository.findById(doneIssue.getId()).orElseThrow().getSprint());
     }
 
     @Test

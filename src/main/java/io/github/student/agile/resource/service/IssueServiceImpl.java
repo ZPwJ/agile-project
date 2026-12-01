@@ -4,6 +4,7 @@ import io.github.student.agile.exception.definition.BusinessRuleException;
 import io.github.student.agile.exception.definition.InvalidRequestException;
 import io.github.student.agile.exception.definition.NullIdentifierException;
 import io.github.student.agile.exception.definition.ResourceNotFoundException;
+import io.github.student.agile.resource.analytics.SprintEventRecorder;
 import io.github.student.agile.resource.domain.Backlog;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.IssuePriority;
@@ -28,6 +29,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -67,6 +69,7 @@ public class IssueServiceImpl implements IssueService{
     private final UserService userService;
     private final IssueDTOMapper issueDTOMapper;
     private final IssueGeneralDTOMapper issueGeneralDTOMapper;
+    private final SprintEventRecorder sprintEventRecorder;
 
     @Override
     public IssueDTO createIssue(IssueMRO issueDTO) {
@@ -130,9 +133,14 @@ public class IssueServiceImpl implements IssueService{
 
         updated.setName(ofNullable(issueDTO.getName()).orElseThrow(() -> new InvalidRequestException(ISSUE_NAME_EMPTY)));
         updated.setDescription(ofNullable(issueDTO.getDescription()).orElseThrow(() -> new InvalidRequestException(ISSUE_DESCRIPTION_EMPTY)));
+        // updateIssue always overwrites the estimation, so the event is recorded only when the value really changes.
+        boolean estimationChanged = !Objects.equals(updated.getEstimation(), issueDTO.getEstimation());
         updated.setEstimation(issueDTO.getEstimation());
         updated.setIssuePriority(isNull(priority) ? null : priority);
         issueRepository.save(updated);
+        if (estimationChanged) {
+            sprintEventRecorder.recordEstimationChanged(updated.getSprint(), updated);
+        }
         return issueDTOMapper.map(updated);
     }
 
@@ -157,6 +165,7 @@ public class IssueServiceImpl implements IssueService{
         backlogIssues.remove(issue);
         backlog.setIssues(backlogIssues);
         backlogRepository.save(backlog);
+        sprintEventRecorder.recordRemoved(issue.getSprint(), issue);
         issueRepository.deleteById(issueID);
     }
 
@@ -271,6 +280,10 @@ public class IssueServiceImpl implements IssueService{
         }
         updated.setIssueStatus(newStatus);
         issueRepository.save(updated);
+
+        if (DONE.getStatusID().equals(newStatus.getId())) {
+            sprintEventRecorder.recordCompleted(updated.getSprint(), updated);
+        }
     }
 
     private boolean isStatusChangeFlowCorrect(IssueStatus current, IssueStatus changeRequested) {

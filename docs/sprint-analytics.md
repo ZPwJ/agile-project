@@ -177,7 +177,48 @@ Queries: the number of queries does not depend on the number of issues. The repo
 current issues are loaded with one projection query (`IssueRepository.findStatesBySprintId`), without loading `Issue`
 entities, whose eager `comments` would cause a query per issue.
 
-### 4.2. Burnup chart (WF-4)
+### 4.2. Burndown chart (WF-3)
+`GET /api/analytics/sprints/{sprintId}/burndown`
+
+Burndown chart data of a single sprint. Values follow the rules in 5.2.
+
+| Field | Description |
+|---|---|
+| `sprintId` | sprint identifier |
+| `unit` | always `STORY_POINTS` |
+| `historyAvailable` | `false` when the sprint start was not recorded (see 1.3); `points` is then empty |
+| `points` | chart points in chronological order: sprint start, every UTC midnight, sprint end (see 1.4) |
+| `points[].timestamp` | moment of the point, ISO-8601 in UTC |
+| `points[].remainingWork` | remaining work at that moment (`totalScope − completedWork`), never negative |
+
+Remaining work: the first point is the scope at the sprint start (WF-3 rule 1); without scope changes each next
+point is the initial work minus the completed work (rule 2). Issues added or removed and estimation changes
+recorded in the history change the remaining work, so the burndown may rise when the scope grows; the burnup
+endpoint (4.3) shows the scope line for the same points. A sprint without history has no points instead of
+guessed data (rule 4, see 1.3). A sprint without estimated issues returns points with `remainingWork` 0 (see 1.2).
+
+Sample response (`200`) for the sprint from 4.3:
+
+```json
+{
+  "sprintId": 7,
+  "unit": "STORY_POINTS",
+  "historyAvailable": true,
+  "points": [
+    { "timestamp": "2026-11-02T09:00:00Z", "remainingWork": 8 },
+    { "timestamp": "2026-11-03T00:00:00Z", "remainingWork": 10 },
+    { "timestamp": "2026-11-04T00:00:00Z", "remainingWork": 5 },
+    { "timestamp": "2026-11-04T12:00:00Z", "remainingWork": 5 }
+  ]
+}
+```
+
+The remaining work rises from 8 to 10 because D (2 SP) is added after the start, and ends at 5 because B (5 SP)
+is not completed.
+
+Sprint without history, errors and queries: as in 4.3 (e.g. `/sprints/abc/burndown` returns `400`).
+
+### 4.3. Burnup chart (WF-4)
 `GET /api/analytics/sprints/{sprintId}/burnup`
 
 Burnup chart data of a single sprint. Values follow the rules in 5.2.

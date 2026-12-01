@@ -35,6 +35,7 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISS
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.NO_ACTIVE_SPRINT_IN_PROJECT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_ALREADY_FINISHED;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_ALREADY_STARTED;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_NAME_NOT_UNIQUE;
@@ -124,6 +125,7 @@ public class SprintServiceImpl implements SprintService {
 
         Sprint updated = sprintRepository.findById(sprintDTO.getId())
                 .orElseThrow(() -> new ResourceNotFoundException(SPRINT_DOES_NOT_EXISTS));
+        requireNotFinished(updated);
 
         if (!updated.getName().equals(sprintDTO.getName())) {
             if (sprintRepository.existsByNameAndProject(sprintDTO.getName(), project)) {
@@ -144,6 +146,7 @@ public class SprintServiceImpl implements SprintService {
 
         Sprint sprintToBeDeleted = sprintRepository.findById(sprintID)
                 .orElseThrow(() -> new ResourceNotFoundException(SPRINT_DOES_NOT_EXISTS));
+        requireNotFinished(sprintToBeDeleted);
 
         if (!sprintToBeDeleted.getSprintIssues().isEmpty()) {
             List<Issue> issues = issueRepository.findAllBySprint(sprintToBeDeleted)
@@ -169,6 +172,7 @@ public class SprintServiceImpl implements SprintService {
                 .orElseThrow(() -> new ResourceNotFoundException(ISSUE_DOES_NOT_EXISTS));
         Sprint sprint = sprintRepository.findById(sprintID)
                 .orElseThrow(() -> new ResourceNotFoundException(SPRINT_DOES_NOT_EXISTS));
+        requireNotFinished(sprint);
         if (!isNull(issue.getSprint())) {
             throw new BusinessRuleException(ISSUE_ALREADY_HAS_SPRINT);
         }
@@ -199,6 +203,7 @@ public class SprintServiceImpl implements SprintService {
 
         Sprint sprint = sprintRepository.findById(sprintID)
                 .orElseThrow(() -> new ResourceNotFoundException(SPRINT_DOES_NOT_EXISTS));
+        requireNotFinished(sprint);
         Issue issue = issueRepository.findById(issueID)
                 .orElseThrow(() -> new ResourceNotFoundException(ISSUE_DOES_NOT_EXISTS));
 
@@ -221,6 +226,7 @@ public class SprintServiceImpl implements SprintService {
 
         Sprint updated = sprintRepository.findById(ofNullable(sprintID).orElseThrow(NullIdentifierException::new))
                 .orElseThrow(() -> new ResourceNotFoundException(SPRINT_DOES_NOT_EXISTS));
+        requireNotFinished(updated);
 
         if(sprintRepository.findByActiveAndProject(TRUE, updated.getProject()).isPresent()) {
             throw new BusinessRuleException(ACTIVE_SPRINT_EXISTS);
@@ -280,6 +286,16 @@ public class SprintServiceImpl implements SprintService {
         updated.setIsDone(TRUE);
         updated.setEndDate(ZonedDateTime.now(clock));
         sprintRepository.save(updated);
+    }
+
+    /**
+     * A finished sprint is read-only so that its reports stay stable. Deleting it would also fail on
+     * (or remove) its {@code SprintIssueEvent} history.
+     */
+    private static void requireNotFinished(Sprint sprint) {
+        if (TRUE.equals(sprint.getIsDone())) {
+            throw new BusinessRuleException(SPRINT_ALREADY_FINISHED);
+        }
     }
 
     private Pair<Boolean, String> validateSprintDatesForStart(Sprint sprint) {

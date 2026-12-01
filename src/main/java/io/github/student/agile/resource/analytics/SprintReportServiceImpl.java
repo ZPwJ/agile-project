@@ -1,8 +1,6 @@
 package io.github.student.agile.resource.analytics;
 
 import io.github.student.agile.exception.definition.ResourceNotFoundException;
-import io.github.student.agile.resource.domain.Issue;
-import io.github.student.agile.resource.domain.IssueStatus;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.SprintIssueEvent;
 import io.github.student.agile.resource.dto.analytics.SprintMetrics;
@@ -46,9 +44,9 @@ public class SprintReportServiceImpl implements SprintReportService {
 
         List<SprintIssueEvent> events = eventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(sprintId);
         // With history the calculator replays the events only, so the current issues are not loaded at all
-        List<Issue> currentIssues = SprintHistory.isStartRecorded(events)
+        List<SprintIssueState> currentIssues = SprintHistory.isStartRecorded(events)
                 ? List.of()
-                : toIssues(issueRepository.findStatesBySprintId(sprintId));
+                : issueRepository.findStatesBySprintId(sprintId);
 
         SprintMetrics metrics = metricsCalculator.calculate(sprint, currentIssues, events);
 
@@ -66,18 +64,5 @@ public class SprintReportServiceImpl implements SprintReportService {
                 .uncompletedEstimation(metrics.uncompletedEstimation())
                 .unit(UNIT)
                 .build();
-    }
-
-    /**
-     * Detached, in-memory issues carrying only what the calculator reads (status and estimation).
-     * They are never persisted.
-     */
-    private static List<Issue> toIssues(List<SprintIssueState> states) {
-        return states.stream()
-                .map(state -> Issue.builder()
-                        .estimation(state.estimation())
-                        .issueStatus(state.statusId() == null ? null : new IssueStatus(state.statusId(), null))
-                        .build())
-                .toList();
     }
 }

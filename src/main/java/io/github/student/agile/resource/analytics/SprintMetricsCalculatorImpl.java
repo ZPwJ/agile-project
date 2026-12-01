@@ -1,6 +1,5 @@
 package io.github.student.agile.resource.analytics;
 
-import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.SprintIssueEvent;
 import io.github.student.agile.resource.dto.analytics.SprintMetrics;
@@ -25,7 +24,7 @@ import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.D
 public class SprintMetricsCalculatorImpl implements SprintMetricsCalculator {
 
     @Override
-    public SprintMetrics calculate(Sprint sprint, List<Issue> issues, List<SprintIssueEvent> events) {
+    public SprintMetrics calculate(Sprint sprint, List<SprintIssueState> issues, List<SprintIssueEvent> events) {
         List<SprintIssueEvent> sprintEvents = events == null ? List.of() : events;
         SprintHistory.requireEventsOfSprint(sprint, sprintEvents);
 
@@ -98,18 +97,18 @@ public class SprintMetricsCalculatorImpl implements SprintMetricsCalculator {
      * only the issues currently assigned to the sprint and their current estimations are known,
      * so the initial issue count is unknown.
      */
-    private static SprintMetrics calculateFromCurrentIssues(List<Issue> issues) {
+    private static SprintMetrics calculateFromCurrentIssues(List<SprintIssueState> issues) {
         int completedIssueCount = 0;
         int uncompletedIssueCount = 0;
         int velocity = 0;
         int uncompletedEstimation = 0;
-        for (Issue issue : issues) {
+        for (SprintIssueState issue : issues) {
             if (isDone(issue)) {
                 completedIssueCount++;
-                velocity += SprintHistory.points(issue.getEstimation());
+                velocity += SprintHistory.points(issue.estimation());
             } else {
                 uncompletedIssueCount++;
-                uncompletedEstimation += SprintHistory.points(issue.getEstimation());
+                uncompletedEstimation += SprintHistory.points(issue.estimation());
             }
         }
 
@@ -123,7 +122,7 @@ public class SprintMetricsCalculatorImpl implements SprintMetricsCalculator {
                 .build();
     }
 
-    private static boolean isDone(Issue issue) {
-        return issue.getIssueStatus() != null && DONE.getStatusID().equals(issue.getIssueStatus().getId());
+    private static boolean isDone(SprintIssueState issue) {
+        return DONE.getStatusID().equals(issue.statusId());
     }
 }

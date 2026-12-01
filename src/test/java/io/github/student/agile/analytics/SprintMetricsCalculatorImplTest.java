@@ -1,11 +1,9 @@
 package io.github.student.agile.analytics;
 
+import io.github.student.agile.resource.analytics.SprintIssueState;
 import io.github.student.agile.resource.analytics.SprintMetricsCalculatorImpl;
-import io.github.student.agile.resource.domain.Issue;
-import io.github.student.agile.resource.domain.IssueStatus;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.SprintIssueEvent;
-import io.github.student.agile.resource.domain.dictionary.IssueStatusEnum;
 import io.github.student.agile.resource.domain.dictionary.IssueStatusID;
 import io.github.student.agile.resource.domain.dictionary.SprintEventType;
 import io.github.student.agile.resource.dto.analytics.SprintMetrics;
@@ -49,7 +47,7 @@ class SprintMetricsCalculatorImplTest {
 
     @Test
     void sprintWithoutHistory_usesCurrentIssuesAndUnknownInitialCount() {
-        List<Issue> issues = List.of(
+        List<SprintIssueState> issues = List.of(
                 issue(3, IssueStatusID.DONE),
                 issue(5, IssueStatusID.IN_PROGRESS),
                 issue(2, IssueStatusID.TO_DO));
@@ -66,7 +64,7 @@ class SprintMetricsCalculatorImplTest {
 
     @Test
     void sprintWithoutHistory_issuesWithoutEstimationAreCountedButAddNoPoints() {
-        List<Issue> issues = List.of(
+        List<SprintIssueState> issues = List.of(
                 issue(null, IssueStatusID.DONE),
                 issue(4, IssueStatusID.DONE),
                 issue(null, IssueStatusID.CODE_REVIEW));
@@ -121,7 +119,7 @@ class SprintMetricsCalculatorImplTest {
     @Test
     void currentIssuesAreIgnoredWhenHistoryExists() {
         List<SprintIssueEvent> events = events(event(1, SCOPE_AT_START, 2));
-        List<Issue> currentIssues = List.of(issue(40, IssueStatusID.DONE), issue(50, IssueStatusID.DONE));
+        List<SprintIssueState> currentIssues = List.of(issue(40, IssueStatusID.DONE), issue(50, IssueStatusID.DONE));
 
         SprintMetrics metrics = calculator.calculate(sprint, currentIssues, events);
 
@@ -265,7 +263,7 @@ class SprintMetricsCalculatorImplTest {
     @Test
     void eventsWithoutScopeAtStart_areTreatedAsNoHistory() {
         // the sprint was already active when events started to be recorded: only later events exist
-        List<Issue> currentIssues = List.of(
+        List<SprintIssueState> currentIssues = List.of(
                 issue(3, IssueStatusID.DONE),
                 issue(5, IssueStatusID.TO_DO));
         List<SprintIssueEvent> events = events(
@@ -299,9 +297,8 @@ class SprintMetricsCalculatorImplTest {
 
     // --- helpers ---
 
-    private static Issue issue(Integer estimation, IssueStatusID statusId) {
-        IssueStatus status = new IssueStatus(statusId.getStatusID(), IssueStatusEnum.valueOf(statusId.name()));
-        return Issue.builder().estimation(estimation).issueStatus(status).build();
+    private static SprintIssueState issue(Integer estimation, IssueStatusID statusId) {
+        return new SprintIssueState(statusId.getStatusID(), estimation);
     }
 
     private SprintIssueEvent event(Integer issueId, SprintEventType type, Integer estimation) {

@@ -183,12 +183,10 @@ Rules:
 ## 7. Limitations
 _To be completed. Must include:_
 - _Estimation changes of an issue after its completion are not reflected in reports (see 1.2)._
-<<<<<<< HEAD
 - For a sprint without history (see 1.3) the initial issue count is unknown (`null`) and points are calculated
   from the current estimations, not from the estimations at the time of the sprint.
 - A **finished** sprint without history has no assigned issues, because `stopSprint` unassigns them.
   All its metrics are therefore 0 with `historyAvailable = false`: this means "unknown", not real results.
-=======
 
 ## 8. Test coverage (WNF-3)
 
@@ -249,4 +247,3 @@ and `feature/sprint-analytics-io74-g2`.
 - The run summary (**Summary** tab) shows instruction coverage and the threshold.
 - The HTML report is uploaded as the `jacoco-report` artifact (kept for 14 days),
   also when the check fails.
->>>>>>> 62e470d (docs(analytics): describe test coverage scope (WNF-3))

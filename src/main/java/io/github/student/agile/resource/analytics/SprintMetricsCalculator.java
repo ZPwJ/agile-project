@@ -1,6 +1,5 @@
 package io.github.student.agile.resource.analytics;
 
-import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.SprintIssueEvent;
 import io.github.student.agile.resource.dto.analytics.SprintMetrics;
@@ -18,10 +17,10 @@ public interface SprintMetricsCalculator {
 
     /**
      * @param sprint the sprint the metrics refer to
-     * @param issues issues currently assigned to the sprint
+     * @param issues status and estimation of the issues currently assigned to the sprint
      * @param events events of this sprint in chronological order
      * @return sprint metrics
      * @throws IllegalArgumentException when an event belongs to another sprint
      */
-    SprintMetrics calculate(Sprint sprint, List<Issue> issues, List<SprintIssueEvent> events);
+    SprintMetrics calculate(Sprint sprint, List<SprintIssueState> issues, List<SprintIssueEvent> events);
 }

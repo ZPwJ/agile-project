@@ -44,6 +44,9 @@ import java.nio.charset.StandardCharsets;
                 schema = @Schema(implementation = ApiError.class)))
 public class SprintReportRestController {
 
+    private static final String SPRINT_ID_DESCRIPTION = "Identifier of a started sprint";
+    private static final String PROJECT_ID_DESCRIPTION = "Identifier of the project";
+
     private final SprintReportService sprintReportService;
     private final BurndownService burndownService;
     private final BurnupService burnupService;
@@ -66,7 +69,7 @@ public class SprintReportRestController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = ApiError.class)))
     @GetMapping("/sprint/{sprintID}")
-    public SprintReportDTO getSprintReport(@PathVariable("sprintID") Integer sprintID) {
+    public SprintReportDTO getSprintReport(@Parameter(description = SPRINT_ID_DESCRIPTION) @PathVariable("sprintID") Integer sprintID) {
         return sprintReportService.getSprintReport(sprintID);
     }
 
@@ -85,7 +88,7 @@ public class SprintReportRestController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = ApiError.class)))
     @GetMapping("/sprint/{sprintID}/burndown")
-    public BurndownDTO getBurndown(@PathVariable("sprintID") Integer sprintID) {
+    public BurndownDTO getBurndown(@Parameter(description = SPRINT_ID_DESCRIPTION) @PathVariable("sprintID") Integer sprintID) {
         return burndownService.getBurndown(sprintID);
     }
 
@@ -104,7 +107,7 @@ public class SprintReportRestController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = ApiError.class)))
     @GetMapping("/sprint/{sprintID}/burnup")
-    public BurnupDTO getBurnup(@PathVariable("sprintID") Integer sprintID) {
+    public BurnupDTO getBurnup(@Parameter(description = SPRINT_ID_DESCRIPTION) @PathVariable("sprintID") Integer sprintID) {
         return burnupService.getBurnup(sprintID);
     }
 
@@ -130,7 +133,7 @@ public class SprintReportRestController {
                     schema = @Schema(implementation = ApiError.class)))
     @GetMapping("/project/{projectID}/sprints")
     public SprintComparisonDTO getSprintComparison(
-            @PathVariable("projectID") Integer projectID,
+            @Parameter(description = PROJECT_ID_DESCRIPTION) @PathVariable("projectID") Integer projectID,
             @Parameter(description = FROM_DESCRIPTION, example = "2026-11-01",
                     schema = @Schema(type = "string", format = "date"))
             @RequestParam(name = "from", required = false) String from,
@@ -159,7 +162,7 @@ public class SprintReportRestController {
                     schema = @Schema(implementation = ApiError.class)))
     @GetMapping("/project/{projectID}/sprints/export")
     public ResponseEntity<byte[]> exportSprintComparison(
-            @PathVariable("projectID") Integer projectID,
+            @Parameter(description = PROJECT_ID_DESCRIPTION) @PathVariable("projectID") Integer projectID,
             @Parameter(description = FROM_DESCRIPTION, example = "2026-11-01",
                     schema = @Schema(type = "string", format = "date"))
             @RequestParam(name = "from", required = false) String from,

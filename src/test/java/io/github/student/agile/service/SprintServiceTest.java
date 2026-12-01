@@ -2,6 +2,7 @@ package io.github.student.agile.service;
 
 import io.github.student.agile.builder.SprintBuilder;
 import io.github.student.agile.config.TestConfiguration;
+import io.github.student.agile.exception.definition.FinishedSprintModificationException;
 import io.github.student.agile.resource.domain.Backlog;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.IssueStatus;
@@ -19,6 +20,7 @@ import jakarta.transaction.Transactional;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.mockito.internal.util.collections.Sets;
@@ -26,6 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 
+import java.time.Clock;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -38,11 +41,14 @@ import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWith
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithSprint;
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
 import static io.github.student.agile.builder.SprintBuilder.SPRINT_NAME;
+import static io.github.student.agile.builder.SprintBuilder.SPRINT_START_TIME;
+import static io.github.student.agile.builder.SprintBuilder.createFinishedSprintEntity;
 import static io.github.student.agile.builder.SprintBuilder.createSprint;
 import static io.github.student.agile.builder.SprintBuilder.createSprintEntity;
 import static io.github.student.agile.builder.UserBuilder.createCurrentLoggedInUser;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ACTIVE_SPRINT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.EMPTY_SPRINT;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.FINISHED_SPRINT_IS_READ_ONLY;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_ALREADY_HAS_SPRINT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.NO_ACTIVE_SPRINT_IN_PROJECT;
@@ -81,6 +87,9 @@ public class SprintServiceTest {
 
     @Autowired
     private IssueStatusRepository issueStatusRepository;
+
+    @Autowired
+    private Clock clock;
 
     @MockBean
     private UserService userService;
@@ -354,7 +363,127 @@ public class SprintServiceTest {
         assertEquals(DONE.getStatusID(), doneIssue.getIssueStatus().getId());
         assertNull(inProgressIssue.getSprint());
         assertNull(doneIssue.getSprint());
-        assertNull(sprintAfterStopOperation);
+        assertNotNull(sprintAfterStopOperation);
+        assertTrue(sprintAfterStopOperation.isFinished());
+    }
+
+    @Test
+    @DisplayName("given an active sprint, when the sprint is stopped, then it is kept as finished and not active")
+    void shouldKeepSprintAsFinishedWhenSprintIsStopped() {
+        Sprint activeSprint = prepareSprintWithIssuesToStop().sprint();
+
+        sprintService.stopSprint(defaultScrumProject.getId());
+
+        Sprint stopped = sprintRepository.findById(activeSprint.getId()).orElseThrow();
+        assertTrue(stopped.isFinished());
+        assertFalse(stopped.getActive());
+    }
+
+    @Test
+    @DisplayName("given an active sprint, when the sprint is stopped, then its actual end is the current time")
+    void shouldSetEndedAtWhenSprintIsStopped() {
+        Sprint activeSprint = prepareSprintWithIssuesToStop().sprint();
+
+        sprintService.stopSprint(defaultScrumProject.getId());
+
+        Sprint stopped = sprintRepository.findById(activeSprint.getId()).orElseThrow();
+        assertEquals(ZonedDateTime.now(clock), stopped.getEndedAt());
+    }
+
+    @Test
+    @DisplayName("given a sprint ready to start, when the sprint is started, then its actual start is the current time")
+    void shouldSetStartedAtWhenSprintIsStarted() {
+        Sprint sprint = prepareSprintReadyToStart();
+
+        sprintService.startSprint(sprint.getId());
+
+        Sprint started = sprintRepository.findById(sprint.getId()).orElseThrow();
+        assertEquals(ZonedDateTime.now(clock), started.getStartedAt());
+    }
+
+    @Test
+    @DisplayName("given a sprint with a planned start date, when the sprint is started, then the planned start date is unchanged")
+    void shouldKeepPlannedStartDateWhenSprintIsStarted() {
+        Sprint sprint = prepareSprintReadyToStart();
+
+        sprintService.startSprint(sprint.getId());
+
+        Sprint started = sprintRepository.findById(sprint.getId()).orElseThrow();
+        assertEquals(SPRINT_START_TIME, started.getStartDate());
+    }
+
+    @Test
+    @DisplayName("given a finished sprint with an issue assigned, when starting it, then it is rejected as read-only")
+    void shouldRejectStartingWhenSprintIsFinished() {
+        Sprint finished = prepareFinishedSprintWithIssue();
+
+        Exception exception = assertThrows(FinishedSprintModificationException.class, () -> sprintService.startSprint(finished.getId()));
+
+        assertEquals(FINISHED_SPRINT_IS_READ_ONLY, exception.getMessage());
+        assertFalse(finished.getActive());
+    }
+
+    @Test
+    @DisplayName("given a finished sprint, when updating it, then it is rejected as read-only")
+    void shouldRejectUpdatingWhenSprintIsFinished() {
+        Sprint finished = sprintRepository.save(createFinishedSprintEntity(defaultScrumProject));
+        SprintDTO changes = createSprint(defaultScrumProject.getId());
+        changes.setId(finished.getId());
+        changes.setName("Renamed finished sprint");
+
+        Exception exception = assertThrows(FinishedSprintModificationException.class, () -> sprintService.updateSprint(changes));
+
+        assertEquals(FINISHED_SPRINT_IS_READ_ONLY, exception.getMessage());
+        assertEquals(SPRINT_NAME, finished.getName());
+    }
+
+    @Test
+    @DisplayName("given a finished sprint, when deleting it, then it is rejected and the sprint is kept")
+    void shouldRejectDeletingWhenSprintIsFinished() {
+        Sprint finished = sprintRepository.save(createFinishedSprintEntity(defaultScrumProject));
+
+        Exception exception = assertThrows(FinishedSprintModificationException.class, () -> sprintService.deleteSprint(finished.getId()));
+
+        assertEquals(FINISHED_SPRINT_IS_READ_ONLY, exception.getMessage());
+        assertTrue(sprintRepository.existsById(finished.getId()));
+    }
+
+    @Test
+    @DisplayName("given a finished sprint and an issue without sprint, when adding the issue to it, then it is rejected and the issue stays without sprint")
+    void shouldRejectAddingIssueWhenSprintIsFinished() {
+        Sprint finished = sprintRepository.save(createFinishedSprintEntity(defaultScrumProject));
+        Issue issue = issueRepository.save(createIssueEntity());
+
+        Exception exception = assertThrows(FinishedSprintModificationException.class, () -> sprintService.addIssueToSprint(issue.getId(), finished.getId()));
+
+        assertEquals(FINISHED_SPRINT_IS_READ_ONLY, exception.getMessage());
+        assertNull(issue.getSprint());
+    }
+
+    @Test
+    @DisplayName("given a finished sprint with an issue assigned, when removing the issue from it, then it is rejected and the issue stays assigned")
+    void shouldRejectRemovingIssueWhenSprintIsFinished() {
+        Sprint finished = prepareFinishedSprintWithIssue();
+        Issue issue = finished.getSprintIssues().iterator().next();
+
+        Exception exception = assertThrows(FinishedSprintModificationException.class, () -> sprintService.deleteIssueFromSprint(finished.getId(), issue.getId()));
+
+        assertEquals(FINISHED_SPRINT_IS_READ_ONLY, exception.getMessage());
+        assertEquals(finished.getId(), issue.getSprint().getId());
+    }
+
+    private Sprint prepareSprintReadyToStart() {
+        Sprint sprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE));
+        Issue issue = issueRepository.save(createIssueEntityWithSprint(sprint));
+        sprint.setSprintIssues(new HashSet<>(Set.of(issue)));
+        return sprintRepository.save(sprint);
+    }
+
+    private Sprint prepareFinishedSprintWithIssue() {
+        Sprint finished = sprintRepository.save(createFinishedSprintEntity(defaultScrumProject));
+        Issue issue = issueRepository.save(createIssueEntityWithSprint(finished));
+        finished.setSprintIssues(new HashSet<>(Set.of(issue)));
+        return sprintRepository.save(finished);
     }
 
     @Test

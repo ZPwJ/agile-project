@@ -20,6 +20,8 @@ import java.io.Serializable;
 import java.time.ZonedDateTime;
 import java.util.Set;
 
+import static java.lang.Boolean.TRUE;
+
 @Getter
 @Setter
 @Builder
@@ -39,6 +41,10 @@ public class Sprint extends Auditable implements Serializable {
 
     private ZonedDateTime startDate;
 
+    private ZonedDateTime startedAt;
+
+    private ZonedDateTime endedAt;
+
     @ManyToOne
     @JoinColumn(name = "ProjectID", nullable = false)
     private Project project;
@@ -51,4 +57,8 @@ public class Sprint extends Auditable implements Serializable {
     private String sprintGoal;
 
     private Boolean isDone;
+
+    public boolean isFinished() {
+        return TRUE.equals(isDone);
+    }
 }

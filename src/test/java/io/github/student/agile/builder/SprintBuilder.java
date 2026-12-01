@@ -8,12 +8,15 @@ import java.time.ZonedDateTime;
 import java.util.HashSet;
 
 import static java.lang.Boolean.FALSE;
+import static java.lang.Boolean.TRUE;
 
 public class SprintBuilder {
 
     public static final String SPRINT_NAME = "Test sprint name";
     public static final ZonedDateTime SPRINT_START_TIME = ZonedDateTime.now();
     public static final String SPRINT_GOAL = "Very important goal";
+    public static final ZonedDateTime SPRINT_STARTED_AT = ZonedDateTime.parse("2026-01-01T09:00:00Z");
+    public static final ZonedDateTime SPRINT_ENDED_AT = ZonedDateTime.parse("2026-01-14T17:00:00Z");
 
     public static SprintDTO createSprint(Integer projectID) {
         return SprintDTO.builder()
@@ -33,5 +36,13 @@ public class SprintBuilder {
                 .sprintIssues(new HashSet<>())
                 .active(active)
                 .build();
+    }
+
+    public static Sprint createFinishedSprintEntity(Project project) {
+        Sprint sprint = createSprintEntity(project, FALSE);
+        sprint.setIsDone(TRUE);
+        sprint.setStartedAt(SPRINT_STARTED_AT);
+        sprint.setEndedAt(SPRINT_ENDED_AT);
+        return sprint;
     }
 }

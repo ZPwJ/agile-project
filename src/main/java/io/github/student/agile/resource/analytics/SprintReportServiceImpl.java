@@ -29,9 +29,6 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPR
 @Transactional(readOnly = true)
 public class SprintReportServiceImpl implements SprintReportService {
 
-    /** Estimation unit, see section 1.2 of {@code docs/sprint-analytics.md}. */
-    static final String UNIT = "STORY_POINTS";
-
     private final SprintRepository sprintRepository;
     private final SprintIssueEventRepository eventRepository;
     private final IssueRepository issueRepository;
@@ -62,7 +59,7 @@ public class SprintReportServiceImpl implements SprintReportService {
                 .uncompletedIssueCount(metrics.uncompletedIssueCount())
                 .velocity(metrics.velocity())
                 .uncompletedEstimation(metrics.uncompletedEstimation())
-                .unit(UNIT)
+                .unit(SprintHistory.UNIT)
                 .build();
     }
 }

@@ -63,6 +63,7 @@ public class IssueServiceImpl implements IssueService{
     private final UserService userService;
     private final IssueDTOMapper issueDTOMapper;
     private final IssueGeneralDTOMapper issueGeneralDTOMapper;
+    private final IssueHistoryService issueHistoryService;
 
     @Override
     public IssueDTO createIssue(IssueMRO issueDTO) {
@@ -103,6 +104,7 @@ public class IssueServiceImpl implements IssueService{
         Set<Issue> backlogIssues = backlog.getIssues();
         backlogIssues.add(issue);
         backlogRepository.save(backlog);
+        issueHistoryService.recordSnapshot(issue);
 
         return issueDTOMapper.map(issue);
     }
@@ -129,6 +131,8 @@ public class IssueServiceImpl implements IssueService{
         updated.setEstimation(issueDTO.getEstimation());
         updated.setIssuePriority(isNull(priority) ? null : priority);
         issueRepository.save(updated);
+        issueHistoryService.recordSnapshot(updated);
+
         return issueDTOMapper.map(updated);
     }
 
@@ -267,6 +271,7 @@ public class IssueServiceImpl implements IssueService{
         }
         updated.setIssueStatus(newStatus);
         issueRepository.save(updated);
+        issueHistoryService.recordSnapshot(updated);
     }
 
     private boolean isStatusChangeFlowCorrect(IssueStatus current, IssueStatus changeRequested) {

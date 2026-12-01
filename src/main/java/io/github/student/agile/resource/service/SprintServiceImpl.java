@@ -55,6 +55,7 @@ public class SprintServiceImpl implements SprintService {
     private final ProjectRepository projectRepository;
     private final IssueStatusRepository issueStatusRepository;
     private final SprintDTOMapper sprintDTOMapper;
+    private final IssueHistoryService issueHistoryService;
 
     @Override
     public SprintDTO getActiveSprint(Integer projectID) {
@@ -180,6 +181,7 @@ public class SprintServiceImpl implements SprintService {
 
         issue.setSprint(sprint);
         issueRepository.save(issue);
+        issueHistoryService.recordSnapshot(issue);
     }
 
     @Override
@@ -197,6 +199,7 @@ public class SprintServiceImpl implements SprintService {
 
         issue.setSprint(null);
         issueRepository.save(issue);
+        issueHistoryService.recordSnapshot(issue);
     }
 
     @Override
@@ -245,6 +248,7 @@ public class SprintServiceImpl implements SprintService {
             issue.setSprint(null);
             issue.setIssueStatus(issueStatusRepository.findById(TO_DO.getStatusID()).orElseThrow());
             issueRepository.save(issue);
+            issueHistoryService.recordSnapshot(issue);
         });
 
         updated.setSprintIssues(new HashSet<>(doneIssues));

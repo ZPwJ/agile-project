@@ -5,6 +5,7 @@ import io.github.student.agile.exception.definition.ResourceNotFoundException;
 import io.github.student.agile.resource.analytics.SprintChartService;
 import io.github.student.agile.resource.controller.ApiExceptionHandler;
 import io.github.student.agile.resource.controller.SprintChartRestController;
+import io.github.student.agile.resource.dto.analytics.BurndownPointDTO;
 import io.github.student.agile.resource.dto.analytics.BurnupPointDTO;
 import io.github.student.agile.resource.dto.analytics.SprintChartDTO;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,12 +30,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Endpoint tests of {@code GET /api/analytics/sprints/{sprintId}/burnup} with a standalone MockMvc
+ * Endpoint tests of the burnup and burndown endpoints with a standalone MockMvc
  * (the service is mocked, errors go through {@link ApiExceptionHandler}).
  */
 class SprintChartRestControllerTest {
 
     private static final String BURNUP_URL = "/api/analytics/sprints/{sprintId}/burnup";
+    private static final String BURNDOWN_URL = "/api/analytics/sprints/{sprintId}/burndown";
 
     private SprintChartService chartService;
     private MockMvc mvc;
@@ -110,6 +112,67 @@ class SprintChartRestControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status", is(400)))
                 .andExpect(jsonPath("$.path", is("/api/analytics/sprints/abc/burnup")));
+        verifyNoInteractions(chartService);
+    }
+
+    @Test
+    void existingSprint_returns200WithBurndownPoints() throws Exception {
+        when(chartService.getBurndown(7)).thenReturn(SprintChartDTO.<BurndownPointDTO>builder()
+                .sprintId(7)
+                .unit("STORY_POINTS")
+                .historyAvailable(true)
+                .points(List.of(
+                        new BurndownPointDTO(ZonedDateTime.parse("2026-11-02T09:00:00Z"), 8),
+                        new BurndownPointDTO(ZonedDateTime.parse("2026-11-03T00:00:00Z"), 10)))
+                .build());
+
+        mvc.perform(get(BURNDOWN_URL, 7))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sprintId", is(7)))
+                .andExpect(jsonPath("$.unit", is("STORY_POINTS")))
+                .andExpect(jsonPath("$.historyAvailable", is(true)))
+                .andExpect(jsonPath("$.points", hasSize(2)))
+                .andExpect(jsonPath("$.points[0].timestamp", is("2026-11-02T09:00:00Z")))
+                .andExpect(jsonPath("$.points[0].remainingWork", is(8)))
+                .andExpect(jsonPath("$.points[1].timestamp", is("2026-11-03T00:00:00Z")))
+                .andExpect(jsonPath("$.points[1].remainingWork", is(10)))
+                // only the fields of WF-3; completed work and scope belong to the burnup endpoint
+                .andExpect(jsonPath("$.points[0].completedWork").doesNotExist())
+                .andExpect(jsonPath("$.points[0].totalScope").doesNotExist());
+    }
+
+    @Test
+    void sprintWithoutHistory_returnsEmptyBurndownPoints() throws Exception {
+        when(chartService.getBurndown(8)).thenReturn(SprintChartDTO.<BurndownPointDTO>builder()
+                .sprintId(8)
+                .unit("STORY_POINTS")
+                .historyAvailable(false)
+                .points(List.of())
+                .build());
+
+        mvc.perform(get(BURNDOWN_URL, 8))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.historyAvailable", is(false)))
+                .andExpect(jsonPath("$.points", empty()));
+    }
+
+    @Test
+    void notExistingSprint_burndownReturns404() throws Exception {
+        when(chartService.getBurndown(999)).thenThrow(new ResourceNotFoundException(SPRINT_DOES_NOT_EXISTS));
+
+        mvc.perform(get(BURNDOWN_URL, 999))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status", is(404)))
+                .andExpect(jsonPath("$.message", is(SPRINT_DOES_NOT_EXISTS)))
+                .andExpect(jsonPath("$.path", is("/api/analytics/sprints/999/burndown")));
+    }
+
+    @Test
+    void nonNumericSprintId_burndownReturns400() throws Exception {
+        mvc.perform(get(BURNDOWN_URL, "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(jsonPath("$.path", is("/api/analytics/sprints/abc/burndown")));
         verifyNoInteractions(chartService);
     }
 }

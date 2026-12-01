@@ -67,7 +67,7 @@ sprint comparison with filtering and CSV export.
 | Element | Class |
 |---|---|
 | Sprint metrics (counts, velocity) | `SprintMetricsCalculator` → `SprintMetrics` |
-| Burndown / burnup points | `SprintChartCalculator` → `SprintChartPoint` (internal), `SprintChartDTO` |
+| Burndown / burnup points | `SprintChartCalculator` → `SprintChartPoint` (internal); `SprintChartService` → `SprintChartDTO<P>`, `SprintChartRestController` |
 | Sprint comparison, CSV source | `SprintComparisonService` → `SprintComparisonRowDTO` |
 | CSV export of the sprint comparison | `SprintComparisonCsvWriter` |
 | Sprint report | `SprintReportService` → `SprintReportDTO`, `SprintAnalyticsRestController` |
@@ -127,6 +127,53 @@ Queries: the number of queries does not depend on the number of issues. The repo
 (one query; events store only the issue id). Only for a sprint without history, the status and estimation of the
 current issues are loaded with one projection query (`IssueRepository.findStatesBySprintId`), without loading `Issue`
 entities, whose eager `comments` would cause a query per issue.
+
+### 4.2. Burnup chart (WF-4)
+`GET /api/analytics/sprints/{sprintId}/burnup`
+
+Burnup chart data of a single sprint. Values follow the rules in 5.2.
+
+| Field | Description |
+|---|---|
+| `sprintId` | sprint identifier |
+| `unit` | always `STORY_POINTS` |
+| `historyAvailable` | `false` when the sprint start was not recorded (see 1.3); `points` is then empty |
+| `points` | chart points in chronological order: sprint start, every UTC midnight, sprint end (see 1.4) |
+| `points[].timestamp` | moment of the point, ISO-8601 in UTC |
+| `points[].completedWork` | completed work of issues in scope at that moment |
+| `points[].totalScope` | total sprint scope at that moment (scope line) |
+
+Scope changes: `totalScope` includes only the changes recorded in the sprint history (issues added or removed,
+estimation changes). A sprint without history has no points, so the chart never suggests scope changes
+that the application did not record.
+
+Sample response (`200`): the sprint starts on 2026-11-02 at 09:00 UTC with A (3 SP), B (5 SP) and C (no estimation);
+D (2 SP) is added at 14:00; A is completed on 2026-11-03 at 10:00 and D at 15:00; A's estimation is changed to 8 SP
+later that day (ignored, A is already completed); the sprint ends on 2026-11-04 at 12:00.
+
+```json
+{
+  "sprintId": 7,
+  "unit": "STORY_POINTS",
+  "historyAvailable": true,
+  "points": [
+    { "timestamp": "2026-11-02T09:00:00Z", "completedWork": 0, "totalScope": 8 },
+    { "timestamp": "2026-11-03T00:00:00Z", "completedWork": 0, "totalScope": 10 },
+    { "timestamp": "2026-11-04T00:00:00Z", "completedWork": 5, "totalScope": 10 },
+    { "timestamp": "2026-11-04T12:00:00Z", "completedWork": 5, "totalScope": 10 }
+  ]
+}
+```
+
+The last `completedWork` (5) equals the sprint velocity (5.1).
+
+Sprint without history: `"historyAvailable": false`, `"points": []`.
+
+Errors (format in 6): `404` when the sprint does not exist, `400` for a non-numeric id (e.g. `/sprints/abc/burnup`).
+
+Queries: two, independent of the number of issues: the sprint and its events (events store only the issue id,
+so no `Issue` entity is loaded).
+
 
 ## 5. Calculation rules
 

@@ -19,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -60,6 +61,7 @@ public class SprintServiceImpl implements SprintService {
     private final SprintDTOMapper sprintDTOMapper;
     private final SprintIssueEventRepository sprintIssueEventRepository;
     private final SprintEventRecorder sprintEventRecorder;
+    private final Clock clock;
 
     @Override
     public SprintDTO getActiveSprint(Integer projectID) {
@@ -227,7 +229,8 @@ public class SprintServiceImpl implements SprintService {
             throw new BusinessRuleException(validationResult.getValue());
         }
 
-        ZonedDateTime now = ZonedDateTime.now();
+        // Same clock as the event recorder: startedAt and SCOPE_AT_START events are in UTC and in order with other events.
+        ZonedDateTime now = ZonedDateTime.now(clock);
         if (isNull(updated.getStartDate())) {
             updated.setStartDate(now);
         }
@@ -269,7 +272,7 @@ public class SprintServiceImpl implements SprintService {
         updated.setSprintIssues(new HashSet<>());
         updated.setActive(FALSE);
         updated.setIsDone(TRUE);
-        updated.setEndDate(ZonedDateTime.now());
+        updated.setEndDate(ZonedDateTime.now(clock));
         sprintRepository.save(updated);
     }
 

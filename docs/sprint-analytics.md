@@ -48,6 +48,18 @@ sprint comparison with filtering and CSV export.
 ### 1.6. API
 - All new endpoints use the prefix `/api/analytics`.
 
+### 1.7. Sprint lifecycle
+- **Start** (`startSprint`): sets `startedAt` (actual start). The planned `startDate` is kept; if it was empty,
+  it is set to the same moment.
+- **Stop** (`stopSprint`): sets `active = false`, `isDone = true` and `endDate` (actual end).
+  The sprint is **kept in the database** so it can be reported (previously it was deleted).
+- Issues are still **unassigned** when the sprint stops, and uncompleted ones go back to the backlog as `TO_DO`,
+  so they can be planned in the next sprint as before. The results of a finished sprint therefore come from its
+  event history (see 1.3 and 5.1), not from the issues currently assigned to it.
+- Because finished sprints are kept, **their names stay reserved** within the project:
+  creating or renaming a sprint to the name of a finished one is rejected with `409` (`SPRINT_NAME_NOT_UNIQUE`).
+- Deleting a project (`DELETE /api/scrum-project/{id}`) also deletes the event history of its sprints.
+
 ## 2. Module skeleton
 
 | Element | Class |

@@ -34,12 +34,13 @@
     - [Sprint burndown chart (WF-3)](#sprint-burndown-chart-wf-3)
       - [Point DTO structure](#point-dto-structure)
       - [Calculation rules](#calculation-rules)
+    - [Sprint burnup chart (WF-4)](#sprint-burnup-chart-wf-4)
+    - [Sprint comparison, date filter and CSV export (WF-5, WF-6, WF-7)](#sprint-comparison-date-filter-and-csv-export-wf-5-wf-6-wf-7)
     - [Shared analytics conventions](#shared-analytics-conventions)
-    - [Shared analytics conventions](#shared-analytics-conventions-1)
+    - [Analytics endpoints](#analytics-endpoints)
   - [Authentication](#authentication)
     - [Realm configuration](#realm-configuration)
     - [Sample accounts](#sample-accounts)
-    - [Sprint Burnup (WF-4)](#sprint-burnup-wf-4)
 
 ## Overview
 
@@ -274,56 +275,9 @@ Each element in the returned list contains:
 - **Non-negative remaining work:** Remaining work is bounded by `Math.max(0, totalScope - completedPointsUpToDay)` and never drops below 0 (`>= 0`).
 - **Unestimated sprint:** A sprint without estimations produces `0` remaining work for all days.
 
-### Shared analytics conventions
+### Sprint burnup chart (WF-4)
 
-- Burndown and burnup use `Issue.lastModifiedDate` for completion of DONE issues and the current sum of
-  sprint issue estimations as scope; historical scope changes are not reconstructed.
-### Shared analytics conventions
-- Burndown and burnup use `Issue.lastModifiedDate` for completion of DONE issues and the current sum of
-  sprint issue estimations as scope; historical scope changes are not reconstructed.
-- Sprint comparison lists project sprints with `completedIssueCount`, `incompleteIssueCount`, `velocity`,
-  lifecycle `status` (`PLANNED`, `ACTIVE`, `DONE`), and `estimationUnit` `STORY_POINTS`.
-- Optional query parameters `from` and `to` (`yyyy-MM-dd`) filter by `Sprint.startDate` inclusively:
-  a sprint is included when its `startDate` falls within `[from, to]`. If either parameter is present,
-  sprints without `startDate` are excluded. When both are omitted, all project sprints are returned.
-  `from` after `to` returns HTTP 400. Results are ordered by ascending `startDate`, then `sprintId`.
-- `GET /api/analytics/projects/{projectId}/sprints` returns the filtered comparison as JSON.
-  `GET /api/analytics/projects/{projectId}/sprints/export.csv` uses the same filters and writes RFC 4180 CSV
-  (`Content-Disposition: attachment; filename="project-{id}-sprints.csv"`). An empty filter result still
-  contains the header row.
-- Planned endpoints are `/api/analytics/sprints/{id}/burndown` and `/api/analytics/sprints/{id}/burnup`.
-
-## Authentication
-
-Agile Project uses a separate authentication and authorization server to issue access tokens for protected API requests.
-
-### Realm configuration
-
-The authentication server imports its initial realm configuration from:
-
-```text
-infrastructure/auth-server/realm-export.json
-```
-
-The imported configuration defines the following realm and client:
-
-| Setting | Value |
-|---|---|
-| Realm | `agile-project` |
-| Client ID | `agile-project-server` |
-| Token endpoint | `http://localhost:8080/realms/agile-project/protocol/openid-connect/token` |
-
-### Sample accounts
-
-The realm
-
-### Sprint Burnup (WF-4)
-
-Endpoint:
-
-GET /api/analytics/sprints/{sprintId}/burnup
-
-Returns daily burnup chart data for the selected sprint.
+`GET /api/analytics/sprints/{sprintId}/burnup` returns daily burnup chart data for the selected sprint.
 
 Example response:
 
@@ -377,3 +331,63 @@ Rules:
 Unit tests:
 
     mvn -Dtest=SprintBurnupTest test
+
+### Sprint comparison, date filter and CSV export (WF-5, WF-6, WF-7)
+
+- `GET /api/analytics/projects/{projectId}/sprints` lists all sprints of the project with `sprintId`,
+  `sprintName`, `startDate`, `endDate`, `completedIssueCount`, `incompleteIssueCount`, `velocity`,
+  lifecycle `status` (`PLANNED`, `ACTIVE`, `DONE`) and `estimationUnit` `STORY_POINTS`. Sprints without
+  completed issues are listed too. A nonexistent project returns HTTP 404.
+- Optional query parameters `from` and `to` (`yyyy-MM-dd`) filter by `Sprint.startDate` inclusively:
+  a sprint is included when its `startDate` falls within `[from, to]`. If either parameter is present,
+  sprints without `startDate` are excluded. When both are omitted, all project sprints are returned.
+  `from` after `to` or a malformed date returns HTTP 400. Results are ordered by ascending `startDate`,
+  then `sprintId`.
+- `GET /api/analytics/projects/{projectId}/sprints/export.csv` uses the same filters and writes RFC 4180 CSV
+  (`Content-Type: text/csv`, `Content-Disposition: attachment; filename="project-{id}-sprints.csv"`) with
+  columns `projectId,sprintId,sprintName,startDate,endDate,completedIssueCount,incompleteIssueCount,velocity`.
+  Values containing a comma, quote or line break are quoted. An empty filter result still contains the
+  header row.
+
+### Shared analytics conventions
+
+- Burndown and burnup use `Issue.lastModifiedDate` for completion of DONE issues and the current sum of
+  sprint issue estimations as scope; historical scope changes are not reconstructed.
+- All metrics (report, charts, comparison, CSV) use the helpers in `SprintMetricsCalculator`.
+
+### Analytics endpoints
+
+| Endpoint | WF | Description |
+|---|---|---|
+| `GET /api/analytics/sprints/{sprintId}/report` | WF-1, WF-2 | Sprint summary with velocity |
+| `GET /api/analytics/sprints/{sprintId}/burndown` | WF-3 | Daily remaining work |
+| `GET /api/analytics/sprints/{sprintId}/burnup` | WF-4 | Daily completed work and scope |
+| `GET /api/analytics/projects/{projectId}/sprints?from=&to=` | WF-5, WF-6 | Sprint comparison (JSON) |
+| `GET /api/analytics/projects/{projectId}/sprints/export.csv?from=&to=` | WF-7 | Sprint comparison (CSV) |
+
+Tests: `mvn test` runs the unit tests and `SprintAnalyticsIntegrationTest` (MockMvc, all endpoints
+above including 400/404 cases); `mvn clean verify` additionally enforces JaCoCo coverage.
+
+## Authentication
+
+Agile Project uses a separate authentication and authorization server to issue access tokens for protected API requests.
+
+### Realm configuration
+
+The authentication server imports its initial realm configuration from:
+
+```text
+infrastructure/auth-server/realm-export.json
+```
+
+The imported configuration defines the following realm and client:
+
+| Setting | Value |
+|---|---|
+| Realm | `agile-project` |
+| Client ID | `agile-project-server` |
+| Token endpoint | `http://localhost:8080/realms/agile-project/protocol/openid-connect/token` |
+
+### Sample accounts
+
+The realm

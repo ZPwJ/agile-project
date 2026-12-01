@@ -3,6 +3,7 @@ package io.github.student.agile.resource.analytics;
 import io.github.student.agile.exception.definition.ResourceNotFoundException;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.SprintIssueEvent;
+import io.github.student.agile.resource.dto.analytics.BurndownPointDTO;
 import io.github.student.agile.resource.dto.analytics.BurnupPointDTO;
 import io.github.student.agile.resource.dto.analytics.SprintChartDTO;
 import io.github.student.agile.resource.repository.SprintIssueEventRepository;
@@ -32,6 +33,11 @@ public class SprintChartServiceImpl implements SprintChartService {
     @Override
     public SprintChartDTO<BurnupPointDTO> getBurnup(Integer sprintId) {
         return chart(sprintId, BurnupPointDTO::from);
+    }
+
+    @Override
+    public SprintChartDTO<BurndownPointDTO> getBurndown(Integer sprintId) {
+        return chart(sprintId, BurndownPointDTO::from);
     }
 
     /** Shared by the burnup and burndown endpoints; only the point type differs. */

@@ -1,7 +1,14 @@
 package io.github.student.agile.resource.service;
 
+import io.github.student.agile.exception.definition.SprintNotFoundException;
 import io.github.student.agile.resource.domain.Issue;
+import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.SprintMetrics;
+import io.github.student.agile.resource.dto.SprintReportDTO;
+import io.github.student.agile.resource.mapper.SprintReportDTOMapper;
+import io.github.student.agile.resource.repository.SprintRepository;
+import jakarta.transaction.Transactional;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
@@ -11,7 +18,12 @@ import java.util.Map;
 import static java.util.stream.Collectors.partitioningBy;
 
 @Service
+@Transactional
+@RequiredArgsConstructor
 public class SprintMetricsServiceImpl implements SprintMetricsService {
+
+    private final SprintRepository sprintRepository;
+    private final SprintReportDTOMapper sprintReportDTOMapper;
 
     @Override
     public SprintMetrics calculate(Collection<Issue> issues) {
@@ -24,6 +36,13 @@ public class SprintMetricsServiceImpl implements SprintMetricsService {
                 uncompleted.size(),
                 sumStoryPoints(issues),
                 sumStoryPoints(completed));
+    }
+
+    @Override
+    public SprintReportDTO getSprintReport(Integer sprintID) {
+        Sprint sprint = sprintRepository.findById(sprintID)
+                .orElseThrow(SprintNotFoundException::new);
+        return sprintReportDTOMapper.map(sprint, calculate(sprint.getSprintIssues()));
     }
 
     private static int sumStoryPoints(Collection<Issue> issues) {

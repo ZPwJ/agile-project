@@ -58,6 +58,9 @@ sprint comparison with filtering and CSV export.
 - Issues are still **unassigned** when the sprint stops, and uncompleted ones go back to the backlog as `TO_DO`,
   so they can be planned in the next sprint as before. The results of a finished sprint therefore come from its
   event history (see 1.3 and 5.1), not from the issues currently assigned to it.
+- `DONE` issues stay `DONE` and unassigned after the sprint stops. Adding a `DONE` issue to a sprint is rejected
+  with `409` (`DONE_ISSUE_CANNOT_BE_ADDED_TO_SPRINT`), because it would enter the scope without a `COMPLETED` event:
+  the burndown would never reach 0 and velocity would miss the issue.
 - Because finished sprints are kept, **their names stay reserved** within the project:
   creating or renaming a sprint to the name of a finished one is rejected with `409` (`SPRINT_NAME_NOT_UNIQUE`).
 - Deleting a project (`DELETE /api/scrum-project/{id}`) also deletes the event history of its sprints.

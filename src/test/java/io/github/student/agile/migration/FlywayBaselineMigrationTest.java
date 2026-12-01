@@ -1,0 +1,122 @@
+package io.github.student.agile.migration;
+
+import io.github.student.agile.config.TestConfiguration;
+import io.github.student.agile.resource.domain.Issue;
+import io.github.student.agile.resource.domain.IssuePriority;
+import io.github.student.agile.resource.domain.IssueStatus;
+import io.github.student.agile.resource.domain.IssueType;
+import io.github.student.agile.resource.domain.Project;
+import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.resource.domain.dictionary.IssuePriorityEnum;
+import io.github.student.agile.resource.domain.dictionary.IssueStatusEnum;
+import io.github.student.agile.resource.domain.dictionary.IssueTypeEnum;
+import io.github.student.agile.resource.repository.IssuePriorityRepository;
+import io.github.student.agile.resource.repository.IssueRepository;
+import io.github.student.agile.resource.repository.IssueStatusRepository;
+import io.github.student.agile.resource.repository.IssueTypeRepository;
+import io.github.student.agile.resource.repository.ProjectRepository;
+import io.github.student.agile.resource.repository.SprintRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.transaction.Transactional;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+
+import java.util.List;
+
+import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithIssueStatus;
+import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
+import static io.github.student.agile.builder.SprintBuilder.createSprintEntity;
+import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
+import static java.lang.Boolean.FALSE;
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest(
+        classes = TestConfiguration.class,
+        properties = {
+                "spring.datasource.url=jdbc:h2:mem:flyway_baseline;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
+                "spring.flyway.enabled=true",
+                "spring.jpa.hibernate.ddl-auto=none",
+                "spring.jpa.defer-datasource-initialization=false",
+                "spring.sql.init.mode=never"
+        })
+@Transactional
+class FlywayBaselineMigrationTest {
+
+    @Autowired
+    private IssueStatusRepository issueStatusRepository;
+
+    @Autowired
+    private IssueTypeRepository issueTypeRepository;
+
+    @Autowired
+    private IssuePriorityRepository issuePriorityRepository;
+
+    @Autowired
+    private ProjectRepository projectRepository;
+
+    @Autowired
+    private SprintRepository sprintRepository;
+
+    @Autowired
+    private IssueRepository issueRepository;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @Test
+    @DisplayName("given baseline migration applied, when reading issue statuses, then every workflow status is available")
+    void shouldProvideAllIssueStatusesWhenBaselineMigrationIsApplied() {
+        List<IssueStatusEnum> statuses = issueStatusRepository.findAll().stream()
+                .map(IssueStatus::getStatusName)
+                .toList();
+
+        assertThat(statuses).containsExactlyInAnyOrder(IssueStatusEnum.values());
+    }
+
+    @Test
+    @DisplayName("given baseline migration applied, when reading issue types, then every issue type is available")
+    void shouldProvideAllIssueTypesWhenBaselineMigrationIsApplied() {
+        List<IssueTypeEnum> types = issueTypeRepository.findAll().stream()
+                .map(IssueType::getType)
+                .toList();
+
+        assertThat(types).containsExactlyInAnyOrder(IssueTypeEnum.values());
+    }
+
+    @Test
+    @DisplayName("given baseline migration applied, when reading issue priorities, then every priority is available")
+    void shouldProvideAllIssuePrioritiesWhenBaselineMigrationIsApplied() {
+        List<IssuePriorityEnum> priorities = issuePriorityRepository.findAll().stream()
+                .map(IssuePriority::getPriority)
+                .toList();
+
+        assertThat(priorities).containsExactlyInAnyOrder(IssuePriorityEnum.values());
+    }
+
+    @Test
+    @DisplayName("given baseline migration applied, when reading the DONE status by its id, then the id matches the code constant")
+    void shouldMapDoneStatusIdToDoneNameWhenBaselineMigrationIsApplied() {
+        IssueStatus done = issueStatusRepository.findById(DONE.getStatusID()).orElseThrow();
+
+        assertThat(done.getStatusName()).isEqualTo(IssueStatusEnum.DONE);
+    }
+
+    @Test
+    @DisplayName("given schema created by migrations, when an issue assigned to a sprint is saved, then it is read back with its sprint")
+    void shouldReadBackIssueWithSprintWhenSchemaIsCreatedByMigrations() {
+        IssueStatus doneStatus = issueStatusRepository.findById(DONE.getStatusID()).orElseThrow();
+        Project project = projectRepository.save(createProjectEntity());
+        Sprint sprint = sprintRepository.save(createSprintEntity(project, FALSE));
+        Issue issue = createIssueEntityWithIssueStatus(doneStatus);
+        issue.setSprint(sprint);
+        issue.setProjectID(project.getId());
+
+        Integer issueId = issueRepository.saveAndFlush(issue).getId();
+        entityManager.clear();
+
+        Issue persisted = issueRepository.findById(issueId).orElseThrow();
+        assertThat(persisted.getSprint().getId()).isEqualTo(sprint.getId());
+    }
+}

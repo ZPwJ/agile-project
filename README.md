@@ -177,3 +177,25 @@ The imported configuration defines the following realm and client:
 ### Sample accounts
 
 The realm
+
+## Database Migrations
+
+The database schema is managed by [Flyway](https://documentation.red-gate.com/fd). Migrations live in `src/main/resources/db/migration` and run automatically when the application starts.
+
+| Migration | Content |
+|---|---|
+| `V1__baseline.sql` | Schema of the existing domain model and the dictionary data (`issue_status`, `issue_type`, `issue_priority`) |
+
+Rules:
+
+- Hibernate runs with `spring.jpa.hibernate.ddl-auto: validate`. It never changes the schema; it only checks that the entities match it.
+- Every schema change is a new file `V<next-number>__<description>.sql`. Never edit a migration that has already been merged.
+- Databases created before Flyway was introduced are marked as version 1 on the first start (`spring.flyway.baseline-on-migrate: true`), so `V1` is skipped there and only later migrations are applied.
+- Unit and integration tests use an in-memory H2 database with `create-drop` and Flyway disabled. `FlywayBaselineMigrationTest` runs the migrations on H2 in PostgreSQL mode to check that they apply cleanly and match the entity model.
+
+To start from a clean database:
+
+```bash
+docker compose -f compose.yaml down -v
+docker compose -f compose.yaml up --build
+```

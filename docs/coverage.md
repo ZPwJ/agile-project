@@ -50,6 +50,32 @@ Workflow `.github/workflows/maven.yml` uruchamia `mvn -B verify` dla `push` i `p
 
 ## Wyniki
 
+### Stan końcowy
+
+Pomiar na `feature/i1s-7_7-g3` (commit `fdf0f07`, po zadaniach 03 i 14), 281 testów, `mvn verify`: `BUILD SUCCESS`, `All coverage checks have been met`.
+
+| Pokryte instrukcje | Wszystkie instrukcje | Pokrycie | Próg |
+|---|---|---|---|
+| 4440 | 5209 | 85,24% | 75% |
+
+| Pakiet (`io.github.student.agile`) | Pokrycie |
+|---|---|
+| `resource.service` | 85,7% (3089 / 3603) |
+| `resource.controller` | 49,1% (142 / 289), w tym `SprintReportRestController` 100% (59 / 59) |
+| `resource.mapper` | 94,0% (220 / 234) |
+| `resource.dto` | 100% (246 / 246) |
+| `resource.domain`, `resource.domain.dictionary` | 100% (244 / 244) |
+| `exception.handler` | 77,4% (161 / 208) |
+| `exception.definition` | 100% (20 / 20) |
+| `security` | 98,2% (216 / 220) |
+| `config` | 65,3% (66 / 101) |
+| `utils`, `utils.collection` | 100% (36 / 36) |
+| klasa startowa `AgileServerApplication` | 0% (0 / 8) |
+
+Spadek z 86,02% wynika z nowego kodu z zadań 03 (globalna obsługa błędów) i 14 (konfiguracja bazy demonstracyjnej), który nie jest w całości pokryty.
+
+### Pomiar przy wprowadzeniu progu (zadanie 16)
+
 Pomiar na `feature/i1s-7_7-g3` (commit `6d3262a`), 262 testy:
 
 | Pomiar | Pokryte instrukcje | Wszystkie instrukcje | Pokrycie |

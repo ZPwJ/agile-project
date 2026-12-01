@@ -21,9 +21,7 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.NO_
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -33,8 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import(GlobalExceptionHandler.class)
 @EnableAutoConfiguration(exclude = SecurityAutoConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, classes = TestConfiguration.class)
-
-class  GlobalExceptionHandlerIntegrationTest {
+class GlobalExceptionHandlerIntegrationTest {
     @Autowired
     private MockMvc mvc;
 
@@ -84,4 +81,10 @@ class  GlobalExceptionHandlerIntegrationTest {
                 .andExpect(jsonPath("$.message", is("Malformed request body")));
     }
 
+    @Test
+    void sprintReport_notExistingSprint_returns404() throws Exception {
+        mvc.perform(get("/api/analytics/sprints/{id}/report", -1))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
+    }
 }

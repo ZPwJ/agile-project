@@ -18,6 +18,7 @@ public interface ExceptionMessages {
     String STATUS_FLOW_ORDER_VIOLATION = "The principles of proper status flow violation";
     String SPRINT_START_DATE_IN_THE_FUTURE = "The start sprint date is in the future. It is not allowed to start sprint now";
     String SPRINT_ALREADY_STARTED = "Given Sprint is lasting at this point of time";
+    String SPRINT_ALREADY_FINISHED = "Given Sprint is finished and cannot be modified";
     String NO_ACTIVE_SPRINT_IN_PROJECT = "There is no active sprint int the project";
     String ACTIVE_SPRINT_EXISTS = "There is already exists active sprint";
     String IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_EMPTY = "Status change is impossible because issue is not within active sprint";

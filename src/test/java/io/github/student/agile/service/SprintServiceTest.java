@@ -270,11 +270,16 @@ public class SprintServiceTest {
         sprintRepository.save(sprint);
 
         //when
+        ZonedDateTime beforeStart = ZonedDateTime.now();
         sprintService.startSprint(sprint.getId());
         boolean existsActiveSprint = sprintRepository.findByActiveAndProject(Boolean.TRUE, defaultScrumProject).isPresent() ? sprintRepository.findByActiveAndProject(Boolean.TRUE, defaultScrumProject).get().getActive() : false;
+        Sprint startedSprint = sprintRepository.findById(sprint.getId()).orElseThrow();
 
         //then
         assertTrue(existsActiveSprint);
+        assertNotNull(startedSprint.getStartedAt());
+        assertFalse(startedSprint.getStartedAt().isBefore(beforeStart));
+        assertNull(startedSprint.getEndDate());
     }
 
     @Test
@@ -346,15 +351,73 @@ public class SprintServiceTest {
         Issue doneIssue = preparedSprintToStop.doneIssue();
 
         //when
+        ZonedDateTime beforeStop = ZonedDateTime.now();
         sprintService.stopSprint(defaultScrumProject.getId());
         Sprint sprintAfterStopOperation = sprintRepository.findById(activeSprint.getId()).orElse(null);
 
-        //then
+        //then: issues are unassigned, uncompleted ones go back to TO_DO
         assertEquals(TO_DO.getStatusID(), inProgressIssue.getIssueStatus().getId());
         assertEquals(DONE.getStatusID(), doneIssue.getIssueStatus().getId());
         assertNull(inProgressIssue.getSprint());
         assertNull(doneIssue.getSprint());
-        assertNull(sprintAfterStopOperation);
+
+        //then: the finished sprint is kept
+        assertNotNull(sprintAfterStopOperation);
+        assertFalse(sprintAfterStopOperation.getActive());
+        assertTrue(sprintAfterStopOperation.getIsDone());
+        assertNotNull(sprintAfterStopOperation.getEndDate());
+        assertFalse(sprintAfterStopOperation.getEndDate().isBefore(beforeStop));
+        assertTrue(sprintAfterStopOperation.getSprintIssues().isEmpty());
+    }
+
+    @Test
+    public void stopSprint_finishedSprintIsNotOfferedForPlanningTest() {
+
+        //given
+        Sprint activeSprint = prepareSprintWithIssuesToStop().sprint();
+
+        //when
+        sprintService.stopSprint(defaultScrumProject.getId());
+        List<SprintDTO> nonActivatedSprints = sprintService.getAllNonActivatedSprints(defaultScrumProject.getId());
+
+        //then
+        assertTrue(nonActivatedSprints.stream().noneMatch(sprint -> sprint.getId().equals(activeSprint.getId())));
+        assertNull(sprintService.getActiveSprint(defaultScrumProject.getId()));
+    }
+
+    @Test
+    public void stopSprint_uncompletedIssueCanBePlannedInNextSprintTest() {
+
+        //given
+        Issue uncompletedIssue = prepareSprintWithIssuesToStop().otherIssue();
+        sprintService.stopSprint(defaultScrumProject.getId());
+
+        SprintDTO nextSprintDTO = createSprint(defaultScrumProject.getId());
+        nextSprintDTO.setName("Next sprint");
+        SprintDTO nextSprint = sprintService.createSprint(nextSprintDTO);
+
+        //when
+        sprintService.addIssueToSprint(uncompletedIssue.getId(), nextSprint.getId());
+
+        //then
+        assertEquals(nextSprint.getId(), issueRepository.findById(uncompletedIssue.getId()).orElseThrow().getSprint().getId());
+    }
+
+    @Test
+    public void createSprint_rejectsNameOfFinishedSprintTest() {
+
+        //given
+        Sprint finishedSprint = prepareSprintWithIssuesToStop().sprint();
+        sprintService.stopSprint(defaultScrumProject.getId());
+
+        SprintDTO sprintWithSameName = createSprint(defaultScrumProject.getId());
+        sprintWithSameName.setName(finishedSprint.getName());
+
+        //when
+        Exception exception = assertThrows(RuntimeException.class, () -> sprintService.createSprint(sprintWithSameName));
+
+        //then
+        assertEquals(SPRINT_NAME_NOT_UNIQUE, exception.getMessage());
     }
 
     @Test

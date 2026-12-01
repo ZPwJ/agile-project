@@ -213,10 +213,12 @@ public class SprintServiceImpl implements SprintService {
             throw new BusinessRuleException(validationResult.getValue());
         }
 
+        ZonedDateTime now = ZonedDateTime.now();
         if (isNull(updated.getStartDate())) {
-            updated.setStartDate(ZonedDateTime.now());
+            updated.setStartDate(now);
         }
 
+        updated.setStartedAt(now);
         updated.setActive(TRUE);
         sprintRepository.save(updated);
     }
@@ -245,13 +247,13 @@ public class SprintServiceImpl implements SprintService {
             issueRepository.save(issue);
         });
 
+        // The finished sprint is kept for reports. Its issues are still unassigned (uncompleted ones go back
+        // to the backlog as TO_DO) so they can be planned again; the sprint's results come from its event history.
         updated.setSprintIssues(new HashSet<>());
-        sprintRepository.save(updated);
-
         updated.setActive(FALSE);
         updated.setIsDone(TRUE);
+        updated.setEndDate(ZonedDateTime.now());
         sprintRepository.save(updated);
-        sprintRepository.deleteById(updated.getId());
     }
 
     private Pair<Boolean, String> validateSprintDatesForStart(Sprint sprint) {

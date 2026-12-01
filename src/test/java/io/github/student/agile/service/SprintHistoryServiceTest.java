@@ -242,7 +242,7 @@ public class SprintHistoryServiceTest {
     @Test public void getIssues_beforeStart(){
         //given
         ZonedDateTime now = ZonedDateTime.now();
-        Issue issue = createIssueWithHistory(now,null);
+        createIssueWithHistory(now,null);
         //when
         List<SprintBacklogHistory> history = historyService.getIssuesForSprint(defaultSprint.getId(), now.minusDays(1));
         //then
@@ -251,7 +251,7 @@ public class SprintHistoryServiceTest {
     @Test public void getIssues_afterEnd(){
         //given
         ZonedDateTime now = ZonedDateTime.now();
-        Issue issue = createIssueWithHistory(now.minusDays(3),now.minusDays(1));
+        createIssueWithHistory(now.minusDays(3),now.minusDays(1));
         //when
         List<SprintBacklogHistory> history = historyService.getIssuesForSprint(defaultSprint.getId(), now);
         //then
@@ -260,7 +260,7 @@ public class SprintHistoryServiceTest {
     @Test public void getIssues_exactlyAtStart(){
         //given
         ZonedDateTime now = ZonedDateTime.now();
-        Issue issue = createIssueWithHistory(now,null);
+        createIssueWithHistory(now,null);
         //when
         List<SprintBacklogHistory> history = historyService.getIssuesForSprint(defaultSprint.getId(), now);
         //then
@@ -269,7 +269,7 @@ public class SprintHistoryServiceTest {
     @Test public void getIssues_exactlyAtEnd(){
         //given
         ZonedDateTime now = ZonedDateTime.now();
-        Issue issue = createIssueWithHistory(now.minusDays(1),now);
+        createIssueWithHistory(now.minusDays(1),now);
         //when
         List<SprintBacklogHistory> history = historyService.getIssuesForSprint(defaultSprint.getId(), now);
         //then
@@ -297,7 +297,7 @@ public class SprintHistoryServiceTest {
         ZonedDateTime now=ZonedDateTime.now();
         //when
         firstIssue = historyService.addIssueToSprint(firstIssue,defaultSprint, now.minusHours(1));
-        firstIssue = historyService.removeIssueFromSprint(firstIssue,now);
+        historyService.removeIssueFromSprint(firstIssue,now);
         List<SprintBacklogHistory> issuesNow=historyService.getIssuesForSprint(defaultSprint.getId(),now);
         //then
         assertEquals(0,issuesNow.size(),WRONG_ISSUE_COUNT);

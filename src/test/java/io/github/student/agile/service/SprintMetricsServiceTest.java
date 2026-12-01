@@ -1,12 +1,21 @@
 package io.github.student.agile.service;
 
+import io.github.student.agile.exception.definition.SprintNotFoundException;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.SprintMetrics;
+import io.github.student.agile.resource.mapper.SprintReportDTOMapper;
+import io.github.student.agile.resource.repository.SprintRepository;
 import io.github.student.agile.resource.service.SprintMetricsServiceImpl;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.Spy;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Optional;
 
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntity;
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithStatusAndEstimation;
@@ -14,10 +23,22 @@ import static io.github.student.agile.resource.domain.dictionary.IssueStatusEnum
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusEnum.IN_PROGRESS;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusEnum.TO_DO;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.when;
 
+@ExtendWith(MockitoExtension.class)
 class SprintMetricsServiceTest {
 
-    private final SprintMetricsServiceImpl sprintMetricsService = new SprintMetricsServiceImpl();
+    private static final Integer NOT_EXISTING_SPRINT_ID = -1;
+
+    @Mock
+    private SprintRepository sprintRepository;
+
+    @Spy
+    private SprintReportDTOMapper sprintReportDTOMapper;
+
+    @InjectMocks
+    private SprintMetricsServiceImpl sprintMetricsService;
 
     @Test
     @DisplayName("given no issues, when calculating sprint metrics, then all metrics are zero")
@@ -64,5 +85,13 @@ class SprintMetricsServiceTest {
         SprintMetrics metrics = sprintMetricsService.calculate(issues);
 
         assertEquals(new SprintMetrics(0, 1, 13, 0), metrics);
+    }
+
+    @Test
+    @DisplayName("given no sprint with given id, when getting sprint report, then sprint not found exception is thrown")
+    void shouldThrowSprintNotFoundExceptionWhenSprintDoesNotExist() {
+        when(sprintRepository.findById(NOT_EXISTING_SPRINT_ID)).thenReturn(Optional.empty());
+
+        assertThrows(SprintNotFoundException.class, () -> sprintMetricsService.getSprintReport(NOT_EXISTING_SPRINT_ID));
     }
 }

@@ -22,6 +22,7 @@ public interface ExceptionMessages {
     String IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_EMPTY = "Status change is impossible because issue is not within active sprint";
     String IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_NOT_ACTIVE = "Status change is impossible because issue does not belong to active sprint";
     String EMPTY_SPRINT = "It is not allowed to start sprint without any issue";
+    String FINISHED_SPRINT_IS_READ_ONLY = "Finished sprint is read-only and cannot be modified";
     String COMMENT_DOES_NOT_EXISTS = "Comment with given ID does not exists";
     String FORBIDDEN_COMMENT_ACCESS = "It is not allowed to modify or delete comment of another user";
     String USERS_NUMBER_EXCEEDED = "The maximum number of users has been exceeded";

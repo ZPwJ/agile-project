@@ -27,6 +27,9 @@ import java.util.List;
 
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithIssueStatus;
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
+import static io.github.student.agile.builder.SprintBuilder.SPRINT_ENDED_AT;
+import static io.github.student.agile.builder.SprintBuilder.SPRINT_STARTED_AT;
+import static io.github.student.agile.builder.SprintBuilder.createFinishedSprintEntity;
 import static io.github.student.agile.builder.SprintBuilder.createSprintEntity;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
 import static java.lang.Boolean.FALSE;
@@ -118,5 +121,19 @@ class FlywayBaselineMigrationTest {
 
         Issue persisted = issueRepository.findById(issueId).orElseThrow();
         assertThat(persisted.getSprint().getId()).isEqualTo(sprint.getId());
+    }
+
+    @Test
+    @DisplayName("given schema created by migrations, when a finished sprint is saved, then its actual start and end are read back")
+    void shouldReadBackActualStartAndEndWhenFinishedSprintIsSaved() {
+        Project project = projectRepository.save(createProjectEntity());
+        Integer sprintId = sprintRepository.saveAndFlush(createFinishedSprintEntity(project)).getId();
+        entityManager.clear();
+
+        Sprint persisted = sprintRepository.findById(sprintId).orElseThrow();
+
+        assertThat(persisted.isFinished()).isTrue();
+        assertThat(persisted.getStartedAt().toInstant()).isEqualTo(SPRINT_STARTED_AT.toInstant());
+        assertThat(persisted.getEndedAt().toInstant()).isEqualTo(SPRINT_ENDED_AT.toInstant());
     }
 }

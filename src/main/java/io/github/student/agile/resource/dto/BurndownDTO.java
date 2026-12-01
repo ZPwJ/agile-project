@@ -1,9 +1,29 @@
 package io.github.student.agile.resource.dto;
 
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
 import java.time.ZonedDateTime;
 import java.util.List;
 
-public record BurndownDTO(Integer sprintId, String unit, boolean historyAvailable, List<Point> points) {
-    public record Point(ZonedDateTime timestamp, Long remaining) {
+@Data
+@Builder
+@AllArgsConstructor
+@NoArgsConstructor
+public class BurndownDTO {
+    private Integer sprintId;
+    private String unit;
+    private boolean historyAvailable;
+    private List<Point> points;
+
+    @Data
+    @Builder
+    @AllArgsConstructor
+    @NoArgsConstructor
+    public static class Point {
+        private ZonedDateTime timestamp;
+        private Long remaining;
     }
 }

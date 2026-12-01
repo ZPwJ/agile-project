@@ -122,10 +122,7 @@ To run the stack in the background:
 ```bash
 docker compose -f compose.yaml up --build -d
 ```
-### 3. Execute src/main/resources/data-prod.sql on app-db
-Otherwise, endpoints that require issue types, statuses and priorities (ex. adding new issues) won't work.
-
-### 4. Verify the services
+### 3. Verify the services
 
 Once the services have started, the main endpoints are:
 
@@ -138,7 +135,7 @@ Once the services have started, the main endpoints are:
 
 The API may require authentication for protected endpoints.
 
-### 5. Stop the application
+### 4. Stop the application
 
 ```bash
 docker compose -f compose.yaml down

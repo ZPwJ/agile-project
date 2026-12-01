@@ -1,4 +1,4 @@
-package io.github.student.agile.resource.dto.request;
+package io.github.student.agile.resource.dto;
 
 
 import lombok.AllArgsConstructor;

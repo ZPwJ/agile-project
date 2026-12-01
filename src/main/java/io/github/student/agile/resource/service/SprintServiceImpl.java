@@ -201,7 +201,7 @@ public class SprintServiceImpl implements SprintService {
                 .orElseThrow(() -> new ResourceNotFoundException(SPRINT_DOES_NOT_EXISTS));
 
         if(sprintRepository.findByActiveAndProject(TRUE, updated.getProject()).isPresent()) {
-            throw new BusinessRuleException("Active sprint exists");
+            throw new BusinessRuleException("There is already exists active sprint");
         }
 
         if (updated.getSprintIssues().isEmpty()) {

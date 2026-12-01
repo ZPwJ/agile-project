@@ -70,7 +70,7 @@ sprint comparison with filtering and CSV export.
 | Burndown / burnup points | `SprintChartCalculator` → `SprintChartPoint` (internal), `SprintChartDTO` |
 | Sprint comparison, CSV source | `SprintComparisonService` → `SprintComparisonRowDTO` |
 | CSV export of the sprint comparison | `SprintComparisonCsvWriter` |
-| Sprint report | `SprintReportDTO` |
+| Sprint report | `SprintReportService` → `SprintReportDTO`, `SprintAnalyticsRestController` |
 | Sprint history | `SprintIssueEvent`, `SprintEventType`, `SprintIssueEventRepository` |
 
 ## 3. Team workflow
@@ -81,6 +81,52 @@ sprint comparison with filtering and CSV export.
 
 ## 4. Endpoints
 _To be completed with each requirement (WF-1 – WF-7)._
+
+### 4.1. Sprint report (WF-1)
+`GET /api/analytics/sprints/{sprintId}/report`
+
+Summary of a single sprint. Metrics follow the rules in 5.1.
+
+| Field | Description |
+|---|---|
+| `sprintId`, `sprintName`, `projectId` | sprint identification |
+| `startDate` | actual start (`startedAt`), `null` when the sprint has not been started |
+| `endDate` | actual end, `null` for an active or not started sprint |
+| `historyAvailable` | `false` when the sprint has no recorded history (see 1.3) |
+| `initialIssueCount` | issues in scope at the start; `null` when `historyAvailable = false` |
+| `completedIssueCount`, `uncompletedIssueCount` | issue counts |
+| `velocity` | sum of estimations of completed issues |
+| `uncompletedEstimation` | sum of estimations of uncompleted issues |
+| `unit` | always `STORY_POINTS` |
+
+Sample response (`200`), sprint with history (the example from 5.1):
+
+```json
+{
+  "sprintId": 7,
+  "sprintName": "Sprint 7",
+  "projectId": 3,
+  "startDate": "2026-11-02T09:00:00Z",
+  "endDate": "2026-11-16T17:00:00Z",
+  "historyAvailable": true,
+  "initialIssueCount": 3,
+  "completedIssueCount": 2,
+  "uncompletedIssueCount": 2,
+  "velocity": 5,
+  "uncompletedEstimation": 5,
+  "unit": "STORY_POINTS"
+}
+```
+
+Sprint without history: `"historyAvailable": false`, `"initialIssueCount": null`, the other metrics are calculated
+from the issues currently assigned to the sprint.
+
+Errors (format in 6): `404` when the sprint does not exist, `400` for a non-numeric id (e.g. `/sprints/abc/report`).
+
+Queries: the number of queries does not depend on the number of issues. The report loads the sprint and its events
+(one query; events store only the issue id). Only for a sprint without history, the status and estimation of the
+current issues are loaded with one projection query (`IssueRepository.findStatesBySprintId`), without loading `Issue`
+entities, whose eager `comments` would cause a query per issue.
 
 ## 5. Calculation rules
 

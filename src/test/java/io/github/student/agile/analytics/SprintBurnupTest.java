@@ -6,6 +6,7 @@ import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.dictionary.IssueStatusID;
 import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
+import io.github.student.agile.resource.repository.ProjectRepository;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -279,16 +280,19 @@ class SprintBurnupTest {
         IssueRepository issueRepository =
                 mock(IssueRepository.class);
 
+        ProjectRepository projectRepository =
+                mock(ProjectRepository.class);
+
         when(sprintRepository.findById(999999))
                 .thenReturn(Optional.empty());
 
         SprintAnalyticsService service = new SprintAnalyticsService(
-                sprintRepository, issueRepository, calculator);
+                sprintRepository, issueRepository, projectRepository, calculator);
 
         assertThrows(AnalyticsNotFoundException.class,
                 () -> service.getSprintBurnup(999999));
 
-        verifyNoInteractions(issueRepository);
+        verifyNoInteractions(issueRepository, projectRepository);
     }
 
     private Issue issue(IssueStatusID status,

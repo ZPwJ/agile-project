@@ -39,10 +39,6 @@ public class SprintAnalyticsService {
         int incompleteIssues = incompleteIssueCount(sprint, metrics);
         int incompleteEstimation = metrics.incompleteEstimation();
         if (Boolean.TRUE.equals(sprint.getIsDone())) {
-            incompleteIssues += sprint.getIncompleteIssueCount();
-            if (sprint.getIncompleteEstimation() == null) {
-                throw new IllegalStateException("Completed sprint has no incomplete issue snapshot: " + sprintId);
-            }
             incompleteEstimation += sprint.getIncompleteEstimation();
         }
         return new SprintReport(sprint.getId(), sprint.getName(), sprint.getProject().getId(),

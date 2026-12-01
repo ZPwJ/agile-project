@@ -19,7 +19,10 @@ import lombok.Setter;
 
 import java.io.Serializable;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
+
+import static io.github.student.agile.resource.domain.dictionary.IssueStatusEnum.DONE;
 
 @Getter
 @Setter
@@ -66,4 +69,15 @@ public class Issue extends Auditable implements Serializable {
     @ManyToOne
     @JoinColumn(name = "Issue_PriorityID")
     private IssuePriority issuePriority;
+
+    public boolean isDone() {
+        return Optional.ofNullable(issueStatus)
+                .map(IssueStatus::getStatusName)
+                .filter(DONE::equals)
+                .isPresent();
+    }
+
+    public int storyPoints() {
+        return Optional.ofNullable(estimation).orElse(0);
+    }
 }

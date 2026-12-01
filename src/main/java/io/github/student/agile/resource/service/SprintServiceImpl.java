@@ -33,7 +33,6 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.NO_
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_ALREADY_STARTED;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_END_DATE_BEFORE_START_DATE;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_NAME_NOT_UNIQUE;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_START_DATE_IN_THE_FUTURE;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
@@ -57,7 +56,6 @@ public class SprintServiceImpl implements SprintService {
     private final ProjectRepository projectRepository;
     private final IssueStatusRepository issueStatusRepository;
     private final SprintDTOMapper sprintDTOMapper;
-    private final IssueHistoryService issueHistoryService;
 
     @Override
     public SprintDTO getActiveSprint(Integer projectID) {
@@ -98,12 +96,9 @@ public class SprintServiceImpl implements SprintService {
             throw new BusinessRuleException(SPRINT_NAME_NOT_UNIQUE);
         }
 
-        validateSprintDatesOrder(sprintDTO.getStartTime(), sprintDTO.getEndTime());
-
         Sprint sprint = Sprint.builder()
                 .name(sprintDTO.getName())
                 .startDate(sprintDTO.getStartTime())
-                .endDate(sprintDTO.getEndTime())
                 .sprintIssues(new HashSet<>())
                 .sprintGoal(sprintDTO.getSprintGoal())
                 .active(FALSE)
@@ -129,12 +124,9 @@ public class SprintServiceImpl implements SprintService {
             }
         }
 
-        validateSprintDatesOrder(sprintDTO.getStartTime(), sprintDTO.getEndTime());
-
         updated.setName(sprintDTO.getName());
         updated.setSprintGoal(sprintDTO.getSprintGoal());
         updated.setStartDate(sprintDTO.getStartTime());
-        updated.setEndDate(sprintDTO.getEndTime());
 
         sprintRepository.save(updated);
         return sprintDTOMapper.map(updated);
@@ -183,7 +175,6 @@ public class SprintServiceImpl implements SprintService {
 
         issue.setSprint(sprint);
         issueRepository.save(issue);
-        issueHistoryService.recordSnapshot(issue);
     }
 
     @Override
@@ -201,7 +192,6 @@ public class SprintServiceImpl implements SprintService {
 
         issue.setSprint(null);
         issueRepository.save(issue);
-        issueHistoryService.recordSnapshot(issue);
     }
 
     @Override
@@ -210,8 +200,8 @@ public class SprintServiceImpl implements SprintService {
         Sprint updated = sprintRepository.findById(ofNullable(sprintID).orElseThrow(NullIdentifierException::new))
                 .orElseThrow(() -> new ResourceNotFoundException(SPRINT_DOES_NOT_EXISTS));
 
-        if (sprintRepository.findByActiveAndProject(TRUE, updated.getProject()).isPresent()) {
-            throw new BusinessRuleException(ACTIVE_SPRINT_EXISTS);
+        if(sprintRepository.findByActiveAndProject(TRUE, updated.getProject()).isPresent()) {
+            throw new BusinessRuleException("Active sprint exists");
         }
 
         if (updated.getSprintIssues().isEmpty()) {
@@ -226,8 +216,6 @@ public class SprintServiceImpl implements SprintService {
         if (isNull(updated.getStartDate())) {
             updated.setStartDate(ZonedDateTime.now());
         }
-
-        validateSprintDatesOrder(updated.getStartDate(), updated.getEndDate());
 
         updated.setActive(TRUE);
         sprintRepository.save(updated);
@@ -245,30 +233,25 @@ public class SprintServiceImpl implements SprintService {
         Pair<Set<Issue>, Set<Issue>> dividedSet = splitSetIntoTwoSubSets(updated.getSprintIssues(), issue -> issue.getIssueStatus().getId().equals(DONE.getStatusID()));
         Set<Issue> doneIssues = dividedSet.getKey();
         Set<Issue> uncompletedIssues = dividedSet.getValue();
-        // same instant on the sprint and on the close snapshots lets reports tell close-time removals apart
-        ZonedDateTime closedAt = ZonedDateTime.now();
+
+        doneIssues.forEach(issue -> {
+            issue.setSprint(null);
+            issueRepository.save(issue);
+        });
 
         uncompletedIssues.forEach(issue -> {
             issue.setSprint(null);
             issue.setIssueStatus(issueStatusRepository.findById(TO_DO.getStatusID()).orElseThrow());
             issueRepository.save(issue);
-            issueHistoryService.recordSnapshot(issue, closedAt);
         });
 
-        updated.setSprintIssues(new HashSet<>(doneIssues));
+        updated.setSprintIssues(new HashSet<>());
+        sprintRepository.save(updated);
+
         updated.setActive(FALSE);
         updated.setIsDone(TRUE);
-        updated.setClosedAt(closedAt);
-        if (isNull(updated.getEndDate())) {
-            updated.setEndDate(closedAt);
-        }
         sprintRepository.save(updated);
-    }
-
-    private void validateSprintDatesOrder(ZonedDateTime startDate, ZonedDateTime endDate) {
-        if (!isNull(startDate) && !isNull(endDate) && endDate.isBefore(startDate)) {
-            throw new IllegalArgumentException(SPRINT_END_DATE_BEFORE_START_DATE);
-        }
+        sprintRepository.deleteById(updated.getId());
     }
 
     private Pair<Boolean, String> validateSprintDatesForStart(Sprint sprint) {

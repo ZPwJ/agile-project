@@ -185,7 +185,7 @@ The database schema is managed by [Flyway](https://documentation.red-gate.com/fd
 | Migration | Content |
 |---|---|
 | `V1__baseline.sql` | Schema of the existing domain model and the dictionary data (`issue_status`, `issue_type`, `issue_priority`) |
-| `V2__sprint_actual_start_and_end.sql` | Columns `sprint.started_at` and `sprint.ended_at` with the actual start and end of a sprint. `sprint.start_date` remains the **planned** start date. No backfill: sprints started before V2 keep `started_at = NULL`. Details: [docs/sprint-lifecycle.md](docs/sprint-lifecycle.md) |
+| `V2__sprint_actual_start_and_end.sql` | Columns `sprint.started_at` and `sprint.ended_at` with the actual start and end of a sprint. `sprint.start_date` remains the **planned** start date. No backfill: sprints started before V2 keep `started_at = NULL`. |
 
 Rules:
 

@@ -27,7 +27,7 @@ public class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
     private final IssueHistoryRepository issueHistoryRepository;
 
     @Override
-    public SprintReportDTO getSprintReportDTO(Integer sprintId) {
+    public SprintReportDTO getSprintReport(Integer sprintId) {
         Sprint sprint = sprintRepository.findById(sprintId).orElseThrow(() -> new ResourceNotFoundException(SPRINT_DOES_NOT_EXISTS));
 
         List<Issue> current = issueRepository.findAllBySprint(sprint);

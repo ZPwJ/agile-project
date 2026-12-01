@@ -29,6 +29,7 @@ import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.I
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest(classes = TestConfiguration.class)
@@ -120,5 +121,24 @@ public class IssueHistoryServiceTest {
         assertEquals(3, issueHistory.size());
         assertEquals(IN_PROGRESS.getStatusID(), issueHistory.get(2).getStatusId());
         assertEquals(sprint.getId(), issueHistory.get(2).getSprintId());
+    }
+
+    @Test
+    public void stopSprint_stampsCloseSnapshotWithSprintClosedAtTest() {
+
+        //given
+        Sprint sprint = sprintRepository.save(createSprintEntity(project, Boolean.TRUE));
+        var created = issueService.createIssue(createDefaultIssue(project.getId()));
+        sprintService.addIssueToSprint(created.getIssueID(), sprint.getId());
+
+        //when
+        sprintService.stopSprint(project.getId());
+        List<IssueHistory> issueHistory = issueHistoryRepository.findAllByIssueIdOrderByChangedAtAsc(created.getIssueID());
+        IssueHistory closeSnapshot = issueHistory.get(issueHistory.size() - 1);
+
+        //then
+        assertNull(closeSnapshot.getSprintId());
+        assertTrue(closeSnapshot.getChangedAt().isEqual(sprint.getClosedAt()));
+        assertTrue(sprint.getEndDate().isEqual(sprint.getClosedAt()));
     }
 }

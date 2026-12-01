@@ -374,6 +374,7 @@ public class SprintServiceTest {
         assertFalse(sprintAfterStopOperation.getActive());
         assertTrue(sprintAfterStopOperation.getIsDone());
         assertNotNull(sprintAfterStopOperation.getEndDate());
+        assertNotNull(sprintAfterStopOperation.getClosedAt());
         assertTrue(sprintAfterStopOperation.getSprintIssues().contains(doneIssue));
         assertFalse(sprintAfterStopOperation.getSprintIssues().contains(inProgressIssue));
     }

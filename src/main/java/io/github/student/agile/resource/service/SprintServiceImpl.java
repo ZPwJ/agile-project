@@ -245,19 +245,22 @@ public class SprintServiceImpl implements SprintService {
         Pair<Set<Issue>, Set<Issue>> dividedSet = splitSetIntoTwoSubSets(updated.getSprintIssues(), issue -> issue.getIssueStatus().getId().equals(DONE.getStatusID()));
         Set<Issue> doneIssues = dividedSet.getKey();
         Set<Issue> uncompletedIssues = dividedSet.getValue();
+        // same instant on the sprint and on the close snapshots lets reports tell close-time removals apart
+        ZonedDateTime closedAt = ZonedDateTime.now();
 
         uncompletedIssues.forEach(issue -> {
             issue.setSprint(null);
             issue.setIssueStatus(issueStatusRepository.findById(TO_DO.getStatusID()).orElseThrow());
             issueRepository.save(issue);
-            issueHistoryService.recordSnapshot(issue);
+            issueHistoryService.recordSnapshot(issue, closedAt);
         });
 
         updated.setSprintIssues(new HashSet<>(doneIssues));
         updated.setActive(FALSE);
         updated.setIsDone(TRUE);
+        updated.setClosedAt(closedAt);
         if (isNull(updated.getEndDate())) {
-            updated.setEndDate(ZonedDateTime.now());
+            updated.setEndDate(closedAt);
         }
         sprintRepository.save(updated);
     }

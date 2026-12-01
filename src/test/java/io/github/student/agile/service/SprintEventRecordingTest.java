@@ -34,6 +34,7 @@ import static io.github.student.agile.builder.IssueBuilder.createDefaultIssue;
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
 import static io.github.student.agile.builder.SprintBuilder.createSprintEntity;
 import static io.github.student.agile.builder.UserBuilder.createCurrentLoggedInUser;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_ALREADY_FINISHED;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_PROGRESS;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_TESTS;
@@ -365,11 +366,12 @@ class SprintEventRecordingTest {
         Sprint finished = sprintRepository.findById(sprint.getId()).orElseThrow();
         assertEquals(FALSE, finished.getActive());
 
-        // when: the issue is unassigned now, so it is changed and added back to the finished sprint
+        // when: the issue is unassigned now, so it is changed; adding it back to the finished sprint is rejected
         issueService.updateIssue(update(issueId, NEW_ESTIMATION));
-        sprintService.addIssueToSprint(issueId, sprint.getId());
+        Exception exception = assertThrows(BusinessRuleException.class, () -> sprintService.addIssueToSprint(issueId, sprint.getId()));
 
         // then
+        assertEquals(SPRINT_ALREADY_FINISHED, exception.getMessage());
         assertEquals(eventsAfterStop, events(sprint).size());
     }
 

@@ -8,10 +8,12 @@ import io.github.student.agile.resource.domain.Backlog;
 import io.github.student.agile.resource.domain.Comment;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.IssueStatus;
+import io.github.student.agile.resource.domain.IssueType;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.dictionary.IssuePriorityID;
 import io.github.student.agile.resource.domain.dictionary.IssueStatusID;
+import io.github.student.agile.resource.domain.dictionary.IssueTypeID;
 import io.github.student.agile.resource.dto.CommentDTO;
 import io.github.student.agile.resource.dto.IssueDTO;
 import io.github.student.agile.resource.dto.IssueGeneralDTO;
@@ -20,6 +22,7 @@ import io.github.student.agile.resource.repository.BacklogRepository;
 import io.github.student.agile.resource.repository.CommentRepository;
 import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.IssueStatusRepository;
+import io.github.student.agile.resource.repository.IssueTypeRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
 import io.github.student.agile.resource.service.IssueService;
@@ -47,6 +50,7 @@ import static io.github.student.agile.builder.IssueBuilder.createIssueEntity;
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithAssignee;
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithIssueStatus;
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithSprint;
+import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithStatusAndType;
 import static io.github.student.agile.builder.IssueBuilder.createIssueWithFakeIssuePriorityID;
 import static io.github.student.agile.builder.IssueBuilder.createIssueWithFakeIssueTypeID;
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
@@ -76,6 +80,9 @@ public class IssueServiceTest {
 
     @Autowired
     private IssueStatusRepository issueStatusRepository;
+
+    @Autowired
+    private IssueTypeRepository issueTypeRepository;
 
     @Autowired
     private BacklogRepository backlogRepository;
@@ -191,6 +198,75 @@ public class IssueServiceTest {
 
         //then
         assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
+    }
+
+    @Test
+    public void getBacklogHistory_returnsOnlyDoneIssuesTest() {
+
+        //given
+        IssueType userStory = findIssueType(IssueTypeID.USER_STORY);
+        Issue doneIssue = createIssueEntityWithStatusAndType(findIssueStatus(IssueStatusID.DONE), userStory);
+        Issue toDoIssue = createIssueEntityWithStatusAndType(findIssueStatus(IssueStatusID.TO_DO), userStory);
+        Issue inProgressIssue = createIssueEntityWithStatusAndType(findIssueStatus(IssueStatusID.IN_PROGRESS), userStory);
+        addIssuesToBacklog(doneIssue, toDoIssue, inProgressIssue);
+
+        //when
+        List<IssueGeneralDTO> backlogHistory = issueService.getBacklogHistory(defaultScrumProject.getId());
+
+        //then
+        assertEquals(1, backlogHistory.size());
+        assertEquals(doneIssue.getId(), backlogHistory.get(0).getId());
+        assertEquals(IssueStatusID.DONE.getStatusID(), backlogHistory.get(0).getIssueStatusID());
+    }
+
+    @Test
+    public void getBacklogHistory_noDoneIssues_returnsEmptyListTest() {
+
+        //given
+        IssueType userStory = findIssueType(IssueTypeID.USER_STORY);
+        addIssuesToBacklog(
+                createIssueEntityWithStatusAndType(findIssueStatus(IssueStatusID.TO_DO), userStory),
+                createIssueEntityWithStatusAndType(findIssueStatus(IssueStatusID.IN_PROGRESS), userStory)
+        );
+
+        //when
+        List<IssueGeneralDTO> backlogHistory = issueService.getBacklogHistory(defaultScrumProject.getId());
+
+        //then
+        assertEquals(0, backlogHistory.size());
+    }
+
+    @Test
+    public void getBacklogHistory_doneIssueWithoutType_returnsIssueTest() {
+
+        //given
+        Issue doneIssueWithoutType = createIssueEntityWithStatusAndType(findIssueStatus(IssueStatusID.DONE), null);
+        addIssuesToBacklog(doneIssueWithoutType);
+
+        //when
+        List<IssueGeneralDTO> backlogHistory = issueService.getBacklogHistory(defaultScrumProject.getId());
+
+        //then
+        assertEquals(1, backlogHistory.size());
+        assertEquals(doneIssueWithoutType.getId(), backlogHistory.get(0).getId());
+        assertNull(backlogHistory.get(0).getIssueTypeID());
+    }
+
+    @Test
+    public void getBacklogHistory_issueWithoutStatus_isSkippedTest() {
+
+        //given
+        IssueType userStory = findIssueType(IssueTypeID.USER_STORY);
+        Issue issueWithoutStatus = createIssueEntityWithStatusAndType(null, userStory);
+        Issue doneIssue = createIssueEntityWithStatusAndType(findIssueStatus(IssueStatusID.DONE), userStory);
+        addIssuesToBacklog(issueWithoutStatus, doneIssue);
+
+        //when
+        List<IssueGeneralDTO> backlogHistory = issueService.getBacklogHistory(defaultScrumProject.getId());
+
+        //then
+        assertEquals(1, backlogHistory.size());
+        assertEquals(doneIssue.getId(), backlogHistory.get(0).getId());
     }
 
     @Test
@@ -709,5 +785,22 @@ public class IssueServiceTest {
         issueRepository.save(issueWithComment);
 
         return issueWithComment;
+    }
+
+    private IssueStatus findIssueStatus(IssueStatusID statusID) {
+        return issueStatusRepository.findById(statusID.getStatusID()).orElseThrow();
+    }
+
+    private IssueType findIssueType(IssueTypeID typeID) {
+        return issueTypeRepository.findById(typeID.getTypeID()).orElseThrow();
+    }
+
+    private void addIssuesToBacklog(Issue... issues) {
+        Backlog backlog = defaultScrumProject.getBacklog();
+        for (Issue issue : issues) {
+            issueRepository.save(issue);
+            backlog.getIssues().add(issue);
+        }
+        backlogRepository.save(backlog);
     }
 }

@@ -22,6 +22,7 @@
 - [Getting Started](#getting-started)
 - [Running Without Docker](#running-without-docker)
 - [Running Tests](#running-tests)
+- [Code Coverage](#code-coverage)
 - [Sprint analytics demo](#sprint-analytics-demo)
 - [Authentication](#authentication)
 - [API Documentation](#api-documentation)
@@ -44,6 +45,7 @@ The application separates business API responsibilities from authentication and 
 - **Issue Management** — Create and manage issues throughout the development workflow.
 - **Comments** — Support collaboration through issue-related discussions.
 - **Role-Based Access Control** — Protect resources using a separate authentication and authorization server.
+- **Sprint Analytics** — Sprint report, velocity, burndown and burnup data, sprint comparison with a date filter and CSV export, all calculated from a sprint event log.
 - **REST API** — Expose application functionality through a documented HTTP API.
 - **OpenAPI Documentation** — Explore endpoints and authorize API requests using JWT bearer tokens.
 
@@ -91,6 +93,9 @@ The services and databases are orchestrated through Docker Compose.
 | Docker Compose | Local multi-service orchestration |
 | JWT / Bearer Authentication | API request authentication |
 | OpenAPI | REST API documentation |
+| JUnit 5, H2 | Unit and integration tests |
+| JaCoCo | Code coverage report and threshold |
+| GitHub Actions | CI: `mvn verify` on the main and team branches |
 
 *The stack above reflects the technologies identified in the project configuration. Additional frameworks and libraries may be present in the individual modules.*
 
@@ -223,6 +228,23 @@ docker run --rm -u "$(id -u):$(id -g)" \
 
 The `-u` option keeps the generated `target/` directory owned by your user. Test reports are written to `target/surefire-reports/`.
 
+## Code Coverage
+
+Coverage is measured with JaCoCo. Run the full build, which runs the tests, generates the report and checks the coverage threshold:
+
+```bash
+mvn verify
+```
+
+In Docker, use the command from [Running Tests](#running-tests) with `verify` instead of `test`.
+
+- The build fails (`Coverage checks have not been met`) when instruction coverage of the production code drops below **75%**.
+- HTML report: `target/site/jacoco/index.html`; XML and CSV: `target/site/jacoco/jacoco.xml`, `target/site/jacoco/jacoco.csv`.
+- `mvn test` alone does not generate the report; use `mvn test jacoco:report` for a report without the threshold check.
+- CI (`.github/workflows/maven.yml`) runs `mvn -B verify` on pushes and pull requests to `main` and `feature/i1s-7_7-g3`, shows the coverage in the run summary and uploads the report as the `jacoco-report` artifact.
+
+The measurement scope and the latest results are described in [docs/coverage.md](docs/coverage.md).
+
 ## Sprint analytics demo
 
 See the [demo setup and API walkthrough](docs/sprint-analytics-demo.md).
@@ -296,7 +318,27 @@ Then select the `dev` environment when running a request.
 
 The REST API is described with OpenAPI. Open [Swagger UI](http://localhost:8081/swagger-ui), click **Authorize** and paste an access token to call protected endpoints from the browser. The raw specification is available at [http://localhost:8081/api-docs](http://localhost:8081/api-docs).
 
-The sprint analytics endpoints (`/api/report/...`) and their calculation rules are described in `docs/analytics-assumptions.md`. Database schema changes are described in `docs/schema-changes.md`.
+### Sprint analytics endpoints
+
+The sprint analytics endpoints are grouped under the **Sprint analytics** tag in Swagger UI. They are available to project members; other users get 403.
+
+| Method and path | Response | Errors |
+|---|---|---|
+| `GET /api/report/sprint/{sprintID}` | sprint report (`SprintReportDTO`) | 403, 404, 409 |
+| `GET /api/report/sprint/{sprintID}/burndown` | burndown points (`BurndownDTO`) | 403, 404, 409 |
+| `GET /api/report/sprint/{sprintID}/burnup` | burnup points (`BurnupDTO`) | 403, 404, 409 |
+| `GET /api/report/project/{projectID}/sprints?from=&to=` | sprint comparison (`SprintComparisonDTO`) | 400, 403, 404 |
+| `GET /api/report/project/{projectID}/sprints/export?from=&to=` | CSV file | 400, 403, 404 |
+
+409 means that the sprint has not started yet. `from` and `to` are optional, inclusive UTC days in the `YYYY-MM-DD` format. Errors use a common JSON format (`timestamp`, `status`, `error`, `message`, `path`).
+
+Further documentation:
+
+- [docs/analytics-assumptions.md](docs/analytics-assumptions.md): calculation rules for velocity, burndown and burnup, issues without estimates, sprints without history, filters and CSV format
+- [docs/sprint-analytics-demo.md](docs/sprint-analytics-demo.md): demo data and expected results
+- [docs/error-handling.md](docs/error-handling.md): error format and status codes
+- [docs/schema-changes.md](docs/schema-changes.md): database schema changes
+- [docs/coverage.md](docs/coverage.md): coverage threshold and results
 
 ## Useful URLs
 
@@ -313,12 +355,13 @@ The sprint analytics endpoints (`/api/report/...`) and their calculation rules a
 
 ```text
 .
+├── .github/workflows/           # CI: mvn verify with the JaCoCo threshold
 ├── client/http/                 # JetBrains HTTP Client requests and environments
-├── docs/                        # analytics assumptions, schema changes, test scenarios
+├── docs/                        # analytics rules, demo, error handling, schema changes, coverage
 ├── infrastructure/auth-server/  # Keycloak realm imported on startup
 ├── src/main/java/io/github/student/agile/
 │   ├── config/                  # OpenAPI and auditing configuration
-│   ├── exception/               # exceptions and error messages
+│   ├── exception/               # domain exceptions, global error handler, messages
 │   ├── resource/
 │   │   ├── controller/          # REST controllers
 │   │   ├── domain/              # JPA entities
@@ -328,7 +371,7 @@ The sprint analytics endpoints (`/api/report/...`) and their calculation rules a
 │   │   └── service/             # business logic and reports
 │   ├── security/                # JWT resource server configuration
 │   └── utils/
-├── src/main/resources/          # application.yml, data-postgres.sql (dictionaries)
+├── src/main/resources/          # application.yml, data-postgres.sql (dictionaries), demo seed
 ├── src/test/                    # unit and integration tests (H2)
 ├── .env.example                 # template of the local .env file
 ├── compose.yaml                 # local Docker Compose stack

@@ -37,11 +37,11 @@ public class RaportSprintService {
         return countIssuesBySprintId(sprintId) - countIssuesDoneBySprintId(sprintId);
     }
 
-    private Integer sumVelocityIssuesDoneBySprint_Id(Integer sprintId){
+    public Integer sumVelocityIssuesDoneBySprint_Id(Integer sprintId){
         return issueRepository.sumVelocityIssuesDoneBySprint_Id(sprintId);
     }
 
-    private Integer sumVelocityIssuesNotDoneBySprint_Id(Integer sprintId){
+    public Integer sumVelocityIssuesNotDoneBySprint_Id(Integer sprintId){
         return issueRepository.sumVelocityIssuesNotDoneBySprint_Id(sprintId);
     }
 

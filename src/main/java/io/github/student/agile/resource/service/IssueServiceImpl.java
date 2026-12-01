@@ -50,6 +50,7 @@ import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.I
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_TESTS;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
 import static java.util.Objects.isNull;
+import static java.util.Objects.nonNull;
 import static java.util.Optional.ofNullable;
 
 @Service
@@ -202,7 +203,8 @@ public class IssueServiceImpl implements IssueService{
         return project.getBacklog()
                 .getIssues()
                 .stream()
-                .filter(issue -> DONE.getStatusID().equals(issue.getIssueType().getId()))
+                .filter(issue -> nonNull(issue.getIssueStatus())
+                        && DONE.getStatusID().equals(issue.getIssueStatus().getId()))
                 .map(issueGeneralDTOMapper::map)
                 .collect(Collectors.toList());
     }

@@ -2,6 +2,7 @@ package io.github.student.agile.builder;
 
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.IssueStatus;
+import io.github.student.agile.resource.domain.IssueType;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.dto.request.IssueMRO;
 import org.apache.commons.lang3.RandomStringUtils;
@@ -67,6 +68,12 @@ public class IssueBuilder {
     public static Issue createIssueEntityWithIssueStatus(IssueStatus status) {
         Issue issue = createIssueEntity();
         issue.setIssueStatus(status);
+        return issue;
+    }
+
+    public static Issue createIssueEntityWithStatusAndType(IssueStatus status, IssueType type) {
+        Issue issue = createIssueEntityWithIssueStatus(status);
+        issue.setIssueType(type);
         return issue;
     }
 

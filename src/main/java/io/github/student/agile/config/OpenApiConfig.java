@@ -9,7 +9,14 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration
 @OpenAPIDefinition(
-        info = @Info(title = "Susie Project API", version = "v1"),
+        info = @Info(title = "Susie Project API", version = "v1",
+                description = """
+                        Scrum project management API: projects, backlog, sprints, issues and comments.
+                        The Sprint analytics endpoints (/api/report/...) return the sprint report, velocity, \
+                        burndown and burnup data, the sprint comparison and its CSV export. Story points are \
+                        calculated from the sprint event log; times are ISO-8601 UTC. Errors use the format \
+                        timestamp, status, error, message, path.
+                        """),
         security = @SecurityRequirement(name = "bearerAuth")
 )
 @SecurityScheme(
@@ -17,7 +24,7 @@ import org.springframework.context.annotation.Configuration;
         type = SecuritySchemeType.HTTP,
         scheme = "bearer",
         bearerFormat = "JWT",
-        description = ""
+        description = "Access token issued by Keycloak (realm agile-project), see README"
 )
 public class OpenApiConfig {
 }

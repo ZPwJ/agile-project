@@ -43,6 +43,7 @@ import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWith
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithSprint;
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
 import static io.github.student.agile.builder.SprintBuilder.SPRINT_NAME;
+import static io.github.student.agile.builder.SprintBuilder.createFinishedSprintEntity;
 import static io.github.student.agile.builder.SprintBuilder.createSprint;
 import static io.github.student.agile.builder.SprintBuilder.createSprintEntity;
 import static io.github.student.agile.builder.UserBuilder.createCurrentLoggedInUser;
@@ -54,6 +55,7 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISS
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.NO_ACTIVE_SPRINT_IN_PROJECT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.NULL_IDENTIFIER;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_ALREADY_FINISHED;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_NAME_NOT_UNIQUE;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_START_DATE_IN_THE_FUTURE;
@@ -775,6 +777,92 @@ public class SprintServiceTest {
         //then
         assertTrue(actual.getActive());
         assertEquals(laterToday, actual.getStartDate());
+    }
+
+    @Test
+    public void startSprint_finishedSprint_throwsSprintAlreadyFinishedExceptionTest() {
+
+        //given: a finished sprint with an issue, so that only the "finished" rule can block the start
+        Sprint finishedSprint = sprintRepository.save(createFinishedSprintEntity(defaultScrumProject));
+        Issue issue = issueRepository.save(createIssueEntityWithSprint(finishedSprint));
+        finishedSprint.setSprintIssues(new HashSet<>(List.of(issue)));
+        sprintRepository.save(finishedSprint);
+
+        //when
+        Exception exception = assertThrows(BusinessRuleException.class, () -> sprintService.startSprint(finishedSprint.getId()));
+
+        //then
+        assertEquals(SPRINT_ALREADY_FINISHED, exception.getMessage());
+        Sprint sprintAfter = sprintRepository.findById(finishedSprint.getId()).orElseThrow();
+        assertFalse(sprintAfter.getActive());
+        assertTrue(sprintAfter.getIsDone());
+    }
+
+    @Test
+    public void updateSprint_finishedSprint_throwsSprintAlreadyFinishedExceptionTest() {
+
+        //given
+        Sprint finishedSprint = sprintRepository.save(createFinishedSprintEntity(defaultScrumProject));
+        SprintDTO update = createSprint(defaultScrumProject.getId());
+        update.setId(finishedSprint.getId());
+        update.setName("Renamed finished sprint");
+        update.setSprintGoal("Changed goal");
+
+        //when
+        Exception exception = assertThrows(BusinessRuleException.class, () -> sprintService.updateSprint(update));
+
+        //then
+        assertEquals(SPRINT_ALREADY_FINISHED, exception.getMessage());
+        Sprint sprintAfter = sprintRepository.findById(finishedSprint.getId()).orElseThrow();
+        assertEquals(SPRINT_NAME, sprintAfter.getName());
+        assertEquals(SprintBuilder.SPRINT_GOAL, sprintAfter.getSprintGoal());
+    }
+
+    @Test
+    public void deleteSprint_finishedSprint_throwsSprintAlreadyFinishedExceptionTest() {
+
+        //given
+        Integer finishedSprintID = sprintRepository.save(createFinishedSprintEntity(defaultScrumProject)).getId();
+
+        //when
+        Exception exception = assertThrows(BusinessRuleException.class, () -> sprintService.deleteSprint(finishedSprintID));
+
+        //then
+        assertEquals(SPRINT_ALREADY_FINISHED, exception.getMessage());
+        assertTrue(sprintRepository.existsById(finishedSprintID));
+    }
+
+    @Test
+    public void addIssueToSprint_finishedSprint_throwsSprintAlreadyFinishedExceptionTest() {
+
+        //given
+        Integer finishedSprintID = sprintRepository.save(createFinishedSprintEntity(defaultScrumProject)).getId();
+        Integer issueID = issueRepository.save(createIssueEntity()).getId();
+
+        //when
+        Exception exception = assertThrows(BusinessRuleException.class, () -> sprintService.addIssueToSprint(issueID, finishedSprintID));
+
+        //then
+        assertEquals(SPRINT_ALREADY_FINISHED, exception.getMessage());
+        assertNull(issueRepository.findById(issueID).orElseThrow().getSprint());
+        assertTrue(sprintRepository.findById(finishedSprintID).orElseThrow().getSprintIssues().isEmpty());
+    }
+
+    @Test
+    public void deleteIssueFromSprint_finishedSprint_throwsSprintAlreadyFinishedExceptionTest() {
+
+        //given: an issue linked to the finished sprint, so that only the "finished" rule can block the removal
+        Sprint finishedSprint = sprintRepository.save(createFinishedSprintEntity(defaultScrumProject));
+        Issue issue = issueRepository.save(createIssueEntityWithSprint(finishedSprint));
+        finishedSprint.setSprintIssues(new HashSet<>(Sets.newSet(issue)));
+        sprintRepository.save(finishedSprint);
+
+        //when
+        Exception exception = assertThrows(BusinessRuleException.class, () -> sprintService.deleteIssueFromSprint(finishedSprint.getId(), issue.getId()));
+
+        //then
+        assertEquals(SPRINT_ALREADY_FINISHED, exception.getMessage());
+        assertEquals(finishedSprint.getId(), issueRepository.findById(issue.getId()).orElseThrow().getSprint().getId());
     }
 
     private Sprint saveSprintWithIssue(ZonedDateTime startDate) {

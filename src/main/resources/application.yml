@@ -15,11 +15,13 @@ spring:
     jackson:
         serialization:
             FAIL_ON_EMPTY_BEANS: false
+    flyway:
+        baseline-on-migrate: true
+        baseline-version: 1
     jpa:
         database-platform: org.hibernate.dialect.PostgreSQLDialect
-        defer-datasource-initialization: true
         hibernate:
-            ddl-auto: update
+            ddl-auto: validate
         open-in-view: true
         properties:
             hibernate:
@@ -31,10 +33,6 @@ spring:
                 jwt:
                     issuer-uri: ${SECURITY_JWT_ISSUER_URI:http://localhost:8080/realms/agile-project}
                     jwk-set-uri: ${SECURITY_JWT_JWK_SET_URI:http://localhost:8080/realms/agile-project/protocol/openid-connect/certs}
-    sql:
-        init:
-            mode: always
-            platform: postgres
 springdoc:
     api-docs:
         path: /api-docs

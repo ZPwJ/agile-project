@@ -120,6 +120,17 @@ class SprintMetricsServiceTest {
     }
 
     @Test
+    @DisplayName("given started sprint without recorded scope at start, when getting sprint report, then initial issue count is unknown")
+    void shouldReturnNoInitialIssueCountWhenSprintHasNoScopeAtStartHistory() {
+        givenSprint(createFinishedSprintEntity(createProjectEntity()));
+        when(sprintIssueEventRepository.countBySprintIdAndType(SPRINT_ID, SCOPE_AT_START)).thenReturn(0L);
+
+        SprintReportDTO report = sprintMetricsService.getSprintReport(SPRINT_ID);
+
+        assertNull(report.initialIssues());
+    }
+
+    @Test
     @DisplayName("given sprint not started yet, when getting sprint report, then initial issue count is unknown")
     void shouldReturnNoInitialIssueCountWhenSprintWasNotStarted() {
         givenSprint(createSprintEntity(createProjectEntity(), FALSE));

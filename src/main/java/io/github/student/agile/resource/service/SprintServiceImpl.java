@@ -56,6 +56,7 @@ public class SprintServiceImpl implements SprintService {
     private final ProjectRepository projectRepository;
     private final IssueStatusRepository issueStatusRepository;
     private final SprintDTOMapper sprintDTOMapper;
+    private final SprintEventRecorder sprintEventRecorder;
     private final Clock clock;
 
     @Override
@@ -179,6 +180,7 @@ public class SprintServiceImpl implements SprintService {
 
         issue.setSprint(sprint);
         issueRepository.save(issue);
+        sprintEventRecorder.recordAdded(issue);
     }
 
     @Override
@@ -189,6 +191,7 @@ public class SprintServiceImpl implements SprintService {
         ensureNotFinished(sprint);
         Issue issue = issueRepository.findById(issueID)
                 .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
+        sprintEventRecorder.recordRemoved(issue);
 
         Set<Issue> sprintIssues = sprint.getSprintIssues();
         sprintIssues.remove(issue);
@@ -226,6 +229,7 @@ public class SprintServiceImpl implements SprintService {
         updated.setStartedAt(ZonedDateTime.now(clock));
         updated.setActive(TRUE);
         sprintRepository.save(updated);
+        sprintEventRecorder.recordScopeAtStart(updated);
     }
 
     @Override

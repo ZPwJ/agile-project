@@ -8,11 +8,13 @@ import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.IssueStatus;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.resource.domain.SprintIssueEvent;
 import io.github.student.agile.resource.dto.SprintDTO;
 import io.github.student.agile.resource.repository.BacklogRepository;
 import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.IssueStatusRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
+import io.github.student.agile.resource.repository.SprintIssueEventRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
 import io.github.student.agile.resource.service.SprintService;
 import io.github.student.agile.resource.service.UserService;
@@ -32,6 +34,7 @@ import java.time.Clock;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -59,6 +62,11 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPR
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_PROGRESS;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
+import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.ADDED;
+import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.REMOVED;
+import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.SCOPE_AT_START;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -87,6 +95,9 @@ public class SprintServiceTest {
 
     @Autowired
     private IssueStatusRepository issueStatusRepository;
+
+    @Autowired
+    private SprintIssueEventRepository sprintIssueEventRepository;
 
     @Autowired
     private Clock clock;
@@ -470,6 +481,102 @@ public class SprintServiceTest {
 
         assertEquals(FINISHED_SPRINT_IS_READ_ONLY, exception.getMessage());
         assertEquals(finished.getId(), issue.getSprint().getId());
+    }
+
+    @Test
+    @DisplayName("given a sprint ready to start with issues, when the sprint is started, then the scope at start is recorded for every issue at the actual start")
+    void shouldRecordScopeAtStartForEveryIssueWhenSprintIsStarted() {
+        Sprint sprint = prepareSprintReadyToStart();
+        Issue issue = sprint.getSprintIssues().iterator().next();
+
+        sprintService.startSprint(sprint.getId());
+
+        assertThat(eventsOf(sprint))
+                .extracting(SprintIssueEvent::getIssueId, SprintIssueEvent::getType, SprintIssueEvent::getEstimation, SprintIssueEvent::getOccurredAt)
+                .containsExactly(tuple(issue.getId(), SCOPE_AT_START, issue.getEstimation(), ZonedDateTime.now(clock)));
+    }
+
+    @Test
+    @DisplayName("given an active sprint and an issue without sprint, when the issue is added to the sprint, then an added event with its estimation is recorded")
+    void shouldRecordAddedEventWhenIssueIsAddedToActiveSprint() {
+        Sprint activeSprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.TRUE));
+        Issue issue = issueRepository.save(createIssueEntity());
+
+        sprintService.addIssueToSprint(issue.getId(), activeSprint.getId());
+
+        assertThat(eventsOf(activeSprint))
+                .extracting(SprintIssueEvent::getIssueId, SprintIssueEvent::getType, SprintIssueEvent::getEstimation, SprintIssueEvent::getOccurredAt)
+                .containsExactly(tuple(issue.getId(), ADDED, issue.getEstimation(), ZonedDateTime.now(clock)));
+    }
+
+    @Test
+    @DisplayName("given a planned sprint and an issue without sprint, when the issue is added to the sprint, then no event is recorded")
+    void shouldNotRecordEventWhenIssueIsAddedToPlannedSprint() {
+        Sprint plannedSprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE));
+        Issue issue = issueRepository.save(createIssueEntity());
+
+        sprintService.addIssueToSprint(issue.getId(), plannedSprint.getId());
+
+        assertThat(eventsOf(plannedSprint)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("given an issue added to the active sprint and re-estimated later, when the issue is removed from the sprint, then the removed event carries the estimation from entering the scope")
+    void shouldRecordRemovedEventWithEstimationAtEntryWhenIssueIsRemovedFromActiveSprint() {
+        Sprint activeSprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.TRUE));
+        Issue issue = issueRepository.save(createIssueEntity());
+        Integer estimationAtEntry = issue.getEstimation();
+        sprintService.addIssueToSprint(issue.getId(), activeSprint.getId());
+        issue.setEstimation(estimationAtEntry + 5);
+
+        sprintService.deleteIssueFromSprint(activeSprint.getId(), issue.getId());
+
+        assertThat(eventsOf(activeSprint))
+                .extracting(SprintIssueEvent::getType, SprintIssueEvent::getEstimation)
+                .containsExactly(tuple(ADDED, estimationAtEntry), tuple(REMOVED, estimationAtEntry));
+    }
+
+    @Test
+    @DisplayName("given an issue in a planned sprint, when the issue is removed from the sprint, then no event is recorded")
+    void shouldNotRecordEventWhenIssueIsRemovedFromPlannedSprint() {
+        Sprint plannedSprint = prepareSprintReadyToStart();
+        Issue issue = plannedSprint.getSprintIssues().iterator().next();
+
+        sprintService.deleteIssueFromSprint(plannedSprint.getId(), issue.getId());
+
+        assertThat(eventsOf(plannedSprint)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("given an issue in the active sprint, when it is removed through the id of another sprint, then the removed event belongs to the sprint the issue was in")
+    void shouldRecordRemovedEventForIssueSprintWhenRemovedThroughAnotherSprintId() {
+        Sprint activeSprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.TRUE));
+        Sprint plannedSprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE));
+        Issue issue = issueRepository.save(createIssueEntity());
+        sprintService.addIssueToSprint(issue.getId(), activeSprint.getId());
+
+        sprintService.deleteIssueFromSprint(plannedSprint.getId(), issue.getId());
+
+        assertThat(eventsOf(activeSprint))
+                .extracting(SprintIssueEvent::getType)
+                .containsExactly(ADDED, REMOVED);
+    }
+
+    @Test
+    @DisplayName("given an active sprint with issues, when the sprint is stopped, then no event is recorded")
+    void shouldNotRecordEventWhenSprintIsStopped() {
+        Sprint activeSprint = prepareSprintWithIssuesToStop().sprint();
+
+        sprintService.stopSprint(defaultScrumProject.getId());
+
+        assertThat(eventsOf(activeSprint)).isEmpty();
+    }
+
+    private List<SprintIssueEvent> eventsOf(Sprint sprint) {
+        return sprintIssueEventRepository.findAll().stream()
+                .filter(event -> event.getSprintId().equals(sprint.getId()))
+                .sorted(Comparator.comparing(SprintIssueEvent::getId))
+                .toList();
     }
 
     private Sprint prepareSprintReadyToStart() {

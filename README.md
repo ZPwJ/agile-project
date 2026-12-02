@@ -324,9 +324,9 @@ The sprint analytics endpoints are grouped under the **Sprint analytics** tag in
 
 | Method and path | Response | Errors |
 |---|---|---|
-| `GET /api/report/sprint/{sprintID}` | sprint report (`SprintReportDTO`) | 403, 404, 409 |
-| `GET /api/report/sprint/{sprintID}/burndown` | burndown points (`BurndownDTO`) | 403, 404, 409 |
-| `GET /api/report/sprint/{sprintID}/burnup` | burnup points (`BurnupDTO`) | 403, 404, 409 |
+| `GET /api/report/sprint/{sprintID}` | sprint report (`SprintReportDTO`) | 400, 403, 404, 409 |
+| `GET /api/report/sprint/{sprintID}/burndown` | burndown points (`BurndownDTO`) | 400, 403, 404, 409 |
+| `GET /api/report/sprint/{sprintID}/burnup` | burnup points (`BurnupDTO`) | 400, 403, 404, 409 |
 | `GET /api/report/project/{projectID}/sprints?from=&to=` | sprint comparison (`SprintComparisonDTO`) | 400, 403, 404 |
 | `GET /api/report/project/{projectID}/sprints/export?from=&to=` | CSV file | 400, 403, 404 |
 

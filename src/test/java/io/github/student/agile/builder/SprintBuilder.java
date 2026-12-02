@@ -38,6 +38,12 @@ public class SprintBuilder {
                 .build();
     }
 
+    public static Sprint createSprintEntityStartingAt(Project project, ZonedDateTime startDate) {
+        Sprint sprint = createSprintEntity(project, FALSE);
+        sprint.setStartDate(startDate);
+        return sprint;
+    }
+
     public static Sprint createFinishedSprintEntity(Project project) {
         Sprint sprint = createSprintEntity(project, FALSE);
         sprint.setIsDone(TRUE);

@@ -1,5 +1,6 @@
 package io.github.student.agile.builder;
 
+import io.github.student.agile.resource.domain.Comment;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.IssueStatus;
 import io.github.student.agile.resource.domain.Sprint;
@@ -11,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static io.github.student.agile.resource.domain.dictionary.IssuePriorityID.CRITICAL;
 import static io.github.student.agile.resource.domain.dictionary.IssueTypeID.BUG;
@@ -92,5 +94,12 @@ public class IssueBuilder {
                 .estimation(DEFAULT_ISSUE_ESTIMATION)
                 .assigneeID(uuid)
                 .build();
+    }
+
+    public static Issue createIssueEntityInSprintWithComments(Sprint sprint, IssueStatus status, Set<Comment> comments) {
+        Issue issue = createIssueEntityWithIssueStatus(status);
+        issue.setSprint(sprint);
+        issue.setComments(comments);
+        return issue;
     }
 }

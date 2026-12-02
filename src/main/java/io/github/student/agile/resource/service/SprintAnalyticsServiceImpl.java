@@ -1,0 +1,111 @@
+package io.github.student.agile.resource.service;
+
+import io.github.student.agile.exception.definition.ResourceNotFoundException;
+import io.github.student.agile.resource.domain.Issue;
+import io.github.student.agile.resource.domain.IssueHistory;
+import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.resource.dto.SprintReportDTO;
+import io.github.student.agile.resource.repository.IssueHistoryRepository;
+import io.github.student.agile.resource.repository.IssueRepository;
+import io.github.student.agile.resource.repository.SprintRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+import java.time.ZonedDateTime;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
+import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
+import static java.util.stream.Collectors.mapping;
+import static java.util.stream.Collectors.partitioningBy;
+import static java.util.stream.Collectors.toList;
+
+@Service
+@RequiredArgsConstructor
+public class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
+    private final SprintRepository sprintRepository;
+    private final IssueRepository issueRepository;
+    private final IssueHistoryRepository issueHistoryRepository;
+
+    @Override
+    public SprintReportDTO getSprintReport(Integer sprintId) {
+        Sprint sprint = sprintRepository.findById(sprintId).orElseThrow(() -> new ResourceNotFoundException(SPRINT_DOES_NOT_EXISTS));
+
+        List<IssueHistory> history = issueHistoryRepository.findAllForIssuesEverInSprint(sprintId);
+        if (history.isEmpty()) {
+            return reportFromCurrentIssues(sprint);
+        }
+
+        ZonedDateTime closedAt = sprint.getClosedAt();
+        ZonedDateTime end = closedAt != null ? closedAt : ZonedDateTime.now();
+        ZonedDateTime start = sprint.getStartDate() != null ? sprint.getStartDate() : end;
+
+        int initialIssueCount = (int) stateAt(history, start).stream()
+                .filter(h -> sprintId.equals(h.getSprintId()))
+                .count();
+
+        Map<Boolean, List<Integer>> estimationsByDone = stateAt(history, end).stream()
+                .filter(h -> wasInSprintAtEnd(h, sprintId, closedAt))
+                .collect(partitioningBy(h -> isDone(h, sprintId), mapping(IssueHistory::getEstimation, toList())));
+
+        return report(sprint, initialIssueCount, estimationsByDone);
+    }
+
+    // sprints without history (data from before V3) are reported from the issues currently in the sprint
+    private SprintReportDTO reportFromCurrentIssues(Sprint sprint) {
+        List<Issue> current = issueRepository.findAllBySprint(sprint);
+        Map<Boolean, List<Integer>> estimationsByDone = current.stream()
+                .collect(partitioningBy(this::isDone, mapping(Issue::getEstimation, toList())));
+        return report(sprint, current.size(), estimationsByDone);
+    }
+
+    private SprintReportDTO report(Sprint sprint, int initialIssueCount, Map<Boolean, List<Integer>> estimationsByDone) {
+        List<Integer> done = estimationsByDone.get(true);
+        List<Integer> notDone = estimationsByDone.get(false);
+        return SprintReportDTO.builder()
+                .id(sprint.getId())
+                .name(sprint.getName())
+                .projectId(sprint.getProject().getId())
+                .startDate(sprint.getStartDate())
+                .endDate(sprint.getEndDate())
+                .initialIssueCount(initialIssueCount)
+                .doneCount(done.size())
+                .notDoneCount(notDone.size())
+                .velocity(sumEstimation(done))
+                .remainingEstimation(sumEstimation(notDone))
+                .build();
+    }
+
+    // state of each issue at the given moment = its latest history entry not after that moment
+    private Collection<IssueHistory> stateAt(List<IssueHistory> history, ZonedDateTime moment) {
+        Map<Integer, IssueHistory> state = new HashMap<>();
+        for (IssueHistory h : history) {   // ordered by changedAt, id
+            if (!h.getChangedAt().isAfter(moment)) {
+                state.put(h.getIssueId(), h);
+            }
+        }
+        return state.values();
+    }
+
+    // still in the sprint, or moved out by stopSprint (close snapshots carry exactly closedAt)
+    private boolean wasInSprintAtEnd(IssueHistory h, Integer sprintId, ZonedDateTime closedAt) {
+        return sprintId.equals(h.getSprintId())
+                || (closedAt != null && h.getSprintId() == null && h.getChangedAt().isEqual(closedAt));
+    }
+
+    private boolean isDone(IssueHistory h, Integer sprintId) {
+        return sprintId.equals(h.getSprintId()) && DONE.getStatusID().equals(h.getStatusId());
+    }
+
+    private boolean isDone(Issue issue) {
+        return issue.getIssueStatus() != null && DONE.getStatusID().equals(issue.getIssueStatus().getId());
+    }
+
+    private int sumEstimation(List<Integer> estimations) {
+        return estimations.stream().filter(Objects::nonNull).mapToInt(Integer::intValue).sum();
+    }
+}

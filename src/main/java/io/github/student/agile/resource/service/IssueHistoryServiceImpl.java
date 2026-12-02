@@ -19,19 +19,28 @@ public class IssueHistoryServiceImpl implements IssueHistoryService {
 
     @Override
     public IssueHistory recordSnapshot(Issue issue) {
+        return recordSnapshot(issue, ZonedDateTime.now());
+    }
+
+    @Override
+    public IssueHistory recordSnapshot(Issue issue, ZonedDateTime changedAt) {
         Integer sprintId = isNull(issue.getSprint()) ? null : issue.getSprint().getId();
         Integer statusId = isNull(issue.getIssueStatus()) ? null : issue.getIssueStatus().getId();
-        return recordExplicitSnapshot(issue.getId(), sprintId, statusId, issue.getEstimation());
+        return save(issue.getId(), sprintId, statusId, issue.getEstimation(), changedAt);
     }
 
     @Override
     public IssueHistory recordExplicitSnapshot(Integer issueId, Integer sprintId, Integer statusId, Integer estimation) {
+        return save(issueId, sprintId, statusId, estimation, ZonedDateTime.now());
+    }
+
+    private IssueHistory save(Integer issueId, Integer sprintId, Integer statusId, Integer estimation, ZonedDateTime changedAt) {
         IssueHistory history = IssueHistory.builder()
                 .issueId(issueId)
                 .sprintId(sprintId)
                 .statusId(statusId)
                 .estimation(estimation)
-                .changedAt(ZonedDateTime.now())
+                .changedAt(changedAt)
                 .build();
         return issueHistoryRepository.save(history);
     }

@@ -29,6 +29,7 @@ import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.I
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest(classes = TestConfiguration.class)
@@ -120,5 +121,46 @@ public class IssueHistoryServiceTest {
         assertEquals(3, issueHistory.size());
         assertEquals(IN_PROGRESS.getStatusID(), issueHistory.get(2).getStatusId());
         assertEquals(sprint.getId(), issueHistory.get(2).getSprintId());
+    }
+
+    @Test
+    public void findAllForIssuesEverInSprint_returnsWholeHistoryOfSprintIssuesOnlyTest() {
+
+        //given
+        Sprint sprint = sprintRepository.save(createSprintEntity(project, Boolean.FALSE));
+        var inSprint = issueService.createIssue(createDefaultIssue(project.getId()));
+        var neverInSprint = issueService.createIssue(createDefaultIssue(project.getId()));
+        sprintService.addIssueToSprint(inSprint.getIssueID(), sprint.getId());
+        sprintService.deleteIssueFromSprint(sprint.getId(), inSprint.getIssueID());
+
+        //when
+        List<IssueHistory> history = issueHistoryRepository.findAllForIssuesEverInSprint(sprint.getId());
+
+        //then
+        assertEquals(3, history.size()); // create, add to sprint, delete from sprint
+        assertTrue(history.stream().allMatch(h -> h.getIssueId().equals(inSprint.getIssueID())));
+        assertTrue(history.stream().noneMatch(h -> h.getIssueId().equals(neverInSprint.getIssueID())));
+        assertNull(history.get(0).getSprintId());
+        assertEquals(sprint.getId(), history.get(1).getSprintId());
+        assertNull(history.get(2).getSprintId());
+    }
+
+    @Test
+    public void stopSprint_stampsCloseSnapshotWithSprintClosedAtTest() {
+
+        //given
+        Sprint sprint = sprintRepository.save(createSprintEntity(project, Boolean.TRUE));
+        var created = issueService.createIssue(createDefaultIssue(project.getId()));
+        sprintService.addIssueToSprint(created.getIssueID(), sprint.getId());
+
+        //when
+        sprintService.stopSprint(project.getId());
+        List<IssueHistory> issueHistory = issueHistoryRepository.findAllByIssueIdOrderByChangedAtAsc(created.getIssueID());
+        IssueHistory closeSnapshot = issueHistory.get(issueHistory.size() - 1);
+
+        //then
+        assertNull(closeSnapshot.getSprintId());
+        assertTrue(closeSnapshot.getChangedAt().isEqual(sprint.getClosedAt()));
+        assertTrue(sprint.getEndDate().isEqual(sprint.getClosedAt()));
     }
 }

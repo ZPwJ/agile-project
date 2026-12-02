@@ -1,4 +1,4 @@
-# This workflow will build a Java project with Maven, and cache/restore any dependencies to improve the workflow execution time
+# Builds the project, runs the tests and checks the JaCoCo coverage threshold (WNF-3, see docs/coverage.md).
 # For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-java-with-maven
 
 # This workflow uses actions that are not certified by GitHub.
@@ -10,9 +10,10 @@ name: Java CI with Maven
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feature/i1s-7_7-g3" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "feature/i1s-7_7-g3" ]
+  workflow_dispatch:
 
 jobs:
   build:
@@ -27,5 +28,25 @@ jobs:
         java-version: '21'
         distribution: 'temurin'
         cache: maven
-    - name: Build with Maven
-      run: mvn -B package --file pom.xml
+    - name: Build, test and check coverage
+      run: mvn -B verify --file pom.xml
+    - name: Coverage summary
+      if: always()
+      run: |
+        csv=target/site/jacoco/jacoco.csv
+        if [ ! -f "$csv" ]; then
+          echo "JaCoCo report was not generated." >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+        awk -F, 'NR > 1 { missed += $4; covered += $5 }
+          END {
+            printf "### JaCoCo coverage\n\n| Counter | Covered | Total | Coverage | Threshold |\n|---|---|---|---|---|\n"
+            printf "| Instructions | %d | %d | %.2f%% | 75%% |\n", covered, covered + missed, 100 * covered / (covered + missed)
+          }' "$csv" >> "$GITHUB_STEP_SUMMARY"
+    - name: Upload JaCoCo report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: jacoco-report
+        path: target/site/jacoco/
+        if-no-files-found: warn

@@ -1,5 +1,6 @@
 package io.github.student.agile.service;
 
+import io.github.student.agile.exception.definition.InvalidRequestException;
 import io.github.student.agile.builder.IssueBuilder;
 import io.github.student.agile.builder.SprintBuilder;
 import io.github.student.agile.builder.UserBuilder;
@@ -57,6 +58,7 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.IMP
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_PRIORITY_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_TYPE_DOES_NOT_EXISTS;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.NEGATIVE_ESTIMATION;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.NULL_IDENTIFIER;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
@@ -327,6 +329,63 @@ public class IssueServiceTest {
 
         //then
         assertEquals(NULL_IDENTIFIER, exception.getMessage());
+    }
+
+    @Test
+    public void createIssue_rejectsNegativeEstimationTest() {
+
+        //given
+        IssueMRO issueMRO = createDefaultIssue(defaultScrumProject.getId());
+        issueMRO.setEstimation(-1);
+        long issueAmountBefore = issueRepository.count();
+
+        //when
+        Exception exception = assertThrows(InvalidRequestException.class, () -> issueService.createIssue(issueMRO));
+
+        //then
+        assertEquals(NEGATIVE_ESTIMATION, exception.getMessage());
+        assertEquals(issueAmountBefore, issueRepository.count());
+    }
+
+    @Test
+    public void createIssue_acceptsZeroAndMissingEstimationTest() {
+
+        //given
+        IssueMRO zeroEstimation = createDefaultIssue(defaultScrumProject.getId());
+        zeroEstimation.setEstimation(0);
+        IssueMRO missingEstimation = createDefaultIssue(defaultScrumProject.getId());
+        missingEstimation.setEstimation(null);
+
+        //when
+        IssueDTO createdWithZero = issueService.createIssue(zeroEstimation);
+        IssueDTO createdWithoutEstimation = issueService.createIssue(missingEstimation);
+
+        //then
+        assertEquals(0, createdWithZero.getEstimation());
+        assertNull(createdWithoutEstimation.getEstimation());
+    }
+
+    @Test
+    public void updateIssue_rejectsNegativeEstimationTest() {
+
+        //given
+        Issue issueToUpdate = createIssueEntity();
+        issueRepository.save(issueToUpdate);
+        Integer estimationBefore = issueToUpdate.getEstimation();
+
+        IssueMRO updatedIssue = IssueMRO.builder()
+                .issueID(issueToUpdate.getId())
+                .name(OTHER_ISSUE_NAME)
+                .description(OTHER_ISSUE_DESCRIPTION)
+                .estimation(-5)
+                .build();
+
+        //when
+        Exception exception = assertThrows(InvalidRequestException.class, () -> issueService.updateIssue(updatedIssue));
+
+        //then
+        assertEquals(NEGATIVE_ESTIMATION, exception.getMessage());
+        assertEquals(estimationBefore, issueRepository.findById(issueToUpdate.getId()).orElseThrow().getEstimation());
     }
 
     @Test

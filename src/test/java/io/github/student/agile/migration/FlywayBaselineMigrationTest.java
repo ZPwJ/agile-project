@@ -7,6 +7,7 @@ import io.github.student.agile.resource.domain.IssueStatus;
 import io.github.student.agile.resource.domain.IssueType;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.resource.domain.SprintIssueEvent;
 import io.github.student.agile.resource.domain.dictionary.IssuePriorityEnum;
 import io.github.student.agile.resource.domain.dictionary.IssueStatusEnum;
 import io.github.student.agile.resource.domain.dictionary.IssueTypeEnum;
@@ -15,6 +16,7 @@ import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.IssueStatusRepository;
 import io.github.student.agile.resource.repository.IssueTypeRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
+import io.github.student.agile.resource.repository.SprintIssueEventRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
@@ -27,11 +29,15 @@ import java.util.List;
 
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithIssueStatus;
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
+import static io.github.student.agile.builder.SprintIssueEventBuilder.EVENT_ESTIMATION;
+import static io.github.student.agile.builder.SprintIssueEventBuilder.EVENT_OCCURRED_AT;
+import static io.github.student.agile.builder.SprintIssueEventBuilder.createSprintIssueEvent;
 import static io.github.student.agile.builder.SprintBuilder.SPRINT_ENDED_AT;
 import static io.github.student.agile.builder.SprintBuilder.SPRINT_STARTED_AT;
 import static io.github.student.agile.builder.SprintBuilder.createFinishedSprintEntity;
 import static io.github.student.agile.builder.SprintBuilder.createSprintEntity;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
+import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.COMPLETED;
 import static java.lang.Boolean.FALSE;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -64,6 +70,9 @@ class FlywayBaselineMigrationTest {
 
     @Autowired
     private IssueRepository issueRepository;
+
+    @Autowired
+    private SprintIssueEventRepository sprintIssueEventRepository;
 
     @Autowired
     private EntityManager entityManager;
@@ -135,5 +144,22 @@ class FlywayBaselineMigrationTest {
         assertThat(persisted.isFinished()).isTrue();
         assertThat(persisted.getStartedAt().toInstant()).isEqualTo(SPRINT_STARTED_AT.toInstant());
         assertThat(persisted.getEndedAt().toInstant()).isEqualTo(SPRINT_ENDED_AT.toInstant());
+    }
+
+    @Test
+    @DisplayName("given schema created by migrations, when an event refers to a sprint and an issue that do not exist, then it is saved and read back")
+    void shouldReadBackEventWithoutExistingSprintAndIssueWhenSchemaIsCreatedByMigrations() {
+        Integer missingSprintId = -1;
+        Integer missingIssueId = -2;
+        Integer eventId = sprintIssueEventRepository.saveAndFlush(createSprintIssueEvent(missingSprintId, missingIssueId, COMPLETED)).getId();
+        entityManager.clear();
+
+        SprintIssueEvent persisted = sprintIssueEventRepository.findById(eventId).orElseThrow();
+
+        assertThat(persisted.getSprintId()).isEqualTo(missingSprintId);
+        assertThat(persisted.getIssueId()).isEqualTo(missingIssueId);
+        assertThat(persisted.getType()).isEqualTo(COMPLETED);
+        assertThat(persisted.getEstimation()).isEqualTo(EVENT_ESTIMATION);
+        assertThat(persisted.getOccurredAt().toInstant()).isEqualTo(EVENT_OCCURRED_AT.toInstant());
     }
 }

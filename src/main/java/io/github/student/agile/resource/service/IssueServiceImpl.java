@@ -63,6 +63,7 @@ public class IssueServiceImpl implements IssueService{
     private final UserService userService;
     private final IssueDTOMapper issueDTOMapper;
     private final IssueGeneralDTOMapper issueGeneralDTOMapper;
+    private final SprintEventRecorder sprintEventRecorder;
 
     @Override
     public IssueDTO createIssue(IssueMRO issueDTO) {
@@ -153,6 +154,7 @@ public class IssueServiceImpl implements IssueService{
         backlogIssues.remove(issue);
         backlog.setIssues(backlogIssues);
         backlogRepository.save(backlog);
+        sprintEventRecorder.recordRemoved(issue);
         issueRepository.deleteById(issueID);
     }
 
@@ -267,6 +269,13 @@ public class IssueServiceImpl implements IssueService{
         }
         updated.setIssueStatus(newStatus);
         issueRepository.save(updated);
+        if (isDone(newStatus)) {
+            sprintEventRecorder.recordCompleted(updated);
+        }
+    }
+
+    private static boolean isDone(IssueStatus status) {
+        return DONE.getStatusID().equals(status.getId());
     }
 
     private boolean isStatusChangeFlowCorrect(IssueStatus current, IssueStatus changeRequested) {

@@ -1,5 +1,6 @@
 package io.github.student.agile.resource.service;
 
+import io.github.student.agile.exception.definition.SprintNotFoundException;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.SprintChart;
 import io.github.student.agile.resource.domain.SprintChartPoint;
@@ -19,7 +20,6 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
 import static io.github.student.agile.resource.service.SprintChartCalculator.calculateDailyPoints;
 
 @Service
@@ -43,7 +43,7 @@ public class SprintChartServiceImpl implements SprintChartService {
 
     private SprintChart chartOf(Integer sprintId) {
         Sprint sprint = sprintRepository.findById(sprintId)
-                .orElseThrow(() -> new RuntimeException(SPRINT_DOES_NOT_EXISTS));
+                .orElseThrow(SprintNotFoundException::new);
         List<SprintIssueEvent> events = sprintIssueEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(sprintId);
         return new SprintChart(sprintId, !events.isEmpty(), pointsOf(sprint, events));
     }

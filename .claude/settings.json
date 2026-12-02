@@ -3,17 +3,5 @@
     "commit": "",
     "pr": ""
   },
-  "includeCoAuthoredBy": false,
-  "hooks": {
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/log-prompt.mjs\" claude"
-          }
-        ]
-      }
-    ]
-  }
+  "includeCoAuthoredBy": false
 }

@@ -9,7 +9,7 @@ help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
 
 setup: check-java hooks ## pierwszy setup: JDK 21, husky, gh login, test build
-	@gh auth status >/dev/null 2>&1 || echo "⚠ zaloguj gh: gh auth login (potrzebne do tasków i prompt-history)"
+	@gh auth status >/dev/null 2>&1 || echo "⚠ zaloguj gh: gh auth login (potrzebne do tasków)"
 	@chmod +x mvnw scripts/git/*.sh .husky/*
 	@$(MVN) -q -DskipTests package && echo "✔ setup OK"
 

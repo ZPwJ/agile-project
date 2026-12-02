@@ -232,7 +232,7 @@ Stan na 2026-12-02. Kolumna „Task” = issue w `ZPwJ/agile-project`.
 
 | ID | Task | PR | Status | Uwagi |
 |---|---|---|---|---|
-| WF-1 | #229, #230, #231, #235 | #232, #233, #234 | 🟡 | #234 otwarty; #235 bug: zera w raporcie zakończonego sprintu; `SprintReportDTO` w #234 nie ma WF-1.2 (projectId), WF-1.3 (daty), WF-1.4 (**początkowa** liczba zadań, z logu zdarzeń #225), WF-1.8 (suma punktów nieukończonych) |
+| WF-1 | #229, #230, #231, #235 | #232, #233, #234 | 🟡 | #234 otwarty; #235 bug: zera w raporcie zakończonego sprintu; #234 uzupełniony o WF-1.2, WF-1.3, WF-1.4 (z logu zdarzeń #225), WF-1.8 |
 | WF-2 | #230, #231, #248 | #233, #234 | 🟡 | WF-2.A4, WF-2.A6 opis w #248 |
 | WF-3 | #225, #239 | #237 | 🟡 | log zdarzeń zmergowany, endpoint w toku |
 | WF-4 | #225, #239 | #237 | 🟡 | jak WF-3 |

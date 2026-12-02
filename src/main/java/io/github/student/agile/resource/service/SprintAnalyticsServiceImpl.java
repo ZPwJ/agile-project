@@ -4,6 +4,8 @@ import io.github.student.agile.exception.definition.ResourceNotFoundException;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.IssueHistory;
 import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.resource.dto.BurndownDTO;
+import io.github.student.agile.resource.dto.BurndownPointDTO;
 import io.github.student.agile.resource.dto.SprintReportDTO;
 import io.github.student.agile.resource.repository.IssueHistoryRepository;
 import io.github.student.agile.resource.repository.IssueRepository;
@@ -11,7 +13,10 @@ import io.github.student.agile.resource.repository.SprintRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -27,6 +32,8 @@ import static java.util.stream.Collectors.toList;
 @Service
 @RequiredArgsConstructor
 public class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
+    private static final String BURNDOWN_UNIT = "STORY_POINTS";
+
     private final SprintRepository sprintRepository;
     private final IssueRepository issueRepository;
     private final IssueHistoryRepository issueHistoryRepository;
@@ -53,6 +60,67 @@ public class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
                 .collect(partitioningBy(h -> isDone(h, sprintId), mapping(IssueHistory::getEstimation, toList())));
 
         return report(sprint, initialIssueCount, estimationsByDone);
+    }
+
+    @Override
+    public BurndownDTO getSprintBurndown(Integer sprintId) {
+        Sprint sprint = sprintRepository.findById(sprintId).orElseThrow(() -> new ResourceNotFoundException(SPRINT_DOES_NOT_EXISTS));
+
+        ZonedDateTime start = sprint.getStartDate();
+        if (start == null) {   // sprint not started yet - nothing to draw
+            return burndown(new ArrayList<>());
+        }
+
+        ZoneId zone = start.getZone();
+        ZonedDateTime closedAt = sprint.getClosedAt();
+        ZonedDateTime now = closedAt != null ? closedAt : ZonedDateTime.now(zone);
+        LocalDate firstDay = start.toLocalDate();
+        LocalDate lastDay = now.withZoneSameInstant(zone).toLocalDate();
+        if (sprint.getEndDate() != null) {
+            LocalDate endDay = sprint.getEndDate().withZoneSameInstant(zone).toLocalDate();
+            lastDay = endDay.isBefore(lastDay) ? endDay : lastDay;
+        }
+        if (lastDay.isBefore(firstDay)) {
+            lastDay = firstDay;
+        }
+
+        List<IssueHistory> history = issueHistoryRepository.findAllForIssuesEverInSprint(sprintId);
+        List<Issue> current = history.isEmpty() ? issueRepository.findAllBySprint(sprint) : List.of();
+        // sprints without history (data from before V3): scope is constant, completion dates are unknown
+        int flatRemaining = sumEstimation(current.stream().map(Issue::getEstimation).toList());
+
+        List<BurndownPointDTO> points = new ArrayList<>();
+        for (LocalDate day = firstDay; !day.isAfter(lastDay); day = day.plusDays(1)) {
+            int remaining;
+            if (history.isEmpty()) {
+                remaining = flatRemaining;
+            } else {
+                // first point = state at the sprint start, next ones = state at the end of the day (but not after "now")
+                ZonedDateTime moment = day.equals(firstDay) ? start : endOfDay(day, zone, now);
+                remaining = remainingAt(history, sprintId, closedAt, moment);
+            }
+            points.add(BurndownPointDTO.builder().date(day).remaining(remaining).build());
+        }
+        return burndown(points);
+    }
+
+    private BurndownDTO burndown(List<BurndownPointDTO> points) {
+        return BurndownDTO.builder().unit(BURNDOWN_UNIT).points(points).build();
+    }
+
+    // sum of estimations of issues that are in the sprint at the moment and are not done; never below 0
+    private int remainingAt(List<IssueHistory> history, Integer sprintId, ZonedDateTime closedAt, ZonedDateTime moment) {
+        List<Integer> estimations = stateAt(history, moment).stream()
+                .filter(h -> wasInSprintAtEnd(h, sprintId, closedAt))
+                .filter(h -> !isDone(h, sprintId))
+                .map(IssueHistory::getEstimation)
+                .toList();
+        return Math.max(0, sumEstimation(estimations));
+    }
+
+    private ZonedDateTime endOfDay(LocalDate day, ZoneId zone, ZonedDateTime now) {
+        ZonedDateTime end = day.plusDays(1).atStartOfDay(zone).minusNanos(1);
+        return end.isAfter(now) ? now : end;
     }
 
     // sprints without history (data from before V3) are reported from the issues currently in the sprint

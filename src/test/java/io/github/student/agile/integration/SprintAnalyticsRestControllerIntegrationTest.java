@@ -74,4 +74,32 @@ class SprintAnalyticsRestControllerIntegrationTest {
                 .andExpect(jsonPath("$.status", is(400)))
                 .andExpect(jsonPath("$.message", containsString("abc")));
     }
+
+    @Test
+    void sprintBurndown_returns200WithUnitAndPoints() throws Exception {
+        Project project = projectRepository.save(createProjectEntity());
+        Sprint sprint = sprintRepository.save(createSprintEntity(project, Boolean.TRUE));
+        Issue issue = createIssueEntityWithSprint(sprint);
+        issue.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
+        issue.setEstimation(5);
+        issueRepository.save(issue);
+
+        mvc.perform(get("/api/analytics/sprints/{id}/burndown", sprint.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unit", is("STORY_POINTS")))
+                .andExpect(jsonPath("$.points[0].date").isString())
+                .andExpect(jsonPath("$.points[0].remaining", is(5)));
+    }
+
+    @Test
+    void sprintBurndown_unknownSprint_returns404() throws Exception {
+        mvc.perform(get("/api/analytics/sprints/{id}/burndown", -1))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void sprintBurndown_nonNumericId_returns400() throws Exception {
+        mvc.perform(get("/api/analytics/sprints/{id}/burndown", "abc"))
+                .andExpect(status().isBadRequest());
+    }
 }

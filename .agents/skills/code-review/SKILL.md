@@ -48,7 +48,7 @@ Czytaj pełne pliki wokół zmian, nie tylko diff.
 - testy sprawdzają zachowanie, nie implementację
 
 ### 5. Security (blokujące)
-- sekrety / tokeny / hasła w kodzie, configu, prompt-history
+- sekrety / tokeny / hasła w kodzie, configu
 - brak autoryzacji na nowym endpoincie lub zbyt szerokie `permitAll`
 - brak walidacji wejścia (`@Valid`)
 - SQL/JPQL sklejany ze stringów

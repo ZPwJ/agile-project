@@ -21,6 +21,7 @@
 - [Prerequisites](#prerequisites)
 - [Getting Started](#getting-started)
 - [Authentication](#authentication)
+- [Sprint Analytics](#sprint-analytics)
 - [API Documentation](#api-documentation)
 - [Useful URLs](#useful-urls)
 - [Project Structure](#project-structure)
@@ -185,3 +186,46 @@ Database schema and initial dictionary data (`issue_status`, `issue_type`, `issu
 - Hibernate runs with `spring.jpa.hibernate.ddl-auto: validate` (schema changes must be added as new Flyway SQL migrations, e.g. `V2__...`, `V3__...`).
 - For local Docker runs via `compose.yaml`, provide required database and Keycloak credentials in a local `.env` file (ignored by Git).
 - For unit/integration tests running on in-memory H2 (`src/test/resources/application.yml`), Flyway is disabled (`spring.flyway.enabled: false`) and Hibernate uses `create-drop`.
+
+## Sprint Analytics
+
+### Sprint report
+
+`GET /api/analytics/sprints/{sprintId}/report` returns a summary of one sprint:
+
+```json
+{
+  "id": 7,
+  "name": "Sprint 3",
+  "projectId": 1,
+  "startDate": "2026-11-17T09:00:00+01:00",
+  "endDate": "2026-12-01T16:30:00+01:00",
+  "initialIssueCount": 5,
+  "doneCount": 4,
+  "notDoneCount": 2,
+  "velocity": 21,
+  "remainingEstimation": 8
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `initialIssueCount` | issues in the sprint at `startDate` |
+| `doneCount` / `notDoneCount` | issues in the sprint at its end, split by status |
+| `velocity` | sum of estimations of done issues |
+| `remainingEstimation` | sum of estimations of issues not done |
+
+Errors: unknown sprint → `404`, non-numeric id → `400` (body: `status`, `message`, `timestamp`).
+
+### Report rules
+
+- **Done** means status `DONE` only; every other status counts as not done.
+- **Issues without estimation** are counted in `doneCount` / `notDoneCount` but add `0` points.
+- **Source of data:** the report is computed from `issue_history` (every change of an issue's sprint, status or estimation is recorded).
+  - Start state = each issue's latest history entry at or before `startDate`.
+  - End state = latest entry at or before `closedAt` for a closed sprint, or now for an active one.
+- **Closing a sprint** (`stopSprint`) stores its closing moment in `sprint.closed_at`. Unfinished issues moved back to the backlog at that moment still count as `notDone`.
+- **Scope changes during the sprint:** issues added after the start are counted in the result but not in `initialIssueCount`; issues removed before closing are not counted at all.
+- **Estimation changes after closing** do not change the report of a closed sprint (estimations are taken from history at `closedAt`).
+- **Sprints without history** (data from before migration `V3`) are reported from the issues currently assigned to the sprint, and `initialIssueCount` equals their number.
+- **Planned start date:** if `startDate` was set before the sprint was actually started, the start state is taken at that planned date.

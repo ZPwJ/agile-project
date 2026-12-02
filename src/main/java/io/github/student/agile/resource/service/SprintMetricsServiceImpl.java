@@ -56,7 +56,8 @@ public class SprintMetricsServiceImpl implements SprintMetricsService {
     private Optional<Integer> initialIssueCount(Sprint sprint) {
         return Optional.ofNullable(sprint.getStartedAt())
                 .map(startedAt -> Math.toIntExact(
-                        sprintIssueEventRepository.countBySprintIdAndType(sprint.getId(), SCOPE_AT_START)));
+                        sprintIssueEventRepository.countBySprintIdAndType(sprint.getId(), SCOPE_AT_START)))
+                .filter(count -> count > 0);
     }
 
     private static int sumStoryPoints(Collection<Issue> issues) {

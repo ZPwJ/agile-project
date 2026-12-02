@@ -18,6 +18,7 @@ Rules for humans and AI agents (Claude Code, Codex, others). Mandatory. Non-comp
 - Board: https://github.com/orgs/ZPwJ/projects/13
 - Task = issue in `ZPwJ/agile-project` added to project 13. **Task ID = issue number.**
 - Task on the board first, code second. No task, no branch.
+- Requirements: `docs/requirements.md` (IDs `WF-*`, `WNF-*`, `GH-*`, `ODD-*`, `DOC-*`). Every task carries the requirement IDs it covers (label or title). A PR that changes a requirement's state updates the coverage matrix in that file. Requirement without a task = gap → new task.
 - Fields:
   - `Status`: `Todo` → `In Progress` (work started) → `Done` (after merge).
   - `Assignees`: person responsible (also when AI does the work).
@@ -128,6 +129,7 @@ Directory: `.agents/skills/` (Claude sees them via `.claude/skills`).
 ## Pre-PR checklist
 
 - [ ] task on the board, `Status = In Progress`
+- [ ] requirement IDs listed in PR, coverage matrix in `docs/requirements.md` updated
 - [ ] branch name and PR title match the format
 - [ ] `make verify` green
 - [ ] BDD tests for new logic

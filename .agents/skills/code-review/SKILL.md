@@ -23,6 +23,7 @@ Czytaj pełne pliki wokół zmian, nie tylko diff.
 - [ ] body zawiera `Closes #<id>`
 - [ ] zero atrybucji AI (Co-Authored-By AI, „Generated with”, 🤖)
 - [ ] PR dotyczy jednego taska; zmiany niezwiązane → do wydzielenia
+- [ ] PR podaje ID wymagań; kryteria akceptacji tych wymagań z `docs/requirements.md` spełnione albo jawnie odłożone; macierz pokrycia zaktualizowana
 - [ ] CI zielone
 
 ### 2. Poprawność (blokujące)

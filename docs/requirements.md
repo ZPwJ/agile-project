@@ -1,9 +1,9 @@
 # Wymagania projektu i macierz pokrycia
 
 Źródło: „Projekt zaliczeniowy — Moduł analityczny i raportowania sprintów Scrum”, przedmiot „Zaawansowane programowanie w Javie”.
-Dokument dzieli wymagania na punkty z ID i śledzi, który task je realizuje. Treść wymagań jest wierna źródłu, skrócona do listy.
+Dokument dzieli wymagania na punkty z ID i śledzi, który task je realizuje. Treść wymagań jest wierna źródłu, skrócona do listy. W razie rozbieżności wiąże oryginał.
 
-Fragmenty oznaczone `[R]` były uszkodzone w otrzymanej kopii i zostały odtworzone z kontekstu (inne sekcje dokumentu). Do weryfikacji z oryginałem.
+Zespół liczy 5 osób, a źródło zakłada 3–4 — do potwierdzenia z prowadzącym.
 
 ## Jak pilnujemy wymagań
 
@@ -22,8 +22,8 @@ Raport dla wskazanego sprintu zawiera co najmniej:
 
 - WF-1.1 identyfikator sprintu i nazwę, jeśli dostępna;
 - WF-1.2 identyfikator projektu;
-- WF-1.3 datę rozpoczęcia i zakończenia sprintu, jeśli dostępne `[R]`;
-- WF-1.4 liczbę zadań w sprincie;
+- WF-1.3 datę rozpoczęcia i zakończenia sprintu, jeżeli są przechowywane;
+- WF-1.4 **początkową** liczbę zadań w sprincie;
 - WF-1.5 liczbę zadań ukończonych;
 - WF-1.6 liczbę zadań nieukończonych;
 - WF-1.7 sumę estymacji zadań ukończonych (velocity);
@@ -44,8 +44,8 @@ Velocity = suma estymacji zadań ukończonych w sprincie.
 - WF-2.A1 uwzględniane wyłącznie zadania przypisane do sprintu i uznane za ukończone;
 - WF-2.A2 zadania nieukończone nie zwiększają velocity;
 - WF-2.A3 zadanie bez estymacji nie powoduje błędu;
-- WF-2.A4 definicja statusu końcowego jest udokumentowana `[R]`;
-- WF-2.A5 obliczenia przetestowane dla: sprintu bez zadań, sprintu z zadaniami nieukończonymi, zadań bez estymacji `[R]`;
+- WF-2.A4 definicja statusu końcowego jest udokumentowana;
+- WF-2.A5 obliczenie przetestowane dla: sprintu bez zadań, sprintu z zadaniami nieukończonymi, zadań bez estymacji;
 - WF-2.A6 udokumentowane, czy raport używa aktualnych estymacji czy historii; brak historii = opisane ograniczenie.
 
 ### WF-3. Dane do burndown chart
@@ -59,8 +59,8 @@ Uporządkowany zbiór punktów dla sprintu. Punkt zawiera co najmniej:
 Zasady obliczeń:
 
 - WF-3.R1 praca początkowa = suma estymacji zadań w zakresie sprintu na jego początku, o ile dane pozwalają ją ustalić;
-- WF-3.R2 pozostała praca = praca początkowa pomniejszona o estymację zadań ukończonych do danego punktu `[R]`;
-- WF-3.R3 punkty zwracane chronologicznie `[R]`;
+- WF-3.R2 pozostała praca = praca początkowa pomniejszona o estymację zadań ukończonych do danego momentu;
+- WF-3.R3 punkty zwracane chronologicznie;
 - WF-3.R4 brak historii → realistyczna, opisana strategia (historia zmian albo tylko punkty wyliczalne wiarygodnie). Zakaz wymyślonych danych.
 
 Kryteria akceptacji:
@@ -101,7 +101,7 @@ Zestawienie sprintów projektu, dla każdego sprintu co najmniej:
 
 Kryteria akceptacji:
 
-- WF-5.A1 tylko sprinty wskazanego projektu `[R]`;
+- WF-5.A1 sprinty są przypisane do wskazanego projektu;
 - WF-5.A2 stabilna, udokumentowana kolejność (np. od najstarszego);
 - WF-5.A3 sprinty bez ukończonych zadań też w zestawieniu;
 - WF-5.A4 nieistniejący projekt obsłużony wg dokumentacji API.
@@ -123,7 +123,7 @@ Kryteria akceptacji:
 
 ### WF-7. Eksport do CSV
 
-Eksport zestawienia `[R]` do pliku CSV z kolumnami co najmniej:
+Eksport raportu porównującego sprinty (WF-5) do pliku CSV z kolumnami co najmniej:
 
 - WF-7.1 identyfikator projektu;
 - WF-7.2 identyfikator sprintu;
@@ -146,7 +146,7 @@ Kryteria akceptacji:
 ### WNF-1. Integracja z istniejącą aplikacją
 
 - WNF-1.1 rozwiązanie działa w otrzymanej aplikacji Spring Boot, bez osobnej aplikacji;
-- WNF-1.2 zmiany modelu danych odzwierciedlone w migracjach `[R]`;
+- WNF-1.2 zmiany modelu danych odzwierciedlone w migracjach (lub innym mechanizmie aktualizacji schematu);
 - WNF-1.3 nie usuwamy istniejących funkcji bez uzasadnienia w PR.
 
 ### WNF-2. Jakość i czytelność kodu
@@ -160,9 +160,9 @@ Kryteria akceptacji:
 
 ### WNF-3. Testy i pokrycie
 
-- WNF-3.1 pokrycie **≥ 75% instruction coverage** kodu produkcyjnego, mierzone JaCoCo zintegrowanym w projekcie `[R]`;
+- WNF-3.1 pokrycie **≥ 75% instruction coverage** kodu produkcyjnego, mierzone JaCoCo zintegrowanym w projekcie;
 - WNF-3.2 testy logiki obliczeń, przypadków brzegowych, walidacji i endpointów;
-- WNF-3.3 testy jednostkowe i integracyjne `[R]`;
+- WNF-3.3 „wymagane są zarówno testy jednostkowe w zakresie adekwatnym do rozwiązania” — zdanie w źródle urwane; przyjmujemy testy jednostkowe i integracyjne (MockMvc);
 - WNF-3.4 próg nie osiągany testami getterów/setterów;
 - WNF-3.5 wykluczenia z raportu (klasy generowane, konfiguracja) jawnie opisane;
 - WNF-3.6 wszystkie testy przechodzą.
@@ -171,7 +171,7 @@ Kryteria akceptacji:
 
 - WNF-4.1 obliczenia deterministyczne;
 - WNF-4.2 brak estymacji, pusty sprint, brak wyników → wg udokumentowanych reguł;
-- WNF-4.3 raporty nie mieszają danych różnych sprintów/projektów `[R]`;
+- WNF-4.3 raporty nie łączą przypadkowo zadań z różnych sprintów lub projektów;
 - WNF-4.4 zmiana schematu opisana i odtwarzalna przez prowadzącego.
 
 ### WNF-5. Wydajność
@@ -186,8 +186,8 @@ Kryteria akceptacji:
 - WNF-6.1 właściwe metody HTTP i kody statusu;
 - WNF-6.2 czytelne błędy bez stack trace i szczegółów wewnętrznych;
 - WNF-6.3 spójna struktura JSON;
-- WNF-6.4 jednoznaczny, udokumentowany format dat i znaczników czasu (np. ISO-8601) `[R]`;
-- WNF-6.5 jednostki i reguły obliczeń opisane w dokumentacji `[R]`.
+- WNF-6.4 jednoznaczny, udokumentowany format dat i znaczników czasu;
+- WNF-6.5 filtrowanie, sortowanie i reguły obliczeń opisane w dokumentacji.
 
 ### WNF-7. Odtwarzalność
 
@@ -198,7 +198,7 @@ Kryteria akceptacji:
 
 ## Organizacja pracy w GitHub
 
-- GH-1 plan prac i zadania w GitHub Issues/Project, powiązane z ID wymagań, z przypisanymi osobami i zależnościami;
+- GH-1 analiza codebase, plan, zadania w GitHub Issues/Project przypisane do osób, z kolejnością i zależnościami, powiązane z ID wymagań;
 - GH-2 zadania małe i weryfikowalne; zmiany planu odzwierciedlone w GitHub;
 - GH-3 wszystkie zmiany na jednym wspólnym branchu feature (u nas `feature/I1S-7.7-g2`);
 - GH-4 każdy student pracuje na własnych branchach i scala je do brancha feature;
@@ -224,7 +224,7 @@ Do opisania w PR lub dokumentacji:
 - DOC-4 zadania bez estymacji, zmiany zakresu sprintu, brak historii danych;
 - DOC-5 uruchomienie aplikacji i testów;
 - DOC-6 generowanie raportu pokrycia i uzyskany wynik;
-- DOC-7 które wymagania zostały zrealizowane `[R]`.
+- DOC-7 które GitHub Issues zostały zrealizowane.
 
 ## Macierz pokrycia
 
@@ -232,7 +232,7 @@ Stan na 2026-12-02. Kolumna „Task” = issue w `ZPwJ/agile-project`.
 
 | ID | Task | PR | Status | Uwagi |
 |---|---|---|---|---|
-| WF-1 | #229, #230, #231, #235 | #232, #233, #234 | 🟡 | #234 otwarty; #235 bug: zera w raporcie zakończonego sprintu |
+| WF-1 | #229, #230, #231, #235 | #232, #233, #234 | 🟡 | #234 otwarty; #235 bug: zera w raporcie zakończonego sprintu; WF-1.4 wymaga **początkowej** liczby zadań (log zdarzeń #225) |
 | WF-2 | #230, #231, #248 | #233, #234 | 🟡 | WF-2.A4, WF-2.A6 opis w #248 |
 | WF-3 | #225, #239 | #237 | 🟡 | log zdarzeń zmergowany, endpoint w toku |
 | WF-4 | #225, #239 | #237 | 🟡 | jak WF-3 |

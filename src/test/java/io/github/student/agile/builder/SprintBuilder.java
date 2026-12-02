@@ -1,11 +1,13 @@
 package io.github.student.agile.builder;
 
+import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.dto.SprintDTO;
 
 import java.time.ZonedDateTime;
 import java.util.HashSet;
+import java.util.Set;
 
 import static java.lang.Boolean.FALSE;
 import static java.lang.Boolean.TRUE;
@@ -36,6 +38,19 @@ public class SprintBuilder {
                 .sprintIssues(new HashSet<>())
                 .active(active)
                 .build();
+    }
+
+    public static Sprint createSprintEntityStartingAt(Project project, ZonedDateTime startDate) {
+        Sprint sprint = createSprintEntity(project, FALSE);
+        sprint.setStartDate(startDate);
+        return sprint;
+    }
+
+    public static Sprint createSprintEntityWithIssues(Integer id, Set<Issue> issues) {
+        Sprint sprint = createSprintEntity(null, FALSE);
+        sprint.setId(id);
+        sprint.setSprintIssues(issues);
+        return sprint;
     }
 
     public static Sprint createFinishedSprintEntity(Project project) {

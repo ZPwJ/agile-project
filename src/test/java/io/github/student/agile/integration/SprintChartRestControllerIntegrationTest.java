@@ -1,6 +1,7 @@
 package io.github.student.agile.integration;
 
 import io.github.student.agile.config.TestConfiguration;
+import io.github.student.agile.exception.handler.ApiExceptionHandler;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.repository.ProjectRepository;
@@ -17,6 +18,7 @@ import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabas
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.ZonedDateTime;
@@ -25,6 +27,7 @@ import java.util.List;
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
 import static io.github.student.agile.builder.SprintBuilder.createSprintEntity;
 import static io.github.student.agile.builder.SprintIssueEventBuilder.createSprintIssueEvent;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.ADDED;
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.COMPLETED;
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.SCOPE_AT_START;
@@ -39,12 +42,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 @AutoConfigureMockMvc
 @AutoConfigureTestDatabase
+@Import(ApiExceptionHandler.class)
 @EnableAutoConfiguration(exclude = SecurityAutoConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, classes = {TestConfiguration.class})
 class SprintChartRestControllerIntegrationTest {
 
     private static final String BURNDOWN_URL = "/api/sprints/{id}/burndown";
     private static final String BURNUP_URL = "/api/sprints/{id}/burnup";
+    private static final int NOT_EXISTING_SPRINT_ID = -1;
     private static final ZonedDateTime STARTED_AT = ZonedDateTime.parse("2026-01-01T09:00:00Z");
     private static final ZonedDateTime ENDED_AT = ZonedDateTime.parse("2026-01-03T17:00:00Z");
 
@@ -101,6 +106,28 @@ class SprintChartRestControllerIntegrationTest {
         response.andExpect(status().isOk())
                 .andExpect(jsonPath("$.historyAvailable", is(false)))
                 .andExpect(jsonPath("$.points[*].totalScope", contains(0, 0, 0)));
+    }
+
+    @Test
+    @DisplayName("given no sprint with given id, when requesting burndown chart, then 404 with readable error is returned")
+    void shouldReturnNotFoundWhenRequestingBurndownOfNonExistentSprint() throws Exception {
+
+        var response = mvc.perform(get(BURNDOWN_URL, NOT_EXISTING_SPRINT_ID));
+
+        response.andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status", is(404)))
+                .andExpect(jsonPath("$.detail", is(SPRINT_DOES_NOT_EXISTS)));
+    }
+
+    @Test
+    @DisplayName("given no sprint with given id, when requesting burnup chart, then 404 with readable error is returned")
+    void shouldReturnNotFoundWhenRequestingBurnupOfNonExistentSprint() throws Exception {
+
+        var response = mvc.perform(get(BURNUP_URL, NOT_EXISTING_SPRINT_ID));
+
+        response.andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status", is(404)))
+                .andExpect(jsonPath("$.detail", is(SPRINT_DOES_NOT_EXISTS)));
     }
 
     private Sprint givenFinishedSprintWithEvents() {

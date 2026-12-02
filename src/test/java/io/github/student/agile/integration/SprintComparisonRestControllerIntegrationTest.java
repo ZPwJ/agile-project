@@ -1,0 +1,211 @@
+package io.github.student.agile.integration;
+
+import io.github.student.agile.config.TestConfiguration;
+import io.github.student.agile.resource.domain.Issue;
+import io.github.student.agile.resource.domain.Project;
+import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.resource.domain.SprintIssueEvent;
+import io.github.student.agile.resource.domain.dictionary.SprintEventType;
+import io.github.student.agile.resource.repository.IssueRepository;
+import io.github.student.agile.resource.repository.IssueStatusRepository;
+import io.github.student.agile.resource.repository.ProjectRepository;
+import io.github.student.agile.resource.repository.SprintIssueEventRepository;
+import io.github.student.agile.resource.repository.SprintRepository;
+import io.github.student.agile.resource.service.UserService;
+import jakarta.persistence.EntityManager;
+import jakarta.transaction.Transactional;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.time.ZonedDateTime;
+import java.util.HashSet;
+
+import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
+import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
+import static io.github.student.agile.resource.domain.dictionary.SprintEventType.ADDED;
+import static io.github.student.agile.resource.domain.dictionary.SprintEventType.COMPLETED;
+import static io.github.student.agile.resource.domain.dictionary.SprintEventType.SCOPE_AT_START;
+import static java.lang.Boolean.FALSE;
+import static java.lang.Boolean.TRUE;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * {@code GET /api/analytics/projects/{projectId}/sprints} end to end: real service, metrics calculator,
+ * repositories (H2) and {@code ApiExceptionHandler}. Data is created directly through the repositories.
+ */
+@Transactional
+@EnableJpaAuditing
+@AutoConfigureMockMvc
+@AutoConfigureTestDatabase
+@EnableAutoConfiguration(exclude = SecurityAutoConfiguration.class)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, classes = {TestConfiguration.class})
+class SprintComparisonRestControllerIntegrationTest {
+
+    private static final String URL = "/api/analytics/projects/{projectId}/sprints";
+    private static final int NON_EXISTING_ID = 999_999;
+    private static final ZonedDateTime DAY_1 = ZonedDateTime.parse("2026-11-02T09:00:00Z");
+    private static final ZonedDateTime DAY_2 = ZonedDateTime.parse("2026-11-16T17:30:00Z");
+    private static final ZonedDateTime DAY_3 = ZonedDateTime.parse("2026-11-30T09:00:00Z");
+
+    @Autowired
+    private MockMvc mvc;
+
+    @MockBean
+    private UserService userService;
+
+    @Autowired
+    private ProjectRepository projectRepository;
+
+    @Autowired
+    private SprintRepository sprintRepository;
+
+    @Autowired
+    private SprintIssueEventRepository eventRepository;
+
+    @Autowired
+    private IssueRepository issueRepository;
+
+    @Autowired
+    private IssueStatusRepository issueStatusRepository;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @Test
+    @WithMockUser
+    void projectWithSprints_returns200WithRowsOfThisProjectOnly_oldestSprintFirst() throws Exception {
+        // given: sprints are saved in the reverse of the expected order, so ids do not decide
+        Project project = projectRepository.save(createProjectEntity());
+
+        // not started, planned: one current TO_DO issue (3 SP), no history
+        Sprint planned = sprintRepository.save(sprint(project, "Sprint 3", null, DAY_3, null, FALSE, FALSE));
+        issueRepository.save(Issue.builder()
+                .name("Planned issue")
+                .estimation(3)
+                .sprint(planned)
+                .issueStatus(issueStatusRepository.getReferenceById(TO_DO.getStatusID()))
+                .build());
+
+        // active: A (8 SP) at start and completed, B (no estimation) added later
+        Sprint active = sprintRepository.save(sprint(project, "Sprint 2", DAY_2, DAY_2, null, TRUE, FALSE));
+        event(active, 21, SCOPE_AT_START, 8, DAY_2);
+        event(active, 22, ADDED, null, DAY_2.plusHours(1));
+        event(active, 21, COMPLETED, 8, DAY_2.plusDays(1));
+
+        // finished: A (3 SP) and B (2 SP) completed, C (5 SP) not; issues were unassigned on stop
+        Sprint finished = sprintRepository.save(sprint(project, "Sprint 1", DAY_1, DAY_1, DAY_2, FALSE, TRUE));
+        event(finished, 11, SCOPE_AT_START, 3, DAY_1);
+        event(finished, 12, SCOPE_AT_START, 2, DAY_1);
+        event(finished, 13, SCOPE_AT_START, 5, DAY_1);
+        event(finished, 11, COMPLETED, 3, DAY_1.plusDays(3));
+        event(finished, 12, COMPLETED, 2, DAY_1.plusDays(5));
+
+        // another project with an even older sprint: must not appear
+        Project otherProject = projectRepository.save(createProjectEntity());
+        Sprint foreign = sprintRepository.save(sprint(otherProject, "Foreign sprint",
+                DAY_1.minusDays(30), null, DAY_1.minusDays(16), FALSE, TRUE));
+        event(foreign, 99, SCOPE_AT_START, 13, DAY_1.minusDays(30));
+
+        entityManager.flush();
+        entityManager.clear();
+
+        // when / then
+        mvc.perform(get(URL, project.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(3)))
+                .andExpect(jsonPath("$[*].sprintId", contains(finished.getId(), active.getId(), planned.getId())))
+                .andExpect(jsonPath("$[*].projectId", contains(project.getId(), project.getId(), project.getId())))
+
+                .andExpect(jsonPath("$[0].sprintName", is("Sprint 1")))
+                .andExpect(jsonPath("$[0].startDate", is("2026-11-02T09:00:00Z")))
+                .andExpect(jsonPath("$[0].endDate", is("2026-11-16T17:30:00Z")))
+                .andExpect(jsonPath("$[0].completedIssueCount", is(2)))
+                .andExpect(jsonPath("$[0].uncompletedIssueCount", is(1)))
+                .andExpect(jsonPath("$[0].velocity", is(5)))
+
+                .andExpect(jsonPath("$[1].sprintName", is("Sprint 2")))
+                .andExpect(jsonPath("$[1].startDate", is("2026-11-16T17:30:00Z")))
+                .andExpect(jsonPath("$[1].endDate", nullValue()))
+                .andExpect(jsonPath("$[1].completedIssueCount", is(1)))
+                .andExpect(jsonPath("$[1].uncompletedIssueCount", is(1)))
+                .andExpect(jsonPath("$[1].velocity", is(8)))
+
+                .andExpect(jsonPath("$[2].sprintName", is("Sprint 3")))
+                .andExpect(jsonPath("$[2].startDate", nullValue()))
+                .andExpect(jsonPath("$[2].endDate", nullValue()))
+                .andExpect(jsonPath("$[2].completedIssueCount", is(0)))
+                .andExpect(jsonPath("$[2].uncompletedIssueCount", is(1)))
+                .andExpect(jsonPath("$[2].velocity", is(0)));
+    }
+
+    @Test
+    @WithMockUser
+    void projectWithoutSprints_returns200WithEmptyList() throws Exception {
+        Project project = projectRepository.save(createProjectEntity());
+
+        mvc.perform(get(URL, project.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    @WithMockUser
+    void nonExistingProject_returns404() throws Exception {
+        mvc.perform(get(URL, NON_EXISTING_ID))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status", is(404)))
+                .andExpect(jsonPath("$.error", is("Not Found")))
+                .andExpect(jsonPath("$.message", is(PROJECT_DOES_NOT_EXISTS)))
+                .andExpect(jsonPath("$.path", is("/api/analytics/projects/" + NON_EXISTING_ID + "/sprints")));
+    }
+
+    @Test
+    @WithMockUser
+    void nonNumericProjectId_returns400() throws Exception {
+        mvc.perform(get(URL, "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(jsonPath("$.error", is("Bad Request")))
+                .andExpect(jsonPath("$.path", is("/api/analytics/projects/abc/sprints")));
+    }
+
+    private static Sprint sprint(Project project, String name, ZonedDateTime startedAt, ZonedDateTime startDate,
+                                 ZonedDateTime endDate, Boolean active, Boolean done) {
+        return Sprint.builder()
+                .name(name)
+                .project(project)
+                .startedAt(startedAt)
+                .startDate(startDate)
+                .endDate(endDate)
+                .active(active)
+                .isDone(done)
+                .sprintIssues(new HashSet<>())
+                .build();
+    }
+
+    private void event(Sprint sprint, int issueId, SprintEventType type, Integer estimation, ZonedDateTime occurredAt) {
+        eventRepository.save(SprintIssueEvent.builder()
+                .sprint(sprint)
+                .issueId(issueId)
+                .eventType(type)
+                .estimation(estimation)
+                .occurredAt(occurredAt)
+                .build());
+    }
+}

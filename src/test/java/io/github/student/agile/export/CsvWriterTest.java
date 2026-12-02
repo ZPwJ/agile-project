@@ -3,6 +3,7 @@ package io.github.student.agile.export;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -61,6 +62,26 @@ class CsvWriterTest {
         String csv = csvWriter.write(HEADERS, rows);
 
         assertThat(csv).isEqualTo("Name,Points\r\n\"First line\nSecond line\",1\r\n");
+    }
+
+    @Test
+    @DisplayName("given a cell containing comma, quote and new line at once, when writing csv, then quotes the whole cell and doubles the inner quotes")
+    void shouldQuoteWholeCellAndDoubleInnerQuotesWhenValueContainsCommaQuoteAndNewLine() {
+        List<List<Object>> rows = List.of(List.of("Login, \"fast\"\nlogout", 3));
+
+        String csv = csvWriter.write(HEADERS, rows);
+
+        assertThat(csv).isEqualTo("Name,Points\r\n\"Login, \"\"fast\"\"\nlogout\",3\r\n");
+    }
+
+    @Test
+    @DisplayName("given a row with a null cell, when writing csv, then writes an empty field keeping the column separator")
+    void shouldWriteEmptyFieldWhenCellIsNull() {
+        List<List<Object>> rows = List.of(Arrays.asList(null, 5));
+
+        String csv = csvWriter.write(HEADERS, rows);
+
+        assertThat(csv).isEqualTo("Name,Points\r\n,5\r\n");
     }
 
     @Test

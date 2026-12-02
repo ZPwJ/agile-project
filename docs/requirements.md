@@ -233,7 +233,7 @@ Stan na 2026-12-02. Kolumna „Task” = issue w `ZPwJ/agile-project`.
 | ID | Task | PR | Status | Uwagi |
 |---|---|---|---|---|
 | WF-1 | #229, #230, #231, #235 | #232, #233, #234 | 🟡 | #234 otwarty; #235 bug: zera w raporcie zakończonego sprintu |
-| WF-2 | #230, #231 | #233, #234 | 🟡 | WF-2.A4, WF-2.A6 wymagają opisu → DOC |
+| WF-2 | #230, #231, #248 | #233, #234 | 🟡 | WF-2.A4, WF-2.A6 opis w #248 |
 | WF-3 | #225, #239 | #237 | 🟡 | log zdarzeń zmergowany, endpoint w toku |
 | WF-4 | #225, #239 | #237 | 🟡 | jak WF-3 |
 | WF-5 | #241 | — | 🟡 | |
@@ -241,17 +241,17 @@ Stan na 2026-12-02. Kolumna „Task” = issue w `ZPwJ/agile-project`.
 | WF-7 | #243, #244 | — | 🟡 | #243 ma commity na branchu, brak PR |
 | WNF-1 | #218, #223 | #224, #226 | 🟡 | Flyway V1–V3; każda zmiana modelu = nowa migracja |
 | WNF-2 | #229 | #232 | 🟡 | pilnowane w review (`code-review`) |
-| WNF-3 | — | — | ❌ | JaCoCo generuje raport, **brak reguły `check` 75%** i opisu wykluczeń |
+| WNF-3 | #246 | — | ⬜ | JaCoCo generuje raport, brak reguły `check` 75% i opisu wykluczeń |
 | WNF-4 | #222, #223, #235 | #226 | 🟡 | |
-| WNF-5 | #241 | — | 🟡 | sprawdzać N+1 w każdym endpoincie analityki |
-| WNF-6 | #229, #236 | #232 | 🟡 | #236 IDOR; format dat i jednostki → DOC |
-| WNF-7 | #245 | — | 🟡 | README ma uruchomienie; brak dokumentacji API analityki |
+| WNF-5 | #241, #247 | — | 🟡 | sprawdzać N+1 w każdym endpoincie analityki; dane demo #247 |
+| WNF-6 | #229, #236, #248 | #232 | 🟡 | #236 IDOR; format dat i jednostki w #248 |
+| WNF-7 | #245, #247, #248 | — | 🟡 | README ma uruchomienie; dokumentacja API analityki w #248 |
 | GH-1, GH-2 | #245 | — | 🟡 | tablica Project 13, etykiety WF/WNF |
 | GH-3, GH-4 | — | — | 🟡 | trzymane przez hooki i branch protection |
-| GH-5 | — | — | 🟡 | na bazie: piotr, czarek; poza bazą: kacper (#241), michal (#239), bartek (#243) |
+| GH-5 | #249 | — | 🟡 | na bazie: piotr, czarek; poza bazą: kacper (#241), michal (#239), bartek (#243) |
 | GH-6, GH-7 | — | — | 🟡 | ciągłe |
-| ODD-1…ODD-5 | — | — | ❌ | brak taska na końcowy PR, bundle i Moodle |
-| DOC-1…DOC-7 | — | — | ❌ | brak taska na dokumentację reguł obliczeń i API |
+| ODD-1…ODD-5 | #249 | — | ⬜ | końcowy PR, bundle, Moodle |
+| DOC-1…DOC-7 | #248 | — | ⬜ | |
 
 ## Definition of Done
 

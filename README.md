@@ -20,6 +20,7 @@
 - [Technology Stack](#technology-stack)
 - [Prerequisites](#prerequisites)
 - [Getting Started](#getting-started)
+- [Sprint Analytics](#sprint-analytics)
 - [Authentication](#authentication)
 - [API Documentation](#api-documentation)
 - [Useful URLs](#useful-urls)
@@ -153,6 +154,10 @@ docker compose -f compose.yaml down -v
 ```
 
 **Warning:** The `-v` option removes associated volumes and can permanently delete locally stored database data.
+
+## Sprint Analytics
+
+Sprint reports, burndown and burnup data, sprint comparison and CSV export are specified in [docs/analytics.md](docs/analytics.md) (in Polish): domain rules, calculation rules and the API contract. The endpoints described there are being implemented.
 
 ## Authentication
 

@@ -2,6 +2,7 @@ package io.github.student.agile.repository;
 
 import io.github.student.agile.config.TestConfiguration;
 import io.github.student.agile.resource.analytics.SprintIssueState;
+import io.github.student.agile.resource.analytics.SprintIssueStateRow;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
@@ -86,6 +87,32 @@ class IssueRepositoryTest {
     @Test
     void findStatesBySprintId_sprintWithoutIssues_returnsEmptyList() {
         assertThat(issueRepository.findStatesBySprintId(sprint.getId())).isEmpty();
+    }
+
+    @Test
+    void findStatesBySprintIdIn_returnsStatesWithSprintIdOfGivenSprintsOnly() {
+        // given
+        Sprint notRequested = createSprintEntity(sprint.getProject(), FALSE);
+        notRequested.setName("Not requested sprint");
+        notRequested = sprintRepository.save(notRequested);
+
+        issueRepository.save(issue(sprint, DONE.getStatusID(), 3));
+        issueRepository.save(issue(sprint, null, null));
+        issueRepository.save(issue(otherSprint, IN_PROGRESS.getStatusID(), 5));
+        issueRepository.save(issue(notRequested, DONE.getStatusID(), 8));
+        issueRepository.save(issue(null, DONE.getStatusID(), 13));
+        entityManager.flush();
+        entityManager.clear();
+
+        // when
+        List<SprintIssueStateRow> result = issueRepository.findStatesBySprintIdIn(
+                List.of(sprint.getId(), otherSprint.getId()));
+
+        // then: an issue without a status or estimation is not dropped by the join
+        assertThat(result).containsExactlyInAnyOrder(
+                new SprintIssueStateRow(sprint.getId(), DONE.getStatusID(), 3),
+                new SprintIssueStateRow(sprint.getId(), null, null),
+                new SprintIssueStateRow(otherSprint.getId(), IN_PROGRESS.getStatusID(), 5));
     }
 
     private Issue issue(Sprint issueSprint, Integer statusId, Integer estimation) {

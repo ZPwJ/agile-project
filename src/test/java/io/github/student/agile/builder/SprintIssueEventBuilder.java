@@ -23,8 +23,13 @@ public class SprintIssueEventBuilder {
 
     public static SprintIssueEvent createSprintIssueEvent(Integer issueId, SprintIssueEventType type,
                                                           Integer estimation, ZonedDateTime occurredAt) {
+        return createSprintIssueEvent(EVENT_SPRINT_ID, issueId, type, estimation, occurredAt);
+    }
+
+    public static SprintIssueEvent createSprintIssueEvent(Integer sprintId, Integer issueId, SprintIssueEventType type,
+                                                          Integer estimation, ZonedDateTime occurredAt) {
         return SprintIssueEvent.builder()
-                .sprintId(EVENT_SPRINT_ID)
+                .sprintId(sprintId)
                 .issueId(issueId)
                 .type(type)
                 .estimation(estimation)

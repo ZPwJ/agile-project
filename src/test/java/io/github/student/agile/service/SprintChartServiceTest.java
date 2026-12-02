@@ -1,5 +1,6 @@
 package io.github.student.agile.service;
 
+import io.github.student.agile.exception.definition.SprintNotFoundException;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.SprintIssueEvent;
 import io.github.student.agile.resource.dto.BurndownChartDTO;
@@ -64,13 +65,13 @@ class SprintChartServiceTest {
     }
 
     @Test
-    @DisplayName("given non-existent sprint, when getting burndown chart, then throws sprint does not exist error")
-    void shouldThrowWhenSprintDoesNotExist() {
+    @DisplayName("given non-existent sprint, when getting burndown chart, then throws sprint not found exception")
+    void shouldThrowSprintNotFoundWhenSprintDoesNotExist() {
         when(sprintRepository.findById(SPRINT_ID)).thenReturn(Optional.empty());
 
         Throwable thrown = catchThrowable(() -> sprintChartService.getBurndownChart(SPRINT_ID));
 
-        assertThat(thrown).hasMessage(SPRINT_DOES_NOT_EXISTS);
+        assertThat(thrown).isInstanceOf(SprintNotFoundException.class).hasMessage(SPRINT_DOES_NOT_EXISTS);
     }
 
     @Test

@@ -8,6 +8,7 @@ import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.IssueStatusRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
+import io.github.student.agile.resource.repository.SprintIssueEventRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
 import io.github.student.agile.resource.service.UserService;
 import jakarta.transaction.Transactional;
@@ -24,14 +25,19 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithIssueStatus;
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
+import static io.github.student.agile.builder.SprintBuilder.createFinishedSprintEntity;
 import static io.github.student.agile.builder.SprintBuilder.createSprintEntity;
+import static io.github.student.agile.builder.SprintIssueEventBuilder.createSprintIssueEvent;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
+import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.ADDED;
+import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.SCOPE_AT_START;
 import static java.lang.Boolean.TRUE;
 import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -48,6 +54,9 @@ class SprintReportRestControllerIntegrationTest {
 
     private static final String SPRINT_REPORT_URL = "/api/sprints/{id}/report";
     private static final int NOT_EXISTING_SPRINT_ID = -1;
+    private static final int FIRST_ISSUE_ID = 101;
+    private static final int SECOND_ISSUE_ID = 102;
+    private static final int THIRD_ISSUE_ID = 103;
 
     @Autowired
     private MockMvc mvc;
@@ -67,6 +76,9 @@ class SprintReportRestControllerIntegrationTest {
     @Autowired
     private IssueStatusRepository issueStatusRepository;
 
+    @Autowired
+    private SprintIssueEventRepository sprintIssueEventRepository;
+
     @Test
     @DisplayName("given sprint with done and unfinished issues, when requesting sprint report, then report with velocity is returned")
     void shouldReturnSprintReportWhenSprintExists() throws Exception {
@@ -76,10 +88,25 @@ class SprintReportRestControllerIntegrationTest {
 
         response.andExpect(status().isOk())
                 .andExpect(jsonPath("$.sprintId", is(sprint.getId())))
+                .andExpect(jsonPath("$.projectId", is(sprint.getProject().getId())))
                 .andExpect(jsonPath("$.completedIssues", is(1)))
                 .andExpect(jsonPath("$.uncompletedIssues", is(1)))
                 .andExpect(jsonPath("$.totalStoryPoints", is(26)))
-                .andExpect(jsonPath("$.velocity", is(13)));
+                .andExpect(jsonPath("$.velocity", is(13)))
+                .andExpect(jsonPath("$.uncompletedStoryPoints", is(13)));
+    }
+
+    @Test
+    @DisplayName("given finished sprint with scope recorded at start, when requesting sprint report, then report contains start and end dates and initial issue count")
+    void shouldReturnDatesAndInitialIssueCountWhenSprintWasStarted() throws Exception {
+        Sprint sprint = givenFinishedSprintWithTwoIssuesInScopeAtStart();
+
+        var response = mvc.perform(get(SPRINT_REPORT_URL, sprint.getId()));
+
+        response.andExpect(status().isOk())
+                .andExpect(jsonPath("$.startedAt", is("2026-01-01T09:00:00Z")))
+                .andExpect(jsonPath("$.endedAt", is("2026-01-14T17:00:00Z")))
+                .andExpect(jsonPath("$.initialIssues", is(2)));
     }
 
     @Test
@@ -100,6 +127,16 @@ class SprintReportRestControllerIntegrationTest {
                 issueInSprint(sprint, DONE.getStatusID()),
                 issueInSprint(sprint, TO_DO.getStatusID()));
         sprint.setSprintIssues(new HashSet<>(issueRepository.saveAll(issues)));
+        return sprint;
+    }
+
+    private Sprint givenFinishedSprintWithTwoIssuesInScopeAtStart() {
+        Project project = projectRepository.save(createProjectEntity());
+        Sprint sprint = sprintRepository.save(createFinishedSprintEntity(project));
+        sprintIssueEventRepository.saveAll(List.of(
+                createSprintIssueEvent(sprint.getId(), FIRST_ISSUE_ID, SCOPE_AT_START),
+                createSprintIssueEvent(sprint.getId(), SECOND_ISSUE_ID, SCOPE_AT_START),
+                createSprintIssueEvent(sprint.getId(), THIRD_ISSUE_ID, ADDED)));
         return sprint;
     }
 

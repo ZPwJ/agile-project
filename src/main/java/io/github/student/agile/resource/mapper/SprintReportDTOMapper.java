@@ -8,13 +8,18 @@ import org.springframework.stereotype.Component;
 @Component
 public class SprintReportDTOMapper {
 
-    public SprintReportDTO map(Sprint sprint, SprintMetrics metrics) {
+    public SprintReportDTO map(Sprint sprint, SprintMetrics metrics, Integer initialIssues) {
         return new SprintReportDTO(
                 sprint.getId(),
                 sprint.getName(),
+                sprint.getProject().getId(),
+                sprint.getStartedAt(),
+                sprint.getEndedAt(),
+                initialIssues,
                 metrics.completedIssues(),
                 metrics.uncompletedIssues(),
                 metrics.totalStoryPoints(),
-                metrics.velocity());
+                metrics.velocity(),
+                metrics.uncompletedStoryPoints());
     }
 }

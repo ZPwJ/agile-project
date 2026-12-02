@@ -7,6 +7,7 @@ import java.time.ZonedDateTime;
 
 public class SprintIssueEventBuilder {
 
+    public static final Integer EVENT_SPRINT_ID = 1;
     public static final Integer EVENT_ESTIMATION = 8;
     public static final ZonedDateTime EVENT_OCCURRED_AT = ZonedDateTime.parse("2026-01-02T12:00:00Z");
 
@@ -17,6 +18,17 @@ public class SprintIssueEventBuilder {
                 .type(type)
                 .estimation(EVENT_ESTIMATION)
                 .occurredAt(EVENT_OCCURRED_AT)
+                .build();
+    }
+
+    public static SprintIssueEvent createSprintIssueEvent(Integer issueId, SprintIssueEventType type,
+                                                          Integer estimation, ZonedDateTime occurredAt) {
+        return SprintIssueEvent.builder()
+                .sprintId(EVENT_SPRINT_ID)
+                .issueId(issueId)
+                .type(type)
+                .estimation(estimation)
+                .occurredAt(occurredAt)
                 .build();
     }
 }

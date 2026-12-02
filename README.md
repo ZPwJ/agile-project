@@ -24,9 +24,10 @@
   - [Prerequisites](#prerequisites)
   - [Getting Started](#getting-started)
     - [1. Clone the repository](#1-clone-the-repository)
-    - [2. Start the application](#2-start-the-application)
-    - [3. Verify the services](#3-verify-the-services)
-    - [4. Stop the application](#4-stop-the-application)
+    - [2. Create the `.env` file](#2-create-the-env-file)
+    - [3. Start the application](#3-start-the-application)
+    - [4. Verify the services](#4-verify-the-services)
+    - [5. Stop the application](#5-stop-the-application)
   - [Code coverage (JaCoCo)](#code-coverage-jacoco)
   - [Sprint Analytics](#sprint-analytics)
     - [Metric rules (WF-2)](#metric-rules-wf-2)
@@ -38,6 +39,7 @@
     - [Sprint comparison, date filter and CSV export (WF-5, WF-6, WF-7)](#sprint-comparison-date-filter-and-csv-export-wf-5-wf-6-wf-7)
     - [Shared analytics conventions](#shared-analytics-conventions)
     - [Analytics endpoints](#analytics-endpoints)
+    - [Demo data and manual tests](#demo-data-and-manual-tests)
   - [Authentication](#authentication)
     - [Realm configuration](#realm-configuration)
     - [Sample accounts](#sample-accounts)
@@ -127,7 +129,18 @@ cd agile-project
 
 Replace `<repository-url>` with the URL of your Git repository.
 
-### 2. Start the application
+### 2. Create the `.env` file
+
+Docker Compose reads the database passwords and the Keycloak client secret from `.env`, which is not
+committed. Copy the template with local development values:
+
+```bash
+cp .env.example .env
+```
+
+`AUTH_SERVER_CLIENT_SECRET` must stay equal to the client secret in `infrastructure/auth-server/realm-export.json`.
+
+### 3. Start the application
 
 Run the following command from the repository root:
 
@@ -136,6 +149,14 @@ docker compose -f compose.yaml up --build
 ```
 
 Docker Compose builds and starts the application services and their database containers.
+On start the application loads the issue dictionaries (`data-prod.sql`) and, with the default
+`demo` profile, the demo project described in [Demo data](#demo-data-and-manual-tests).
+
+To start only the API with its dependencies (without SonarQube):
+
+```bash
+docker compose -f compose.yaml up --build agile-server
+```
 
 To run the stack in the background:
 
@@ -143,7 +164,7 @@ To run the stack in the background:
 docker compose -f compose.yaml up --build -d
 ```
 
-### 3. Verify the services
+### 4. Verify the services
 
 Once the services have started, the main endpoints are:
 
@@ -151,12 +172,12 @@ Once the services have started, the main endpoints are:
 |---|---|
 | Resource server | [http://localhost:8081](http://localhost:8081) |
 | Authentication server | [http://localhost:8080](http://localhost:8080) |
-| OpenAPI UI | [http://localhost:8081/docs.html](http://localhost:8081/docs.html) |
+| OpenAPI UI | [http://localhost:8081/swagger-ui/index.html](http://localhost:8081/swagger-ui/index.html) |
 | OpenAPI specification | [http://localhost:8081/api-docs](http://localhost:8081/api-docs) |
 
 The API may require authentication for protected endpoints.
 
-### 4. Stop the application
+### 5. Stop the application
 
 ```bash
 docker compose -f compose.yaml down
@@ -368,6 +389,46 @@ Unit tests:
 Tests: `mvn test` runs the unit tests and `SprintAnalyticsIntegrationTest` (MockMvc, all endpoints
 above including 400/404 cases); `mvn clean verify` additionally enforces JaCoCo coverage.
 
+### Demo data and manual tests
+
+The `demo` Spring profile (on by default in `compose.yaml`) loads `src/main/resources/data-demo.sql`
+after the dictionaries. It creates project **1001 "Demo Shop"** owned by `admin@agile.local`, with
+`developer@agile.local` as a member, 21 issues and four sprints. Dates are relative to the day the
+data is first loaded, so the active sprint always covers today.
+
+| Sprint | Status | Issues | Expected report |
+|---|---|---|---|
+| 1001 Sprint 1 - Catalog | DONE (14 days) | 4 DONE, 1 moved back to the backlog | velocity 21, incomplete 1 issue / 3 SP |
+| 1002 Sprint 2 - Cart | DONE (14 days) | 5 DONE, 2 moved to Sprint 3 | velocity 23, incomplete 2 issues / 8 SP |
+| 1003 Sprint 3 - Checkout | ACTIVE | 3 DONE, 4 in TO_DO / IN_PROGRESS / CODE_REVIEW / IN_TESTS | velocity 16 of 31 SP |
+| 1004 Sprint 4 - Accounts | PLANNED, no start date | 2 TO_DO | velocity 0, empty charts |
+
+Three more issues stay in the product backlog; one of them has no estimation and counts as 0 SP.
+The data uses fixed IDs from 1001 and `ON CONFLICT DO NOTHING`, so a restart keeps it unchanged, and the
+sequences are moved to 1100 so entities created through the API get new IDs. To load fresh dates, run
+`docker compose down -v`. To start without demo data, set `SPRING_PROFILES_ACTIVE=prod` in `.env`.
+
+Manual test with `curl` (the same works in the OpenAPI UI with the **Authorize** button):
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:8080/realms/agile-project/protocol/openid-connect/token \
+  -d grant_type=password -d client_id=agile-project-server -d client_secret=agile-project-secret \
+  -d username=admin@agile.local -d password=admin123 | sed -E 's/.*"access_token":"([^"]+)".*/\1/')
+AUTH="Authorization: Bearer $TOKEN"
+
+curl -s -H "$AUTH" http://localhost:8081/api/analytics/sprints/1001/report     # velocity 21
+curl -s -H "$AUTH" http://localhost:8081/api/analytics/sprints/1001/burndown   # 24 SP down to 3 SP
+curl -s -H "$AUTH" http://localhost:8081/api/analytics/sprints/1002/burnup     # 0 up to 23 SP
+curl -s -H "$AUTH" "http://localhost:8081/api/analytics/projects/1001/sprints?from=$(date -v-30d +%F 2>/dev/null || date -d '-30 days' +%F)"
+curl -s -H "$AUTH" http://localhost:8081/api/analytics/projects/1001/sprints/export.csv
+curl -s -H "$AUTH" http://localhost:8081/api/analytics/sprints/9999/report     # 404
+```
+
+Sprint lifecycle on the demo data: `PATCH /api/sprint/project/1001/stop` finishes Sprint 3 (DONE issues stay,
+the rest goes back to the backlog as TO_DO and is kept in the sprint snapshot), then
+`PATCH /api/sprint/start/1004` starts Sprint 4. An issue status changes one step at a time
+(`PATCH /api/issue/{id}/status/{statusID}`, 1 TO_DO -> 2 -> 3 -> 4 -> 5 DONE); skipping a step is rejected.
+
 ## Authentication
 
 Agile Project uses a separate authentication and authorization server to issue access tokens for protected API requests.
@@ -390,4 +451,9 @@ The imported configuration defines the following realm and client:
 
 ### Sample accounts
 
-The realm
+The realm defines two users. The application identifies users by `preferred_username` (the email).
+
+| User | Password | Client roles | Can do |
+|---|---|---|---|
+| `admin@agile.local` | `admin123` | `sm`, `client_user` | everything, including creating and editing projects |
+| `developer@agile.local` | `dev123` | `dev`, `client_user` | everything except project management (`403` on `POST /api/scrum-project`) |

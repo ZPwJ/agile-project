@@ -108,14 +108,6 @@ Details and examples: skill `java-clean-code`.
 - New dependencies only with justification in the PR; no versions with known CVEs.
 - CSV export: neutralize formula injection (`=`, `+`, `-`, `@` at the start of a cell).
 
-## Prompt history
-
-- Every AI prompt is logged in `prompt-history/<gh-login>/<YYYY-MM-DD>.md`.
-- Claude Code: automatically (`UserPromptSubmit` hook in `.claude/settings.json`).
-- Other agents (Codex etc.): at the start of every response the agent appends the user's prompt itself:
-  `printf '%s' "<prompt>" | node scripts/log-prompt.mjs codex`
-- Files are committed together with the task. Don't paste secrets into prompts — pre-commit strips them from the commit, but they stay locally.
-
 ## Skills
 
 Directory: `.agents/skills/` (Claude sees them via `.claude/skills`).

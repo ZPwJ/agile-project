@@ -16,8 +16,8 @@ public interface SprintRepository extends JpaRepository<Sprint, Integer> {
     boolean existsByNameAndProject(String name, Project project);
 
     /**
-     * All sprints of a project (also not started and finished ones) in a single query, in no particular order.
-     * {@code sprintIssues} is lazy, so the issues of the sprints are not loaded.
+     * Started sprints of a project ({@code startedAt} is set: active and finished ones) in a single query,
+     * in no particular order. {@code sprintIssues} is lazy, so the issues of the sprints are not loaded.
      */
-    List<Sprint> findAllByProjectId(Integer projectId);
+    List<Sprint> findAllByProjectIdAndStartedAtIsNotNull(Integer projectId);
 }

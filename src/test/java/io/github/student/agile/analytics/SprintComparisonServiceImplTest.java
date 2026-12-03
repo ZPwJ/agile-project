@@ -116,8 +116,8 @@ class SprintComparisonServiceImplTest {
         // when
         List<SprintComparisonRowDTO> rows = service.getProjectSprints(PROJECT_ID, null, null);
 
-        // then: sprints are queried by the project id only and events only for these sprints
-        verify(sprintRepository).findAllByProjectId(PROJECT_ID);
+        // then: only started sprints of the project are queried, and events only for these sprints
+        verify(sprintRepository).findAllByProjectIdAndStartedAtIsNotNull(PROJECT_ID);
         verifyNoMoreInteractions(sprintRepository);
         assertThat(capturedEventSprintIds()).containsExactlyInAnyOrder(10, 11);
 
@@ -136,22 +136,21 @@ class SprintComparisonServiceImplTest {
 
     @Test
     void startDateOfRow_isActualStart_notPlannedStart() {
-        stubSprints(sprint(10, "Started", DAY_2, DAY_1, null), sprint(11, "Not started", null, DAY_3, null));
+        stubSprints(sprint(10, "Started late", DAY_2, DAY_1, null), sprint(11, "Started early", DAY_3, DAY_3.plusDays(1), null));
 
         List<SprintComparisonRowDTO> rows = service.getProjectSprints(PROJECT_ID, null, null);
 
-        assertThat(rows).extracting(SprintComparisonRowDTO::startDate).containsExactly(DAY_2, null);
+        assertThat(rows).extracting(SprintComparisonRowDTO::startDate).containsExactly(DAY_2, DAY_3);
     }
 
     @Test
-    void rowsAreOrderedByActualStart_thenPlannedStart_thenId_withMissingDatesLast() {
-        // given: returned by the repository in a random order
+    void rowsAreOrderedByActualStart_thenPlannedStart_thenId_withMissingPlannedStartLast() {
+        // given: started sprints returned by the repository in a random order
         stubSprints(
-                sprint(7, "no dates, higher id", null, null, null),
-                sprint(6, "not started, planned later", null, DAY_3, null),
-                sprint(4, "started on day 2", DAY_2, DAY_1, null),
-                sprint(5, "not started, planned earlier", null, DAY_1, null),
-                sprint(3, "no dates, lower id", null, null, null),
+                sprint(7, "started on day 3", DAY_3, null, null),
+                sprint(4, "started on day 2, planned later", DAY_2, DAY_2, null),
+                sprint(5, "started on day 2, not planned", DAY_2, null, null),
+                sprint(6, "started on day 2, planned earlier", DAY_2, DAY_1, null),
                 sprint(9, "started on day 1, tie, higher id", DAY_1, DAY_1, DAY_2),
                 sprint(2, "started on day 1, tie, lower id", DAY_1, DAY_1, DAY_2));
 
@@ -159,7 +158,7 @@ class SprintComparisonServiceImplTest {
         List<SprintComparisonRowDTO> rows = service.getProjectSprints(PROJECT_ID, null, null);
 
         // then
-        assertThat(rows).extracting(SprintComparisonRowDTO::sprintId).containsExactly(2, 9, 4, 5, 6, 3, 7);
+        assertThat(rows).extracting(SprintComparisonRowDTO::sprintId).containsExactly(2, 9, 6, 4, 5, 7);
     }
 
     @Test
@@ -221,11 +220,12 @@ class SprintComparisonServiceImplTest {
 
     @Test
     void currentIssuesAreLoadedOnlyForSprintsWithoutHistory_andPassedToTheirSprint() {
-        // given: 10 has history; 11 has only a later event (start not recorded); 12 has no events at all
+        // given: 10 has history; 11 has only a later event (start not recorded);
+        // 12 has no events at all (started before events were recorded)
         Sprint withHistory = sprint(10, "With history", DAY_1, null, DAY_2);
-        Sprint partialHistory = sprint(11, "Partial history", DAY_2, null, null);
-        Sprint notStarted = sprint(12, "Not started", null, DAY_3, null);
-        stubSprints(withHistory, partialHistory, notStarted);
+        Sprint partialHistory = sprint(11, "Partial history", DAY_2, null, DAY_3);
+        Sprint noEvents = sprint(12, "No events", DAY_3, null, null);
+        stubSprints(withHistory, partialHistory, noEvents);
 
         SprintIssueEvent start = event(withHistory, 1, SCOPE_AT_START, DAY_1);
         SprintIssueEvent laterEvent = event(partialHistory, 2, COMPLETED, DAY_2.plusDays(1));
@@ -249,12 +249,13 @@ class SprintComparisonServiceImplTest {
         verify(metricsCalculator).calculate(partialHistory, List.of(
                 new SprintIssueState(DONE.getStatusID(), 3),
                 new SprintIssueState(TO_DO.getStatusID(), 5)), List.of(laterEvent));
-        verify(metricsCalculator).calculate(notStarted,
+        verify(metricsCalculator).calculate(noEvents,
                 List.of(new SprintIssueState(TO_DO.getStatusID(), null)), List.of());
     }
 
     private void stubSprints(Sprint... sprints) {
-        when(sprintRepository.findAllByProjectId(PROJECT_ID)).thenReturn(new ArrayList<>(List.of(sprints)));
+        when(sprintRepository.findAllByProjectIdAndStartedAtIsNotNull(PROJECT_ID))
+                .thenReturn(new ArrayList<>(List.of(sprints)));
     }
 
     private Collection<Integer> capturedEventSprintIds() {

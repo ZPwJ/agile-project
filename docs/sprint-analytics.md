@@ -44,7 +44,6 @@ sprint comparison with filtering and CSV export.
 ### 1.5. Date filter
 - A sprint is included if it **overlaps** the `from`–`to` range (both bounds inclusive),
   based on the actual dates `startedAt` and `endDate`. A sprint without `endDate` is ongoing.
-  A sprint that has not been started is not included.
 - `from` and `to` are optional; `from` after `to` is rejected with HTTP 400.
 - A sprint that has not been started is **never** included, with or without the filter: it has no results
   to compare. Without the filter all started sprints of the project (active and finished) are included.
@@ -369,6 +368,11 @@ Each point is the state of the sprint at its `timestamp` (see 1.4), after replay
 An event that happened exactly at the `timestamp` of a point is included in that point; events after the sprint end
 are ignored. `SCOPE_AT_START` events have the same time as `startedAt` (1.8), so the first point contains the
 whole initial scope.
+
+Events are replayed in the order of `occurredAt`, then `id` (loaded in this order with one query), so the same
+history always gives the same points. Events of another sprint are rejected with `IllegalArgumentException`
+(`SprintHistory.requireEventsOfSprint`, also used for the metrics in 5.1): they would mean a bug in the caller,
+so the request ends with `500` instead of mixing sprints. The endpoints load only the events of the requested sprint.
 
 **Relation to the WF-3 rules.**
 

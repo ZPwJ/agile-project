@@ -220,3 +220,12 @@ The chart uses the sprint scope snapshot recorded when the sprint starts
 sprint later, and later estimate changes, are not represented as historical
 scope changes. Completion history is available only for sprints with recorded
 burndown history (`historyAvailable`); an unstarted sprint returns no points.
+
+`GET /api/analytics/project/{projectId}/sprints` returns reports for every sprint
+belonging to the specified project. Results are ordered by start date from
+oldest to newest; sprints without a start date are listed last, with sprint ID
+breaking ties. Each item includes the sprint ID and name, optional start and end
+dates, completed and incomplete issue counts, and `sumVelocityDone` (the sum of
+estimates for completed issues). Empty sprints are included with zero counts and
+zero velocity. A project that does not exist returns HTTP `404` (`Project not
+found`).

@@ -32,6 +32,9 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.ZonedDateTime;
+import java.util.List;
+
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
 import static io.github.student.agile.builder.SprintBuilder.createSprintEntity;
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithSprint;
@@ -259,6 +262,56 @@ public class RaportSprintServiceTest {
         assertEquals(sprint1.getId(), raport.getSprintId());
         assertEquals(1, raport.getCountIssues());
         assertEquals(5, raport.getSumVelocityDone());
+    }
+
+    @Test
+    public void shouldReturnAllProjectSprintsInStableDateOrder() {
+        Sprint laterSprint = createTestSprint();
+        laterSprint.setStartDate(ZonedDateTime.parse("2025-02-01T10:00:00Z"));
+        sprintRepository.save(laterSprint);
+
+        Sprint earlierSprint = createTestSprint();
+        earlierSprint.setStartDate(ZonedDateTime.parse("2025-01-01T10:00:00Z"));
+        sprintRepository.save(earlierSprint);
+
+        Sprint undatedSprint = createTestSprint();
+        undatedSprint.setStartDate(null);
+        sprintRepository.save(undatedSprint);
+
+        Project anotherProject = createProjectEntity();
+        anotherProject.setName("Another project");
+        anotherProject = projectRepository.save(anotherProject);
+        Sprint unrelatedSprint = sprintRepository.save(
+                createSprintEntity(anotherProject, Boolean.FALSE)
+        );
+        createTestIssue(unrelatedSprint, DONE.getStatusID(), 21);
+        createTestIssue(earlierSprint, DONE.getStatusID(), 5);
+        createTestIssue(earlierSprint, IN_PROGRESS.getStatusID(), 3);
+
+        List<SprintRaportDTO> reports =
+                raportSprintService.getProjectRaport(defaultScrumProject.getId());
+
+        assertEquals(
+                List.of(earlierSprint.getId(), laterSprint.getId(), undatedSprint.getId()),
+                reports.stream().map(SprintRaportDTO::getSprintId).toList()
+        );
+        SprintRaportDTO earlierReport = reports.getFirst();
+        assertEquals(1, earlierReport.getCountIssuesDone());
+        assertEquals(1, earlierReport.getCountIssuesNotDone());
+        assertEquals(5, earlierReport.getSumVelocityDone());
+        assertEquals(0, reports.get(1).getCountIssuesDone());
+        assertEquals(0, reports.get(1).getCountIssuesNotDone());
+        assertEquals(0, reports.get(1).getSumVelocityDone());
+    }
+
+    @Test
+    public void shouldReturnNotFoundForProjectSprintReportWhenProjectDoesNotExist() {
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> raportSprintService.getProjectRaport(-10)
+        );
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
     }
 
 

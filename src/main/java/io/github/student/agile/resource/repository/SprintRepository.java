@@ -25,6 +25,13 @@ public interface SprintRepository extends JpaRepository<Sprint, Integer> {
     Optional<Sprint> findByActiveAndProject(Boolean active, Project project);
     boolean existsByNameAndProject(String name, Project project);
 
+    @Query("""
+        select s
+        from Sprint s
+        where s.project.id = :projectId
+        order by case when s.startDate is null then 1 else 0 end, s.startDate, s.id
+        """)
+    List<Sprint> findAllByProjectIdInReportOrder(Integer projectId);
 
     Optional<Sprint> findSprintById(Integer id);
 }

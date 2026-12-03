@@ -57,7 +57,8 @@ services:
       auth-server:
         condition: service_started
     environment:
-      SPRING_PROFILES_ACTIVE: prod
+      # "prod" by default; set SPRING_PROFILES_ACTIVE=demo in .env to start with demo data
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
       SPRING_DATASOURCE_URL: jdbc:postgresql://app-db:5432/agiledb
       SPRING_DATASOURCE_USERNAME: appuser
       SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD}

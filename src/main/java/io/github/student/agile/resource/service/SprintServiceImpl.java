@@ -211,7 +211,7 @@ public class SprintServiceImpl implements SprintService {
                 .orElseThrow(() -> new ResourceNotFoundException(SPRINT_DOES_NOT_EXISTS));
 
         if (sprintRepository.findByActiveAndProject(TRUE, updated.getProject()).isPresent()) {
-            throw new BusinessRuleException(ACTIVE_SPRINT_EXISTS);
+            throw new RuntimeException(ACTIVE_SPRINT_EXISTS);
         }
 
         if (updated.getSprintIssues().isEmpty()) {
@@ -252,15 +252,14 @@ public class SprintServiceImpl implements SprintService {
             issue.setSprint(null);
             issue.setIssueStatus(issueStatusRepository.findById(TO_DO.getStatusID()).orElseThrow());
             issueRepository.save(issue);
-            issueHistoryService.recordSnapshot(issue, closedAt);
+            issueHistoryService.recordSnapshot(issue);
         });
 
         updated.setSprintIssues(new HashSet<>(doneIssues));
         updated.setActive(FALSE);
         updated.setIsDone(TRUE);
-        updated.setClosedAt(closedAt);
         if (isNull(updated.getEndDate())) {
-            updated.setEndDate(closedAt);
+            updated.setEndDate(ZonedDateTime.now());
         }
         sprintRepository.save(updated);
     }

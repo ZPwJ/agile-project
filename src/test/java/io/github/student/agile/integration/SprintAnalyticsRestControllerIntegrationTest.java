@@ -26,6 +26,7 @@ import static io.github.student.agile.builder.SprintBuilder.createSprintEntity;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -100,6 +101,35 @@ class SprintAnalyticsRestControllerIntegrationTest {
     @Test
     void sprintBurndown_nonNumericId_returns400() throws Exception {
         mvc.perform(get("/api/analytics/sprints/{id}/burndown", "abc"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void sprintBurnup_returns200WithUnitAndPoints_scopeNullWithoutHistory() throws Exception {
+        Project project = projectRepository.save(createProjectEntity());
+        Sprint sprint = sprintRepository.save(createSprintEntity(project, Boolean.TRUE));
+        Issue issue = createIssueEntityWithSprint(sprint);
+        issue.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
+        issue.setEstimation(5);
+        issueRepository.save(issue);
+
+        mvc.perform(get("/api/analytics/sprints/{id}/burnup", sprint.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unit", is("STORY_POINTS")))
+                .andExpect(jsonPath("$.points[0].date").isString())
+                .andExpect(jsonPath("$.points[0].completed", is(5)))
+                .andExpect(jsonPath("$.points[0].totalScope", nullValue()));
+    }
+
+    @Test
+    void sprintBurnup_unknownSprint_returns404() throws Exception {
+        mvc.perform(get("/api/analytics/sprints/{id}/burnup", -1))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void sprintBurnup_nonNumericId_returns400() throws Exception {
+        mvc.perform(get("/api/analytics/sprints/{id}/burnup", "abc"))
                 .andExpect(status().isBadRequest());
     }
 }

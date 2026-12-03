@@ -7,6 +7,7 @@ import io.github.student.agile.resource.domain.IssueHistory;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.dto.BurndownDTO;
+import io.github.student.agile.resource.dto.BurnupDTO;
 import io.github.student.agile.resource.dto.SprintReportDTO;
 import io.github.student.agile.resource.repository.IssueHistoryRepository;
 import io.github.student.agile.resource.repository.IssueRepository;
@@ -42,6 +43,7 @@ import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.I
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_TESTS;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -262,6 +264,8 @@ class SprintAnalyticsServiceTest {
     private static final int ISSUE_A = 9001;
     private static final int ISSUE_B = 9002;
     private static final int ISSUE_C = 9003;
+    private static final int ISSUE_D = 9004;
+    private static final int ISSUE_E = 9005;
 
     private ZonedDateTime day0;   // sprint start (12:00), the sprint is closed on day 3 at 20:00
     private ZonedDateTime closedAt;
@@ -395,5 +399,167 @@ class SprintAnalyticsServiceTest {
     @Test
     void burndown_notExistingSprint_throws() {
         assertThrows(ResourceNotFoundException.class, () -> sprintAnalyticsService.getSprintBurndown(-1));
+    }
+
+    // --- burnup ---
+
+    private List<Integer> completed(BurnupDTO burnup) {
+        return burnup.getPoints().stream().map(p -> p.getCompleted()).toList();
+    }
+
+    private List<Integer> totalScope(BurnupDTO burnup) {
+        return burnup.getPoints().stream().map(p -> p.getTotalScope()).toList();
+    }
+
+    @Test
+    void burnup_scopeChangesAndCompletionMovePoints() {
+        Sprint s = closedSprintOverFourDays();
+        int id = s.getId();
+        int todo = TO_DO.getStatusID();
+        snapshot(ISSUE_A, id, todo, 5, day0.minusHours(3));
+        snapshot(ISSUE_B, id, todo, 3, day0.minusHours(3));
+        snapshot(ISSUE_B, id, DONE.getStatusID(), 3, day0.plusDays(1).plusHours(1));   // done on day 1
+        snapshot(ISSUE_C, id, todo, 8, day0.plusDays(2).plusHours(1));                 // added on day 2
+        snapshot(ISSUE_C, null, todo, 8, day0.plusDays(3).plusHours(3));               // removed on day 3
+        snapshot(ISSUE_A, null, todo, 5, closedAt);                                    // unfinished, moved back on close
+
+        BurnupDTO b = sprintAnalyticsService.getSprintBurnup(id);
+
+        assertEquals("STORY_POINTS", b.getUnit());
+        assertEquals(List.of(0, 3, 3, 3), completed(b));
+        assertEquals(List.of(8, 8, 16, 8), totalScope(b));
+        assertEquals(day0.toLocalDate(), b.getPoints().get(0).getDate());
+        assertEquals(closedAt.toLocalDate(), b.getPoints().get(3).getDate());
+    }
+
+    @Test
+    void burnup_issueAddedMidSprint_raisesTotalScopeFromDayOfChange() {
+        Sprint s = closedSprintOverFourDays();
+        int id = s.getId();
+        snapshot(ISSUE_A, id, TO_DO.getStatusID(), 5, day0.minusHours(3));
+        snapshot(ISSUE_C, id, TO_DO.getStatusID(), 8, day0.plusDays(2).plusHours(1));   // added on day 2
+
+        BurnupDTO b = sprintAnalyticsService.getSprintBurnup(id);
+
+        assertEquals(List.of(5, 5, 13, 13), totalScope(b));
+        assertEquals(List.of(0, 0, 0, 0), completed(b));
+    }
+
+    @Test
+    void burnup_issueRemovedMidSprint_lowersTotalScopeFromDayOfChange() {
+        Sprint s = closedSprintOverFourDays();
+        int id = s.getId();
+        snapshot(ISSUE_A, id, TO_DO.getStatusID(), 5, day0.minusHours(3));
+        snapshot(ISSUE_C, id, TO_DO.getStatusID(), 8, day0.minusHours(3));
+        snapshot(ISSUE_C, null, TO_DO.getStatusID(), 8, day0.plusDays(2).plusHours(1));   // removed on day 2
+
+        BurnupDTO b = sprintAnalyticsService.getSprintBurnup(id);
+
+        assertEquals(List.of(13, 13, 5, 5), totalScope(b));
+        assertEquals(List.of(0, 0, 0, 0), completed(b));
+    }
+
+    @Test
+    void burnup_completedIsCumulative() {
+        Sprint s = closedSprintOverFourDays();
+        int id = s.getId();
+        int todo = TO_DO.getStatusID();
+        snapshot(ISSUE_A, id, todo, 5, day0.minusHours(3));
+        snapshot(ISSUE_B, id, todo, 3, day0.minusHours(3));
+        snapshot(ISSUE_A, id, DONE.getStatusID(), 5, day0.plusDays(1).plusHours(1));   // done on day 1
+        snapshot(ISSUE_B, id, DONE.getStatusID(), 3, day0.plusDays(2).plusHours(1));   // done on day 2
+
+        BurnupDTO b = sprintAnalyticsService.getSprintBurnup(id);
+
+        assertEquals(List.of(0, 5, 8, 8), completed(b));
+        assertEquals(List.of(8, 8, 8, 8), totalScope(b));
+    }
+
+    @Test
+    void burnup_issueFromOtherSprint_doesNotAffectResult() {
+        Sprint s = closedSprintOverFourDays();
+        int id = s.getId();
+        Sprint other = sprintRepository.save(createSprintEntity(s.getProject(), Boolean.FALSE));
+        int todo = TO_DO.getStatusID();
+        snapshot(ISSUE_A, id, todo, 5, day0.minusHours(3));
+        snapshot(ISSUE_D, other.getId(), DONE.getStatusID(), 20, day0.minusHours(3));   // only ever in the other sprint
+        snapshot(ISSUE_E, id, todo, 3, day0.minusHours(3));
+        snapshot(ISSUE_E, other.getId(), DONE.getStatusID(), 3, day0.plusDays(1).plusHours(1));   // moved to the other sprint and done there
+
+        BurnupDTO b = sprintAnalyticsService.getSprintBurnup(id);
+
+        assertEquals(List.of(8, 5, 5, 5), totalScope(b));
+        assertEquals(List.of(0, 0, 0, 0), completed(b));
+    }
+
+    @Test
+    void burnup_pointsAreChronological_oneConsecutiveDayEach() {
+        Sprint s = closedSprintOverFourDays();
+        snapshot(ISSUE_A, s.getId(), TO_DO.getStatusID(), 5, day0.minusHours(3));
+
+        List<LocalDate> dates = sprintAnalyticsService.getSprintBurnup(s.getId()).getPoints().stream()
+                .map(p -> p.getDate()).toList();
+
+        assertEquals(4, dates.size());
+        assertEquals(day0.toLocalDate(), dates.get(0));
+        for (int i = 1; i < dates.size(); i++) {
+            assertEquals(dates.get(i - 1).plusDays(1), dates.get(i));
+        }
+    }
+
+    @Test
+    void burnup_sprintWithoutEstimations_allZeros_scopeNotNull() {
+        Sprint s = closedSprintOverFourDays();
+        snapshot(ISSUE_A, s.getId(), TO_DO.getStatusID(), null, day0.minusHours(1));
+        snapshot(ISSUE_B, s.getId(), DONE.getStatusID(), 0, day0.minusHours(1));
+
+        BurnupDTO b = sprintAnalyticsService.getSprintBurnup(s.getId());
+
+        assertEquals(List.of(0, 0, 0, 0), completed(b));
+        assertEquals(List.of(0, 0, 0, 0), totalScope(b));
+    }
+
+    @Test
+    void burnup_sharesDaysWithBurndown() {
+        Sprint s = closedSprintOverFourDays();
+        s.setEndDate(day0.plusDays(1).withHour(18));   // planned end before the sprint was closed
+        sprintRepository.save(s);
+        snapshot(ISSUE_A, s.getId(), TO_DO.getStatusID(), 5, day0.minusHours(3));
+
+        List<LocalDate> burnupDates = sprintAnalyticsService.getSprintBurnup(s.getId()).getPoints().stream()
+                .map(p -> p.getDate()).toList();
+        List<LocalDate> burndownDates = sprintAnalyticsService.getSprintBurndown(s.getId()).getPoints().stream()
+                .map(p -> p.getDate()).toList();
+
+        assertEquals(2, burnupDates.size());
+        assertEquals(burndownDates, burnupDates);
+    }
+
+    @Test
+    void burnup_sprintWithoutHistory_scopeIsNull_completedFromCurrentIssues() {
+        issue(TO_DO.getStatusID(), 3);
+        issue(DONE.getStatusID(), 5);
+
+        BurnupDTO b = sprintAnalyticsService.getSprintBurnup(sprint.getId());
+
+        assertEquals(1, b.getPoints().size());
+        assertEquals(5, b.getPoints().get(0).getCompleted());
+        assertNull(b.getPoints().get(0).getTotalScope());
+    }
+
+    @Test
+    void burnup_sprintNotStarted_noPoints() {
+        sprint.setStartDate(null);
+        sprintRepository.save(sprint);
+
+        BurnupDTO b = sprintAnalyticsService.getSprintBurnup(sprint.getId());
+
+        assertEquals("STORY_POINTS", b.getUnit());
+        assertEquals(0, b.getPoints().size());
+    }
+
+    @Test
+    void burnup_notExistingSprint_throws() {
+        assertThrows(ResourceNotFoundException.class, () -> sprintAnalyticsService.getSprintBurnup(-1));
     }
 }

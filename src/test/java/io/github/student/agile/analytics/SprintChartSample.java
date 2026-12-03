@@ -14,7 +14,7 @@ import static io.github.student.agile.resource.domain.dictionary.SprintEventType
 import static io.github.student.agile.resource.domain.dictionary.SprintEventType.SCOPE_AT_START;
 
 /**
- * Sample sprint from sections 4.2 and 4.3 of {@code docs/sprint-analytics.md}, shared by the burnup and burndown tests:
+ * Sample sprint from section 5.2 of {@code docs/sprint-analytics.md}, shared by the burnup and burndown tests:
  * points at the start, two UTC midnights and the end.
  */
 final class SprintChartSample {

@@ -19,7 +19,7 @@ public class IssueHistoryServiceImpl implements IssueHistoryService {
 
     @Override
     public IssueHistory recordSnapshot(Issue issue) {
-        return recordSnapshot(issue, ZonedDateTime.now());
+        return recordSnapshot(issue, MonotonicClock.now());
     }
 
     @Override
@@ -31,7 +31,7 @@ public class IssueHistoryServiceImpl implements IssueHistoryService {
 
     @Override
     public IssueHistory recordExplicitSnapshot(Integer issueId, Integer sprintId, Integer statusId, Integer estimation) {
-        return save(issueId, sprintId, statusId, estimation, ZonedDateTime.now());
+        return save(issueId, sprintId, statusId, estimation, MonotonicClock.now());
     }
 
     private IssueHistory save(Integer issueId, Integer sprintId, Integer statusId, Integer estimation, ZonedDateTime changedAt) {

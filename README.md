@@ -229,3 +229,86 @@ Errors: unknown sprint → `404`, non-numeric id → `400` (body: `status`, `mes
 - **Estimation changes after closing** do not change the report of a closed sprint (estimations are taken from history at `closedAt`).
 - **Sprints without history** (data from before migration `V3`) are reported from the issues currently assigned to the sprint, and `initialIssueCount` equals their number.
 - **Planned start date:** if `startDate` was set before the sprint was actually started, the start state is taken at that planned date.
+
+### Burndown
+
+`GET /api/analytics/sprints/{sprintId}/burndown` returns data for a burndown chart:
+
+```json
+{
+  "unit": "STORY_POINTS",
+  "points": [
+    { "date": "2026-11-17", "remaining": 21 },
+    { "date": "2026-11-18", "remaining": 16 }
+  ]
+}
+```
+
+Rules:
+
+- `remaining` = sum of estimations of issues that are in the sprint and not `DONE` (equivalent to start − done, adjusted by scope changes). It is never below `0`; issues without estimation add `0`.
+- The first point (day of `startDate`) is the **start point**: the state at `startDate` taken from `issue_history`. Each following day shows the state at the end of that day.
+- One point per day, up to `endDate`, or up to today if the sprint has no `endDate` or is still running before it. A closed sprint ends at `closedAt`.
+- **Scope changes** (`addIssueToSprint` / `deleteIssueFromSprint`) change `remaining` from the day of the change onward. Unfinished issues moved back to the backlog on close still count on the last day.
+- Sprint not started (no `startDate`) → empty `points`. Sprint without history (data from before `V3`) → flat line equal to the sum of current estimations.
+- Unknown sprint → `404`, non-numeric id → `400`.
+
+
+### Burnup
+
+
+
+`GET /api/analytics/sprints/{sprintId}/burnup` returns data for a burnup chart:
+
+
+
+```json
+
+{
+
+  "unit": "STORY_POINTS",
+
+  "points": [
+
+    { "date": "2026-11-17", "completed": 0, "totalScope": 21 },
+
+    { "date": "2026-11-18", "completed": 5, "totalScope": 21 },
+
+    { "date": "2026-11-19", "completed": 8, "totalScope": 29 }
+
+  ]
+
+}
+
+```
+
+
+
+| Field | Meaning |
+
+|---|---|
+
+| `completed` | sum of estimations of `DONE` issues of this sprint, cumulative up to that day |
+
+| `totalScope` | sum of estimations of all issues in the sprint on that day (done and not done) |
+
+
+
+Rules:
+
+
+
+- **Only issues of this sprint** are counted. An issue assigned to another sprint (or moved there) does not affect the result.
+
+- **Days** are the same as in the burndown (shared code): the first point is the start point (state at `startDate`), each following day shows the state at the end of that day; the last day is `endDate`, today, or `closedAt` for a closed sprint.
+
+- **`totalScope` comes from `issue_history`**, so it includes scope changes: issues added with `addIssueToSprint` raise it from the day of the change, issues removed with `deleteIssueFromSprint` lower it from that day. Unfinished issues moved back to the backlog on close still count on the last day.
+
+- `completed` grows as issues become `DONE`. It is computed from the state of each day, so it would drop only if a done issue was reopened or removed from the sprint. Issues without estimation add `0`; neither value is ever below `0`.
+
+- `completed + remaining` (from the burndown) always equals `totalScope` for the same day.
+
+- **No history** (sprint with data from before migration `V3`): the scope over time is unknown, so `totalScope` is `null` in every point. `completed` is then a flat line equal to the sum of estimations of the currently `DONE` issues of the sprint, because completion dates are unknown.
+
+- Sprint not started (no `startDate`) → empty `points`. Unknown sprint → `404`, non-numeric id → `400`.
+

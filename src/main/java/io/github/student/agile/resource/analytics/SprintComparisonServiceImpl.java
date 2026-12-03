@@ -1,5 +1,6 @@
 package io.github.student.agile.resource.analytics;
 
+import io.github.student.agile.exception.definition.InvalidRequestException;
 import io.github.student.agile.exception.definition.NullIdentifierException;
 import io.github.student.agile.exception.definition.ResourceNotFoundException;
 import io.github.student.agile.resource.domain.Sprint;
@@ -20,6 +21,7 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DATE_FILTER_NOT_SUPPORTED;
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.mapping;
 import static java.util.stream.Collectors.toList;
@@ -51,15 +53,22 @@ public class SprintComparisonServiceImpl implements SprintComparisonService {
      * {@inheritDoc}
      *
      * <p>Only started sprints (active and finished) are returned; a sprint that has not been started is never
-     * included. {@code from} and {@code to} are not applied yet: the date filter is added in issue #164.</p>
+     * included.</p>
+     *
+     * <p>The date filter is not implemented yet (issue #164): a call with {@code from} or {@code to} is rejected
+     * instead of silently returning unfiltered sprints.</p>
      *
      * @throws NullIdentifierException   when {@code projectId} is {@code null}
+     * @throws InvalidRequestException   when {@code from} or {@code to} is given
      * @throws ResourceNotFoundException when the project does not exist
      */
     @Override
     public List<SprintComparisonRowDTO> getProjectSprints(Integer projectId, LocalDate from, LocalDate to) {
         if (projectId == null) {
             throw new NullIdentifierException();
+        }
+        if (from != null || to != null) {
+            throw new InvalidRequestException(SPRINT_DATE_FILTER_NOT_SUPPORTED);
         }
         if (!projectRepository.existsById(projectId)) {
             throw new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS);

@@ -196,13 +196,10 @@ Burndown chart data of a single sprint. Values follow the rules in 5.2.
 | `points[].timestamp` | moment of the point, ISO-8601 in UTC |
 | `points[].remainingWork` | remaining work at that moment (`totalScope − completedWork`), never negative |
 
-Remaining work: the first point is the scope at the sprint start (WF-3 rule 1); without scope changes each next
-point is the initial work minus the completed work (rule 2). Issues added or removed and estimation changes
-recorded in the history change the remaining work, so the burndown may rise when the scope grows; the burnup
-endpoint (4.3) shows the scope line for the same points. A sprint without history has no points instead of
-guessed data (rule 4, see 1.3). A sprint without estimated issues returns points with `remainingWork` 0 (see 1.2).
+The remaining work may rise when the scope grows; the relation to the WF-3 rules and how to read such a chart
+are described in 5.2. A sprint without estimated issues returns points with `remainingWork` 0 (see 1.2).
 
-Sample response (`200`) for the sprint from 4.3:
+Sample response (`200`) for the sample sprint from 5.2:
 
 ```json
 {
@@ -242,9 +239,7 @@ Scope changes: `totalScope` includes only the changes recorded in the sprint his
 estimation changes). A sprint without history has no points, so the chart never suggests scope changes
 that the application did not record.
 
-Sample response (`200`): the sprint starts on 2026-11-02 at 09:00 UTC with A (3 SP), B (5 SP) and C (no estimation);
-D (2 SP) is added at 14:00; A is completed on 2026-11-03 at 10:00 and D at 15:00; A's estimation is changed to 8 SP
-later that day (ignored, A is already completed); the sprint ends on 2026-11-04 at 12:00.
+Sample response (`200`) for the sample sprint from 5.2:
 
 ```json
 {
@@ -370,6 +365,59 @@ Each point is the state of the sprint at its `timestamp` (see 1.4), after replay
 | `totalScope` | sum of estimations of issues in scope (`SCOPE_AT_START` + `ADDED` − `REMOVED`) |
 | `completedWork` | sum of estimations of completed issues in scope, taken from the `COMPLETED` event; drops when a completed issue is removed from the sprint; the last point equals `velocity` (5.1) |
 | `remainingWork` | `totalScope − completedWork`; rises when the scope grows |
+
+An event that happened exactly at the `timestamp` of a point is included in that point; events after the sprint end
+are ignored. `SCOPE_AT_START` events have the same time as `startedAt` (1.8), so the first point contains the
+whole initial scope.
+
+**Relation to the WF-3 rules.**
+
+| Rule | How it is applied |
+|---|---|
+| 1. initial remaining work = scope at the start | first point: `totalScope` of the `SCOPE_AT_START` events, nothing completed yet |
+| 2. initial work − work completed so far | `remainingWork = initialWork + scope changes − completedWork`, computed as `totalScope − completedWork`; without scope changes it gives the same values as rule 2 |
+| 3. chronological points | points are generated in time order (1.4) |
+| 4. no made-up data | a sprint without history has no points (1.3) |
+
+The literal rule 2 is not used, because with scope changes it gives wrong values:
+- an issue added and then completed is subtracted from an initial work that never contained it, so the burndown
+  ends below the real remaining work (e.g. 5 SP at the start, a 3 SP issue added, both completed: 5 − 8 = −3);
+- an estimation raised before completion gives the same error; an estimation lowered, or an uncompleted issue
+  removed, means a fully completed sprint never reaches 0.
+
+With `totalScope − completedWork` the values are never negative and a fully completed sprint always ends at 0.
+
+**Reading a rising burndown.** `remainingWork` rises when the scope grows faster than work is completed
+(an issue added, an estimation raised). The burnup endpoint returns `totalScope` for the same points, so a rise
+of `remainingWork` between two points is explained by a rise of `totalScope` there (the scope line of the burnup chart).
+The burndown is not clamped or smoothed: it shows the recorded history.
+
+**Issues and estimations.** Scope changes come only from the recorded history (1.8).
+
+| Case | Effect from the moment of the event |
+|---|---|
+| issue without estimation at the start | in scope with 0 SP |
+| issue estimated during the sprint (`ESTIMATION_CHANGED` from no estimation) | `totalScope` and `remainingWork` grow by the new estimation |
+| issue completed without estimation | `completedWork` grows by 0, `remainingWork` does not change; still counted in `completedIssueCount` (5.1) |
+| estimation changed before completion | `totalScope` and `remainingWork` change by the difference; the issue is completed with the new estimation |
+| estimation changed after completion | ignored (1.2) |
+| issue added | `totalScope` and `remainingWork` grow by its estimation |
+| uncompleted issue removed | `totalScope` and `remainingWork` drop by its estimation |
+| completed issue removed | `totalScope` and `completedWork` drop by its estimation, `remainingWork` does not change; not counted in `velocity` (5.1) |
+
+**Sample sprint** (used in 4.2 and 4.3): the sprint starts on 2026-11-02 at 09:00 UTC with A (3 SP), B (5 SP)
+and C (no estimation); D (2 SP) is added at 14:00; A is completed on 2026-11-03 at 10:00 and D at 15:00;
+A's estimation is changed to 8 SP later that day; the sprint ends on 2026-11-04 at 12:00.
+
+| `timestamp` | Events since the previous point | `totalScope` | `completedWork` | `remainingWork` |
+|---|---|---|---|---|
+| 2026-11-02T09:00:00Z | start: A 3, B 5, C 0 | 8 | 0 | 8 |
+| 2026-11-03T00:00:00Z | D added (2) | 10 | 0 | 10 |
+| 2026-11-04T00:00:00Z | A completed (3), D completed (2), A re-estimated to 8 (ignored) | 10 | 5 | 5 |
+| 2026-11-04T12:00:00Z | – (sprint end) | 10 | 5 | 5 |
+
+The burndown rises from 8 to 10 because D is added. The last `completedWork` (5) equals `velocity` and the last
+`remainingWork` (5) equals `uncompletedEstimation` (B 5 + C 0) from the example in 5.1.
 
 ### 5.3. CSV export format
 The sprint comparison (rows of `SprintComparisonRowDTO`) is exported by `SprintComparisonCsvWriter`

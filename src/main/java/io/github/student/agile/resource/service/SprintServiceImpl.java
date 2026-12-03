@@ -15,7 +15,9 @@ import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Service;
 
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -29,6 +31,7 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISS
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.NO_ACTIVE_SPRINT_IN_PROJECT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_ALREADY_FINISHED;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_ALREADY_STARTED;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_NAME_NOT_UNIQUE;
@@ -61,10 +64,9 @@ public class SprintServiceImpl implements SprintService {
         Project project = projectRepository.findById(projectID)
                 .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
 
-        if (sprintRepository.findByActiveAndProject(TRUE, project).isPresent()) {
-            return sprintDTOMapper.map(sprintRepository.findByActiveAndProject(TRUE, project).get());
-        }
-        return null;
+        return sprintRepository.findByActiveAndProject(TRUE, project)
+                .map(sprintDTOMapper::map)
+                .orElse(null);
     }
 
     @Override
@@ -73,12 +75,8 @@ public class SprintServiceImpl implements SprintService {
         Project project = projectRepository.findById(projectID)
                 .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
 
-        if (sprintRepository.findAllByActiveAndIsDoneAndProject(FALSE, FALSE, project).isEmpty()) {
-            return new ArrayList<>();
-        }
-
         return sprintRepository.findAllByActiveAndIsDoneAndProject(FALSE, FALSE, project)
-                .get()
+                .orElseGet(ArrayList::new)
                 .stream()
                 .map(sprintDTOMapper::map)
                 .collect(Collectors.toList());
@@ -116,6 +114,8 @@ public class SprintServiceImpl implements SprintService {
         Sprint updated = sprintRepository.findById(sprintDTO.getId())
                 .orElseThrow(() -> new RuntimeException(SPRINT_DOES_NOT_EXISTS));
 
+        ensureSprintNotFinished(updated);
+
         if (!updated.getName().equals(sprintDTO.getName())) {
             if (sprintRepository.existsByNameAndProject(sprintDTO.getName(), project)) {
                 throw new RuntimeException(SPRINT_NAME_NOT_UNIQUE);
@@ -136,10 +136,12 @@ public class SprintServiceImpl implements SprintService {
         Sprint sprintToBeDeleted = sprintRepository.findById(sprintID)
                 .orElseThrow(() -> new RuntimeException(SPRINT_DOES_NOT_EXISTS));
 
+        ensureSprintNotFinished(sprintToBeDeleted);
+
         if (!sprintToBeDeleted.getSprintIssues().isEmpty()) {
             List<Issue> issues = issueRepository.findAllBySprint(sprintToBeDeleted)
                     .stream()
-                    .peek(sprint -> sprint.setSprint(null))
+                    .peek(issue -> issue.setSprint(null))
                     .toList();
             issueRepository.saveAll(issues);
         }
@@ -157,6 +159,9 @@ public class SprintServiceImpl implements SprintService {
                 .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
         Sprint sprint = sprintRepository.findById(sprintID)
                 .orElseThrow(() -> new RuntimeException(SPRINT_DOES_NOT_EXISTS));
+
+        ensureSprintNotFinished(sprint);
+
         if (!isNull(issue.getSprint())) {
             throw new RuntimeException(ISSUE_ALREADY_HAS_SPRINT);
         }
@@ -183,6 +188,8 @@ public class SprintServiceImpl implements SprintService {
         Issue issue = issueRepository.findById(issueID)
                 .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
 
+        ensureSprintNotFinished(sprint);
+
         Set<Issue> sprintIssues = sprint.getSprintIssues();
         sprintIssues.remove(issue);
         sprint.setSprintIssues(sprintIssues);
@@ -198,7 +205,9 @@ public class SprintServiceImpl implements SprintService {
         Sprint updated = sprintRepository.findById(ofNullable(sprintID).orElseThrow(NullIdentifierException::new))
                 .orElseThrow(() -> new IllegalArgumentException(SPRINT_DOES_NOT_EXISTS));
 
-        if(sprintRepository.findByActiveAndProject(TRUE, updated.getProject()).isPresent()) {
+        ensureSprintNotFinished(updated);
+
+        if (sprintRepository.findByActiveAndProject(TRUE, updated.getProject()).isPresent()) {
             throw new RuntimeException(ACTIVE_SPRINT_EXISTS);
         }
 
@@ -211,10 +220,7 @@ public class SprintServiceImpl implements SprintService {
             throw new RuntimeException(validationResult.getValue());
         }
 
-        if (isNull(updated.getStartDate())) {
-            updated.setStartDate(ZonedDateTime.now());
-        }
-
+        updated.setStartDate(nowUtcMillis());
         updated.setActive(TRUE);
         sprintRepository.save(updated);
     }
@@ -228,14 +234,12 @@ public class SprintServiceImpl implements SprintService {
         Sprint updated = sprintRepository.findByActiveAndProject(TRUE, project)
                 .orElseThrow(() -> new RuntimeException(NO_ACTIVE_SPRINT_IN_PROJECT));
 
-        Pair<Set<Issue>, Set<Issue>> dividedSet = splitSetIntoTwoSubSets(updated.getSprintIssues(), issue -> issue.getIssueStatus().getId().equals(DONE.getStatusID()));
+        Pair<Set<Issue>, Set<Issue>> dividedSet = splitSetIntoTwoSubSets(
+                updated.getSprintIssues(),
+                issue -> issue.getIssueStatus() != null && DONE.getStatusID().equals(issue.getIssueStatus().getId())
+        );
         Set<Issue> doneIssues = dividedSet.getKey();
         Set<Issue> uncompletedIssues = dividedSet.getValue();
-
-        doneIssues.forEach(issue -> {
-            issue.setSprint(null);
-            issueRepository.save(issue);
-        });
 
         uncompletedIssues.forEach(issue -> {
             issue.setSprint(null);
@@ -243,20 +247,28 @@ public class SprintServiceImpl implements SprintService {
             issueRepository.save(issue);
         });
 
-        updated.setSprintIssues(new HashSet<>());
-        sprintRepository.save(updated);
-
+        updated.setSprintIssues(new HashSet<>(doneIssues));
         updated.setActive(FALSE);
         updated.setIsDone(TRUE);
+        updated.setEndDate(nowUtcMillis());
         sprintRepository.save(updated);
-        sprintRepository.deleteById(updated.getId());
+    }
+
+    private void ensureSprintNotFinished(Sprint sprint) {
+        if (TRUE.equals(sprint.getIsDone())) {
+            throw new RuntimeException(SPRINT_ALREADY_FINISHED);
+        }
+    }
+
+    private ZonedDateTime nowUtcMillis() {
+        return ZonedDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
     }
 
     private Pair<Boolean, String> validateSprintDatesForStart(Sprint sprint) {
 
         ZonedDateTime currentSystemDate = reduceTimeFromZonedDateTime(ZonedDateTime.now());
         Optional<ZonedDateTime> startSprintDate = ofNullable(sprint.getStartDate());
-        boolean isSprintActive = sprint.getActive();
+        boolean isSprintActive = TRUE.equals(sprint.getActive());
 
         if (isSprintActive) {
             return Pair.of(FALSE, SPRINT_ALREADY_STARTED);

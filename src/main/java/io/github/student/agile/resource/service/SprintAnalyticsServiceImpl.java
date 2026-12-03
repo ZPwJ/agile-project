@@ -6,6 +6,8 @@ import io.github.student.agile.resource.domain.IssueHistory;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.dto.BurndownDTO;
 import io.github.student.agile.resource.dto.BurndownPointDTO;
+import io.github.student.agile.resource.dto.BurnupDTO;
+import io.github.student.agile.resource.dto.BurnupPointDTO;
 import io.github.student.agile.resource.dto.SprintReportDTO;
 import io.github.student.agile.resource.repository.IssueHistoryRepository;
 import io.github.student.agile.resource.repository.IssueRepository;
@@ -20,6 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Stream;
 
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
@@ -30,7 +33,7 @@ import static java.util.stream.Collectors.toList;
 @Service
 @RequiredArgsConstructor
 public class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
-    private static final String BURNDOWN_UNIT = "STORY_POINTS";
+    private static final String UNIT = "STORY_POINTS";
 
     private final SprintRepository sprintRepository;
     private final IssueRepository issueRepository;
@@ -84,17 +87,65 @@ public class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
     }
 
     private BurndownDTO burndown(List<BurndownPointDTO> points) {
-        return BurndownDTO.builder().unit(BURNDOWN_UNIT).points(points).build();
+        return BurndownDTO.builder().unit(UNIT).points(points).build();
+    }
+
+    @Override
+    public BurnupDTO getSprintBurnup(Integer sprintId) {
+        Sprint sprint = sprintRepository.findById(sprintId).orElseThrow(() -> new ResourceNotFoundException(SPRINT_DOES_NOT_EXISTS));
+
+        List<SprintTimeline.Day> days = SprintTimeline.days(sprint);
+        if (days.isEmpty()) {   // sprint not started yet - nothing to draw
+            return burnup(new ArrayList<>());
+        }
+
+        ZonedDateTime closedAt = sprint.getClosedAt();
+        List<IssueHistory> history = issueHistoryRepository.findAllForIssuesEverInSprint(sprintId);
+
+        // sprints without history (data from before V3): completion dates and scope over time are unknown,
+        // so "completed" is a flat line from the issues currently in the sprint and "totalScope" is null
+        int flatCompleted = 0;
+        if (history.isEmpty()) {
+            flatCompleted = sumEstimation(issueRepository.findAllBySprint(sprint).stream()
+                    .filter(this::isDone)
+                    .map(Issue::getEstimation)
+                    .toList());
+        }
+
+        List<BurnupPointDTO> points = new ArrayList<>();
+        for (SprintTimeline.Day day : days) {
+            if (history.isEmpty()) {
+                points.add(BurnupPointDTO.builder().date(day.date()).completed(flatCompleted).totalScope(null).build());
+                continue;
+            }
+            List<IssueHistory> inSprint = inSprintAt(history, sprintId, closedAt, day.moment());
+            points.add(BurnupPointDTO.builder()
+                    .date(day.date())
+                    .completed(nonNegative(inSprint.stream().filter(h -> isDone(h, sprintId))))
+                    .totalScope(nonNegative(inSprint.stream()))
+                    .build());
+        }
+        return burnup(points);
+    }
+
+    private BurnupDTO burnup(List<BurnupPointDTO> points) {
+        return BurnupDTO.builder().unit(UNIT).points(points).build();
     }
 
     // sum of estimations of issues that are in the sprint at the moment and are not done; never below 0
     private int remainingAt(List<IssueHistory> history, Integer sprintId, ZonedDateTime closedAt, ZonedDateTime moment) {
-        List<Integer> estimations = stateAt(history, moment).stream()
+        return nonNegative(inSprintAt(history, sprintId, closedAt, moment).stream().filter(h -> !isDone(h, sprintId)));
+    }
+
+    // issues that belong to the sprint at the given moment (state from history, so only this sprint's issues)
+    private List<IssueHistory> inSprintAt(List<IssueHistory> history, Integer sprintId, ZonedDateTime closedAt, ZonedDateTime moment) {
+        return stateAt(history, moment).stream()
                 .filter(h -> wasInSprintAtEnd(h, sprintId, closedAt))
-                .filter(h -> !isDone(h, sprintId))
-                .map(IssueHistory::getEstimation)
                 .toList();
-        return Math.max(0, sumEstimation(estimations));
+    }
+
+    private int nonNegative(Stream<IssueHistory> issues) {
+        return Math.max(0, sumEstimation(issues.map(IssueHistory::getEstimation).toList()));
     }
 
     // sprints without history (data from before V3) are reported from the issues currently in the sprint

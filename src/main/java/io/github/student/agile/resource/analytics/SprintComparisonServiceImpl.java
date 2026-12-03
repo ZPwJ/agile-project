@@ -29,7 +29,7 @@ import static java.util.stream.Collectors.toList;
  * of sprints and issues:
  * <ul>
  *     <li>project existence,</li>
- *     <li>the sprints of the project,</li>
+ *     <li>the started sprints of the project,</li>
  *     <li>the events of all these sprints (one query; events keep only the issue id, so no {@code Issue} entity is loaded),</li>
  *     <li>only when some sprints have no history: status and estimation of their current issues (one projection query).</li>
  * </ul>
@@ -50,8 +50,8 @@ public class SprintComparisonServiceImpl implements SprintComparisonService {
     /**
      * {@inheritDoc}
      *
-     * <p>{@code from} and {@code to} are not applied yet: all sprints of the project are returned, also those
-     * that have not been started. The date filter is added in issue #164.</p>
+     * <p>Only started sprints (active and finished) are returned; a sprint that has not been started is never
+     * included. {@code from} and {@code to} are not applied yet: the date filter is added in issue #164.</p>
      *
      * @throws NullIdentifierException   when {@code projectId} is {@code null}
      * @throws ResourceNotFoundException when the project does not exist
@@ -65,7 +65,8 @@ public class SprintComparisonServiceImpl implements SprintComparisonService {
             throw new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS);
         }
 
-        List<Sprint> sprints = sprintRepository.findAllByProjectId(projectId).stream()
+        // A sprint that has not been started has no results to compare, so it is never included
+        List<Sprint> sprints = sprintRepository.findAllByProjectIdAndStartedAtIsNotNull(projectId).stream()
                 .sorted(SprintComparisonOrder.OLDEST_FIRST)
                 .toList();
         if (sprints.isEmpty()) {

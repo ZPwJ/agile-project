@@ -89,11 +89,11 @@ class SprintComparisonRestControllerIntegrationTest {
 
     @Test
     @WithMockUser
-    void projectWithSprints_returns200WithRowsOfThisProjectOnly_oldestSprintFirst() throws Exception {
+    void projectWithSprints_returns200WithStartedSprintsOfThisProjectOnly_oldestSprintFirst() throws Exception {
         // given: sprints are saved in the reverse of the expected order, so ids do not decide
         Project project = projectRepository.save(createProjectEntity());
 
-        // not started, planned: one current TO_DO issue (3 SP), no history
+        // not started, planned: one current TO_DO issue (3 SP), no history; must not appear
         Sprint planned = sprintRepository.save(sprint(project, "Sprint 3", null, DAY_3, null, FALSE, FALSE));
         issueRepository.save(Issue.builder()
                 .name("Planned issue")
@@ -128,9 +128,9 @@ class SprintComparisonRestControllerIntegrationTest {
         // when / then
         mvc.perform(get(URL, project.getId()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(3)))
-                .andExpect(jsonPath("$[*].sprintId", contains(finished.getId(), active.getId(), planned.getId())))
-                .andExpect(jsonPath("$[*].projectId", contains(project.getId(), project.getId(), project.getId())))
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[*].sprintId", contains(finished.getId(), active.getId())))
+                .andExpect(jsonPath("$[*].projectId", contains(project.getId(), project.getId())))
 
                 .andExpect(jsonPath("$[0].sprintName", is("Sprint 1")))
                 .andExpect(jsonPath("$[0].startDate", is("2026-11-02T09:00:00Z")))
@@ -144,20 +144,27 @@ class SprintComparisonRestControllerIntegrationTest {
                 .andExpect(jsonPath("$[1].endDate", nullValue()))
                 .andExpect(jsonPath("$[1].completedIssueCount", is(1)))
                 .andExpect(jsonPath("$[1].uncompletedIssueCount", is(1)))
-                .andExpect(jsonPath("$[1].velocity", is(8)))
-
-                .andExpect(jsonPath("$[2].sprintName", is("Sprint 3")))
-                .andExpect(jsonPath("$[2].startDate", nullValue()))
-                .andExpect(jsonPath("$[2].endDate", nullValue()))
-                .andExpect(jsonPath("$[2].completedIssueCount", is(0)))
-                .andExpect(jsonPath("$[2].uncompletedIssueCount", is(1)))
-                .andExpect(jsonPath("$[2].velocity", is(0)));
+                .andExpect(jsonPath("$[1].velocity", is(8)));
     }
 
     @Test
     @WithMockUser
     void projectWithoutSprints_returns200WithEmptyList() throws Exception {
         Project project = projectRepository.save(createProjectEntity());
+
+        mvc.perform(get(URL, project.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    @WithMockUser
+    void projectWithNotStartedSprintsOnly_returns200WithEmptyList() throws Exception {
+        Project project = projectRepository.save(createProjectEntity());
+        sprintRepository.save(sprint(project, "Planned", null, DAY_3, null, FALSE, FALSE));
+        sprintRepository.save(sprint(project, "Not planned", null, null, null, FALSE, FALSE));
+        entityManager.flush();
+        entityManager.clear();
 
         mvc.perform(get(URL, project.getId()))
                 .andExpect(status().isOk())

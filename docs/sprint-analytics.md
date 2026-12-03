@@ -46,8 +46,11 @@ sprint comparison with filtering and CSV export.
   based on the actual dates `startedAt` and `endDate`. A sprint without `endDate` is ongoing.
   A sprint that has not been started is not included.
 - `from` and `to` are optional; `from` after `to` is rejected with HTTP 400.
-- Without the filter (as in the sprint comparison, 4.4, until the date filter is added) **all** sprints of the project
-  are returned, also those that have not been started.
+- A sprint that has not been started is **never** included, with or without the filter: it has no results
+  to compare. Without the filter all started sprints of the project (active and finished) are included.
+- Until the filter is implemented, `SprintComparisonService.getProjectSprints` rejects a given `from` or `to`
+  with `InvalidRequestException` (HTTP 400, `Filtering sprints by date is not supported yet`) instead of
+  returning unfiltered sprints.
 
 ### 1.6. API
 - All new endpoints use the prefix `/api/analytics`.
@@ -269,33 +272,35 @@ so no `Issue` entity is loaded).
 ### 4.4. Sprint comparison (WF-5)
 `GET /api/analytics/projects/{projectId}/sprints`
 
-One row per sprint of the project. Only sprints of the given project are returned. A project without sprints returns
-`200` with an empty list. The same rows (`SprintComparisonService.getProjectSprints`) are the source of the CSV export (5.3).
+One row per **started** sprint of the project (active and finished). Only sprints of the given project are returned.
+A sprint that has not been started is never included (see 1.5): it has no results, and its zeros would look like
+a sprint that completed nothing. A project without started sprints returns `200` with an empty list.
+The same rows (`SprintComparisonService.getProjectSprints`) are the source of the CSV export (5.3).
 
 | Field | Description |
 |---|---|
 | `projectId`, `sprintId`, `sprintName` | sprint identification |
-| `startDate` | actual start (`startedAt`), `null` when the sprint has not been started (the planned start is not returned) |
-| `endDate` | actual end, `null` for an active or not started sprint |
+| `startDate` | actual start (`startedAt`); the planned start is not returned |
+| `endDate` | actual end, `null` for an active sprint |
 | `completedIssueCount`, `uncompletedIssueCount` | issue counts, rules in 5.1 |
 | `velocity` | sum of estimations of completed issues in story points, rules in 5.1 |
 
 Metrics are calculated by `SprintMetricsCalculator`, the same way as in the sprint report (4.1). A sprint without
 completed issues is included with `completedIssueCount = 0` and `velocity = 0`.
 
-Which sprints: all sprints of the project, including active and not started ones (see 1.5); the date filter is not
-applied yet.
+Date filter: not implemented yet; until then the service rejects a given `from` or `to` with `400` (see 1.5).
 
 **Order** (`SprintComparisonOrder.OLDEST_FIRST`), oldest sprint first:
 1. actual start (`startedAt`) ascending,
 2. then planned start (`startDate`) ascending,
 3. then `id` ascending.
 
-A missing date sorts after all present ones on its level: not started sprints come after the started ones
-(ordered by planned start), and sprints without any date come last (ordered by `id`). Dates are compared as moments
-in time, so the same moment written in different time zones is equal and `id` decides.
+A missing value sorts after all present ones on its level (e.g. a sprint without a planned start comes after
+the sprints started at the same moment that have one). Dates are compared as moments in time, so the same moment
+written in different time zones is equal and `id` decides.
 
-Sample response (`200`): a finished sprint, an active one and a planned one that has not been started.
+Sample response (`200`): a finished sprint and an active one; a planned sprint of the same project that has not
+been started is not returned.
 
 ```json
 [
@@ -318,16 +323,6 @@ Sample response (`200`): a finished sprint, an active one and a planned one that
     "completedIssueCount": 1,
     "uncompletedIssueCount": 1,
     "velocity": 8
-  },
-  {
-    "projectId": 3,
-    "sprintId": 9,
-    "sprintName": "Sprint 3",
-    "startDate": null,
-    "endDate": null,
-    "completedIssueCount": 0,
-    "uncompletedIssueCount": 1,
-    "velocity": 0
   }
 ]
 ```
@@ -335,11 +330,11 @@ Sample response (`200`): a finished sprint, an active one and a planned one that
 Errors (format in 6): `404` when the project does not exist (`Project with given ID does not exists`),
 `400` for a non-numeric id (e.g. `/projects/abc/sprints`).
 
-Queries: a constant number, independent of the number of sprints and issues: the project existence, the sprints
-of the project, the events of **all** these sprints in one query (grouped by sprint in memory) and, only when some
+Queries: a constant number, independent of the number of sprints and issues: the project existence, the started
+sprints of the project (`SprintRepository.findAllByProjectIdAndStartedAtIsNotNull`), the events of **all** these sprints in one query (grouped by sprint in memory) and, only when some
 sprints have no history (see 1.3), the status and estimation of their current issues in one projection query
-(`IssueRepository.findStatesBySprintIdIn`). No `Issue` entity is loaded. For a project without sprints only
-the first two queries run.
+(`IssueRepository.findStatesBySprintIdIn`). No `Issue` entity is loaded. For a project without started
+sprints only the first two queries run.
 
 
 ## 5. Calculation rules

@@ -1,9 +1,12 @@
 package io.github.student.agile.security;
 
+import io.github.student.agile.resource.analytics.SprintComparisonService;
 import io.github.student.agile.resource.analytics.SprintReportService;
 import io.github.student.agile.resource.controller.ApiExceptionHandler;
 import io.github.student.agile.resource.controller.IssueDictionaryRestController;
 import io.github.student.agile.resource.controller.SprintAnalyticsRestController;
+import io.github.student.agile.resource.controller.SprintComparisonRestController;
+import io.github.student.agile.resource.dto.analytics.SprintComparisonRowDTO;
 import io.github.student.agile.resource.dto.analytics.SprintReportDTO;
 import io.github.student.agile.resource.service.IssuePriorityService;
 import io.github.student.agile.resource.service.IssueStatusService;
@@ -50,14 +53,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         JsonAuthenticationEntryPoint.class,
         JsonAccessDeniedHandler.class,
         SprintAnalyticsRestController.class,
+        SprintComparisonRestController.class,
         IssueDictionaryRestController.class,
         ApiExceptionHandler.class
 })
 class AnalyticsEndpointsSecurityTest {
 
     private static final String REPORT_URL = "/api/analytics/sprints/{sprintId}/report";
+    private static final String PROJECT_SPRINTS_URL = "/api/analytics/projects/{projectId}/sprints";
     private static final String DICTIONARY_URL = "/api/dictionary/type";
     private static final Integer SPRINT_ID = 7;
+    private static final Integer PROJECT_ID = 3;
 
     @Autowired
     private MockMvc mvc;
@@ -70,6 +76,9 @@ class AnalyticsEndpointsSecurityTest {
 
     @MockBean
     private SprintReportService reportService;
+
+    @MockBean
+    private SprintComparisonService comparisonService;
 
     @MockBean
     private IssueTypeService issueTypeService;
@@ -87,6 +96,8 @@ class AnalyticsEndpointsSecurityTest {
                 .sprintName("Sprint 7")
                 .unit("STORY_POINTS")
                 .build());
+        when(comparisonService.getProjectSprints(PROJECT_ID, null, null)).thenReturn(List.of(
+                SprintComparisonRowDTO.builder().projectId(PROJECT_ID).sprintId(SPRINT_ID).sprintName("Sprint 7").build()));
         when(issueTypeService.getAllIssueTypes()).thenReturn(List.of());
     }
 
@@ -146,8 +157,17 @@ class AnalyticsEndpointsSecurityTest {
     }
 
     @Test
-    void notYetImplementedAnalyticsEndpoint_withoutTeamRole_returns403BeforeRouting() throws Exception {
-        mvc.perform(get("/api/analytics/projects/{projectId}/sprints", 3).with(tokenWithRoles("client_user")))
+    void projectSprints_withoutTeamRole_returns403() throws Exception {
+        mvc.perform(get(PROJECT_SPRINTS_URL, PROJECT_ID).with(tokenWithRoles("client_user")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message", is(ACCESS_DENIED)))
+                .andExpect(jsonPath("$.path", is("/api/analytics/projects/3/sprints")));
+        verifyNoInteractions(comparisonService);
+    }
+
+    @Test
+    void nonExistingAnalyticsEndpoint_withoutTeamRole_returns403BeforeRouting() throws Exception {
+        mvc.perform(get("/api/analytics/does-not-exist").with(tokenWithRoles("client_user")))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message", is(ACCESS_DENIED)));
     }
@@ -160,6 +180,14 @@ class AnalyticsEndpointsSecurityTest {
         mvc.perform(get(REPORT_URL, SPRINT_ID).with(tokenWithRoles(role)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.sprintId", is(SPRINT_ID)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"sm", "po", "dev"})
+    void projectSprints_withTeamRole_returns200(String role) throws Exception {
+        mvc.perform(get(PROJECT_SPRINTS_URL, PROJECT_ID).with(tokenWithRoles(role)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].sprintId", is(SPRINT_ID)));
     }
 
     @Test

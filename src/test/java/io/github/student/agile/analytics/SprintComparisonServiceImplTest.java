@@ -1,5 +1,6 @@
 package io.github.student.agile.analytics;
 
+import io.github.student.agile.exception.definition.InvalidRequestException;
 import io.github.student.agile.exception.definition.NullIdentifierException;
 import io.github.student.agile.exception.definition.ResourceNotFoundException;
 import io.github.student.agile.resource.analytics.SprintComparisonServiceImpl;
@@ -18,9 +19,11 @@ import io.github.student.agile.resource.repository.SprintRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
+import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -28,6 +31,7 @@ import java.util.List;
 import java.util.stream.IntStream;
 
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DATE_FILTER_NOT_SUPPORTED;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
 import static io.github.student.agile.resource.domain.dictionary.SprintEventType.ADDED;
@@ -93,6 +97,17 @@ class SprintComparisonServiceImplTest {
     void nullProjectId_throwsNullIdentifier() {
         assertThatThrownBy(() -> service.getProjectSprints(null, null, null))
                 .isInstanceOf(NullIdentifierException.class);
+
+        verifyNoInteractions(projectRepository, sprintRepository, eventRepository, issueRepository, metricsCalculator);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"2026-11-01, null", "null, 2026-11-30", "2026-11-01, 2026-11-30"}, nullValues = "null")
+    void dateRange_isRejectedUntilTheDateFilterIsImplemented(LocalDate from, LocalDate to) {
+        // otherwise a caller (e.g. the CSV export) would silently get unfiltered sprints
+        assertThatThrownBy(() -> service.getProjectSprints(PROJECT_ID, from, to))
+                .isInstanceOf(InvalidRequestException.class)
+                .hasMessage(SPRINT_DATE_FILTER_NOT_SUPPORTED);
 
         verifyNoInteractions(projectRepository, sprintRepository, eventRepository, issueRepository, metricsCalculator);
     }

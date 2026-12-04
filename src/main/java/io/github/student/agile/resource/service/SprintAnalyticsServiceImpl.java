@@ -5,6 +5,8 @@ import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.dictionary.IssueStatusEnum;
 import io.github.student.agile.resource.dto.analytics.BurndownChartDTO;
 import io.github.student.agile.resource.dto.analytics.BurndownPointDTO;
+import io.github.student.agile.resource.dto.analytics.BurnupChartDTO;
+import io.github.student.agile.resource.dto.analytics.BurnupPointDTO;
 import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
 import lombok.RequiredArgsConstructor;
@@ -54,22 +56,11 @@ public class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
         }
 
         LocalDate startDate = sprint.getStartDate().toLocalDate();
-
-        Map<LocalDate, Integer> completedPointsByDate = issues.stream()
-                .filter(this::isDone)
-                .filter(issue -> resolveCompletionDate(issue) != null)
-                .collect(Collectors.groupingBy(
-                        this::resolveCompletionDate,
-                        Collectors.summingInt(this::safeEstimation)
-                ));
-
+        Map<LocalDate, Integer> completedPointsByDate = groupCompletedPointsByDate(issues);
         LocalDate endDate = resolveEndDate(startDate, completedPointsByDate);
 
         List<BurndownPointDTO> points = new ArrayList<>();
-        int cumulativeCompleted = completedPointsByDate.entrySet().stream()
-                .filter(entry -> entry.getKey().isBefore(startDate))
-                .mapToInt(Map.Entry::getValue)
-                .sum();
+        int cumulativeCompleted = sumCompletedBefore(completedPointsByDate, startDate);
 
         for (LocalDate day = startDate; !day.isAfter(endDate); day = day.plusDays(1)) {
             cumulativeCompleted += completedPointsByDate.getOrDefault(day, 0);
@@ -84,6 +75,62 @@ public class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
                 initialScope,
                 points
         );
+    }
+
+    @Override
+    public BurnupChartDTO getBurnupChart(Integer sprintId) {
+        Sprint sprint = sprintRepository.findById(sprintId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, SPRINT_DOES_NOT_EXISTS));
+
+        List<Issue> issues = issueRepository.findAllBySprint(sprint);
+        int totalScope = issues.stream()
+                .mapToInt(this::safeEstimation)
+                .sum();
+
+        if (sprint.getStartDate() == null) {
+            return new BurnupChartDTO(
+                    sprint.getId(),
+                    sprint.getName(),
+                    DEFAULT_UNIT,
+                    Collections.emptyList()
+            );
+        }
+
+        LocalDate startDate = sprint.getStartDate().toLocalDate();
+        Map<LocalDate, Integer> completedPointsByDate = groupCompletedPointsByDate(issues);
+        LocalDate endDate = resolveEndDate(startDate, completedPointsByDate);
+
+        List<BurnupPointDTO> points = new ArrayList<>();
+        int cumulativeCompleted = sumCompletedBefore(completedPointsByDate, startDate);
+
+        for (LocalDate day = startDate; !day.isAfter(endDate); day = day.plusDays(1)) {
+            cumulativeCompleted += completedPointsByDate.getOrDefault(day, 0);
+            points.add(new BurnupPointDTO(day, cumulativeCompleted, totalScope));
+        }
+
+        return new BurnupChartDTO(
+                sprint.getId(),
+                sprint.getName(),
+                DEFAULT_UNIT,
+                points
+        );
+    }
+
+    private Map<LocalDate, Integer> groupCompletedPointsByDate(List<Issue> issues) {
+        return issues.stream()
+                .filter(this::isDone)
+                .filter(issue -> resolveCompletionDate(issue) != null)
+                .collect(Collectors.groupingBy(
+                        this::resolveCompletionDate,
+                        Collectors.summingInt(this::safeEstimation)
+                ));
+    }
+
+    private int sumCompletedBefore(Map<LocalDate, Integer> completedByDate, LocalDate startDate) {
+        return completedByDate.entrySet().stream()
+                .filter(entry -> entry.getKey().isBefore(startDate))
+                .mapToInt(Map.Entry::getValue)
+                .sum();
     }
 
     private int safeEstimation(Issue issue) {

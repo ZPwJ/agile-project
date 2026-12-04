@@ -1,4 +1,10 @@
 package io.github.student.agile.resource.dto.analytics;
 
-public class BurnupPointDTO {
+import java.time.LocalDate;
+
+public record BurnupPointDTO(
+        LocalDate date,
+        Integer completed,
+        Integer totalScope
+) {
 }

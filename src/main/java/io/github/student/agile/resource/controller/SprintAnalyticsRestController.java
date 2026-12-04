@@ -1,6 +1,7 @@
 package io.github.student.agile.resource.controller;
 
 import io.github.student.agile.resource.dto.analytics.BurndownChartDTO;
+import io.github.student.agile.resource.dto.analytics.BurnupChartDTO;
 import io.github.student.agile.resource.service.SprintAnalyticsService;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
@@ -21,5 +22,10 @@ public class SprintAnalyticsRestController {
     @GetMapping("/{sprintId}/burndown")
     public ResponseEntity<BurndownChartDTO> getBurndownChart(@PathVariable Integer sprintId) {
         return ResponseEntity.ok(sprintAnalyticsService.getBurndownChart(sprintId));
+    }
+    @Operation(summary = "Gets burnup chart data for a given sprint")
+    @GetMapping("/{sprintId}/burnup")
+    public ResponseEntity<BurnupChartDTO> getBurnupChart(@PathVariable Integer sprintId) {
+        return ResponseEntity.ok(sprintAnalyticsService.getBurnupChart(sprintId));
     }
 }

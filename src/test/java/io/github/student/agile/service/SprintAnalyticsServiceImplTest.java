@@ -15,7 +15,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
-
+import io.github.student.agile.resource.dto.analytics.BurnupChartDTO;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Collections;
@@ -155,5 +155,102 @@ class SprintAnalyticsServiceImplTest {
 
         assertEquals(day3, result.points().get(2).date());
         assertEquals(7, result.points().get(2).remainingWork());
+    }
+    @Test
+    void shouldThrowNotFoundWhenSprintDoesNotExistForBurnup() {
+        when(sprintRepository.findById(999)).thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> sprintAnalyticsService.getBurnupChart(999)
+        );
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+    }
+
+    @Test
+    void shouldReturnEmptyPointsForBurnupWhenSprintHasNoStartDate() {
+        Sprint sprint = Sprint.builder()
+                .id(10)
+                .name("Sprint bez daty")
+                .startDate(null)
+                .build();
+
+        Issue issue = Issue.builder().estimation(5).build();
+
+        when(sprintRepository.findById(10)).thenReturn(Optional.of(sprint));
+        when(issueRepository.findAllBySprint(sprint)).thenReturn(List.of(issue));
+
+        BurnupChartDTO result = sprintAnalyticsService.getBurnupChart(10);
+
+        assertEquals(10, result.sprintId());
+        assertEquals("Sprint bez daty", result.sprintName());
+        assertEquals("STORY_POINTS", result.unit());
+        assertTrue(result.points().isEmpty());
+    }
+
+    @Test
+    void shouldCalculateBurnupChronologicallyWithTotalScopeAndCumulativeCompleted() {
+        LocalDate beforeStart = LocalDate.now().minusDays(3);
+        LocalDate day1 = LocalDate.now().minusDays(2);
+        LocalDate day2 = LocalDate.now().minusDays(1);
+        LocalDate day3 = LocalDate.now();
+        ZoneId zone = ZoneId.systemDefault();
+
+        Sprint sprint = Sprint.builder()
+                .id(11)
+                .name("Sprint Burnup")
+                .startDate(day1.atStartOfDay(zone))
+                .build();
+
+        IssueStatus doneStatus = new IssueStatus(5, IssueStatusEnum.DONE);
+        IssueStatus inProgressStatus = new IssueStatus(2, IssueStatusEnum.IN_PROGRESS);
+
+        Issue doneBeforeStart = Issue.builder()
+                .estimation(3)
+                .issueStatus(doneStatus)
+                .completedAt(beforeStart.atTime(10, 0).atZone(zone))
+                .build();
+
+        Issue doneDay1 = Issue.builder()
+                .estimation(5)
+                .issueStatus(doneStatus)
+                .completedAt(day1.atTime(14, 0).atZone(zone))
+                .build();
+
+        Issue doneDay2Fallback = Issue.builder()
+                .estimation(8)
+                .issueStatus(doneStatus)
+                .completedAt(null)
+                .build();
+        doneDay2Fallback.setLastModifiedDate(Date.from(day2.atTime(12, 0).atZone(zone).toInstant()));
+
+        Issue inProgress = Issue.builder()
+                .estimation(4)
+                .issueStatus(inProgressStatus)
+                .build();
+
+        when(sprintRepository.findById(11)).thenReturn(Optional.of(sprint));
+        when(issueRepository.findAllBySprint(sprint))
+                .thenReturn(List.of(doneBeforeStart, doneDay1, doneDay2Fallback, inProgress));
+
+        BurnupChartDTO result = sprintAnalyticsService.getBurnupChart(11);
+
+        assertEquals(11, result.sprintId());
+        assertEquals("Sprint Burnup", result.sprintName());
+        assertEquals("STORY_POINTS", result.unit());
+        assertEquals(3, result.points().size());
+
+        assertEquals(day1, result.points().get(0).date());
+        assertEquals(8, result.points().get(0).completed());
+        assertEquals(20, result.points().get(0).totalScope());
+
+        assertEquals(day2, result.points().get(1).date());
+        assertEquals(16, result.points().get(1).completed());
+        assertEquals(20, result.points().get(1).totalScope());
+
+        assertEquals(day3, result.points().get(2).date());
+        assertEquals(16, result.points().get(2).completed());
+        assertEquals(20, result.points().get(2).totalScope());
     }
 }

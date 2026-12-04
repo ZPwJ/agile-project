@@ -13,7 +13,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
-
+import io.github.student.agile.resource.dto.analytics.BurnupChartDTO;
+import io.github.student.agile.resource.dto.analytics.BurnupPointDTO;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -78,5 +79,44 @@ class SprintAnalyticsRestControllerTest {
                 .andExpect(status().isNotFound());
 
         verify(sprintAnalyticsService).getBurndownChart(sprintId);
+    }
+
+    @Test
+    void shouldReturnBurnupChartForSprint() throws Exception {
+        BurnupChartDTO chart = new BurnupChartDTO(
+                1,
+                "Sprint 1",
+                "STORY_POINTS",
+                List.of(
+                        new BurnupPointDTO(LocalDate.of(2026, 3, 1), 0, 10),
+                        new BurnupPointDTO(LocalDate.of(2026, 3, 2), 5, 10)
+                )
+        );
+
+        when(sprintAnalyticsService.getBurnupChart(1)).thenReturn(chart);
+
+        mockMvc.perform(get("/api/analytics/sprints/1/burnup"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sprintId").value(1))
+                .andExpect(jsonPath("$.sprintName").value("Sprint 1"))
+                .andExpect(jsonPath("$.unit").value("STORY_POINTS"))
+                .andExpect(jsonPath("$.points.length()").value(2))
+                .andExpect(jsonPath("$.points[0].completed").value(0))
+                .andExpect(jsonPath("$.points[0].totalScope").value(10))
+                .andExpect(jsonPath("$.points[1].completed").value(5))
+                .andExpect(jsonPath("$.points[1].totalScope").value(10));
+
+        verify(sprintAnalyticsService).getBurnupChart(1);
+    }
+
+    @Test
+    void shouldReturnNotFoundWhenSprintDoesNotExistForBurnup() throws Exception {
+        when(sprintAnalyticsService.getBurnupChart(999))
+                .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Sprint does not exist"));
+
+        mockMvc.perform(get("/api/analytics/sprints/999/burnup"))
+                .andExpect(status().isNotFound());
+
+        verify(sprintAnalyticsService).getBurnupChart(999);
     }
 }

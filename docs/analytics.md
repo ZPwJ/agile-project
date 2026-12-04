@@ -60,16 +60,18 @@ Raport używa estymacji z dziennika, nie bieżącej wartości zadania. Estymacja
 
 ### 2.4. Brak historii
 
-Sprint ma historię (`historyAvailable: true`), gdy dziennik zawiera zdarzenia `ADDED` z `occurredAt` równym `startDate`. Sprinty zamknięte przed wdrożeniem zostały przez aplikację usunięte i nie da się ich odtworzyć. Sprinty aktywne w chwili wdrożenia nie mają zakresu początkowego, a częściowy dziennik nie jest używany.
+Sprint ma historię (`historyAvailable: true`), gdy dziennik zawiera zdarzenia `ADDED` z `occurredAt` równym `startDate`.
 
-Nie zwracamy wymyślonych ani zgadywanych wartości — czego nie da się ustalić, ma wartość `null`.
+Dziennik zdarzeń sprintu (`SprintEvent`) rejestruje zdarzenia od momentu wdrożenia mechanizmu zapisu historii — sprinty utworzone, uruchomione lub zamknięte przed wdrożeniem nie mają pełnej historii w `sprint_event`, a historia zmian zakresu, estymacji oraz statusów nie jest odtwarzana wstecz z bieżącego stanu tabel `sprint` i `issue`. Sprinty aktywne w chwili wdrożenia nie mają zakresu początkowego, a częściowy dziennik nie jest używany.
+
+Nie zwracamy wymyślonych ani zgadywanych wartości — czego nie da się ustalić, ma wartość `null` (dla wykresów `burndown` i `burnup` zwracamy `historyAvailable: false` oraz `points: []`).
 
 | Sprint bez historii | Zachowanie |
 |---|---|
 | `PLANNED` | Liczniki i sumy story points z bieżących zadań sprintu; `historyAvailable: false`, `initialIssueCount: null`. |
 | `ACTIVE` | Jak wyżej. |
 | `FINISHED` | Liczba ukończonych i velocity z zadań `DONE` nadal przypisanych do sprintu (bieżące estymacje); `initialIssueCount`, `incompleteIssueCount`, `incompletePoints` równe `null`. |
-| Wykresy (każdy stan) | `points: []`. |
+| Wykresy (każdy stan) | `historyAvailable: false`, `points: []`. |
 
 ### 2.5. Schemat bazy
 

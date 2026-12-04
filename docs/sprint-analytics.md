@@ -51,6 +51,8 @@ sprint comparison with filtering and CSV export.
 - Until the filter is implemented, `SprintComparisonService.getProjectSprints` rejects a given `from` or `to`
   with `InvalidRequestException` (HTTP 400, `Filtering sprints by date is not supported yet`) instead of
   returning unfiltered sprints.
+- The CSV export (4.5) passes `from` and `to` to the same service, so it always has the same filter and validation
+  as the comparison (today: the same `400`).
 
 ### 1.6. API
 - All new endpoints use the prefix `/api/analytics`.
@@ -123,7 +125,7 @@ A `403` is returned before routing, so an analytics path that does not exist als
 | Sprint metrics (counts, velocity) | `SprintMetricsCalculator` → `SprintMetrics` |
 | Burndown / burnup points | `SprintChartCalculator` → `SprintChartPoint` (internal); `SprintChartService` → `SprintChartDTO<P>`, `SprintChartRestController` |
 | Sprint comparison, CSV source | `SprintComparisonService` (`SprintComparisonServiceImpl`) → `SprintComparisonRowDTO`, `SprintComparisonRestController`; order: `SprintComparisonOrder` |
-| CSV export of the sprint comparison | `SprintComparisonCsvWriter` |
+| CSV export of the sprint comparison | `SprintComparisonExportService` (`SprintComparisonExportServiceImpl`) → `SprintComparisonCsvFile`, `SprintComparisonRestController`; CSV text: `SprintComparisonCsvWriter` |
 | Sprint report | `SprintReportService` → `SprintReportDTO`, `SprintAnalyticsRestController` |
 | Sprint history | `SprintIssueEvent`, `SprintEventType`, `SprintIssueEventRepository` |
 
@@ -336,6 +338,40 @@ sprints have no history (see 1.3), the status and estimation of their current is
 (`IssueRepository.findStatesBySprintIdIn`). No `Issue` entity is loaded. For a project without started
 sprints only the first two queries run.
 
+### 4.5. Sprint comparison CSV export (WF-7)
+`GET /api/analytics/projects/{projectId}/sprints/export.csv?from=&to=`
+
+The sprint comparison (4.4) as a file to download. The rows, their order, the filter and the validation are the same,
+because the export (`SprintComparisonExportService`) takes the rows from `SprintComparisonService.getProjectSprints`;
+the CSV text is written by `SprintComparisonCsvWriter` (format in 5.3).
+
+| Parameter | Description |
+|---|---|
+| `projectId` | project id (path) |
+| `from`, `to` | optional dates `yyyy-MM-dd` (ISO-8601), rules in 1.5; not supported yet, a given value returns `400` |
+
+Response `200`:
+- `Content-Type: text/csv;charset=UTF-8`
+- `Content-Disposition: attachment; filename="sprint-comparison-project-<projectId>[-from-<from>][-to-<to>].csv"`,
+  e.g. `sprint-comparison-project-3.csv` or `sprint-comparison-project-3-from-2026-11-01-to-2026-11-30.csv`
+- body: UTF-8 **with a byte order mark** (`EF BB BF`), then the CSV text. A project without started sprints gives
+  a file with the header row only.
+
+Why the byte order mark: without it Excel on Windows reads the file in the local code page, so names with
+non-ASCII letters (e.g. `ż`, `ó`) are broken. LibreOffice, Google Sheets and most CSV libraries skip it;
+Python's `csv` module needs `encoding="utf-8-sig"`. Excel with a Polish locale expects `;` as the separator,
+so a double-click may put everything in one column: use *Data → From Text/CSV*, which detects `,`.
+
+Errors are returned as JSON (format in 6), never as a CSV file, and without `Content-Disposition`:
+`404` when the project does not exist, `400` for a non-numeric id, an invalid date (e.g. `from=2026-02-30`,
+`from=01.11.2026`) or a given `from`/`to` (filter not implemented yet). Access as in 1.9 (`sm`, `po`, `dev`).
+
+Example (`curl`):
+
+```bash
+curl -H "Authorization: Bearer <token>" -OJ \
+  http://localhost:8081/api/analytics/projects/3/sprints/export.csv
+```
 
 ## 5. Calculation rules
 
@@ -380,6 +416,7 @@ according to RFC 4180:
   `projectId,sprintId,sprintName,startDate,endDate,completedIssueCount,uncompletedIssueCount,velocity`;
 - one row per sprint, in the order returned by `SprintComparisonService` (oldest sprint first);
 - an empty comparison gives a file with the header row only;
+- encoding: the writer returns text; the export endpoint (4.5) sends it as UTF-8 with a byte order mark;
 - dates are ISO-8601 date-times in UTC, e.g. `2026-11-02T09:00:00Z` (the same as in JSON responses);
   a missing date (e.g. `endDate` of an active sprint) is an empty field;
 - a value containing `,`, `"`, CR or LF is enclosed in double quotes and every `"` inside it is doubled,

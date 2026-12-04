@@ -11,6 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.lang.NonNull;
@@ -36,6 +37,10 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.UNE
  * <p>Standard Spring MVC exceptions (invalid parameter type, malformed JSON, missing parameter,
  * unsupported HTTP method, failed validation, ...) are handled by {@link ResponseEntityExceptionHandler}
  * with their usual status codes; {@link #handleExceptionInternal} only replaces the response body.</p>
+ *
+ * <p>Every response has an explicit {@code Content-Type: application/json}, so the error is returned as JSON
+ * whatever the request's {@code Accept} header is (e.g. {@code Accept: text/csv} for the CSV export);
+ * without it Spring could not write {@link ApiErrorDTO} for such a request.</p>
  *
  * <p>401 is produced by Spring Security before this handler is reached (see {@code SecurityConfig}).</p>
  */
@@ -92,7 +97,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             log.error("Unexpected error on {}", path, ex);
         }
         ApiErrorDTO error = ApiErrorDTO.of(statusCode, resolveMessage(ex, body, statusCode), path);
-        return new ResponseEntity<>(error, headers, statusCode);
+        // Keep headers set by Spring (e.g. Allow for 405), only the body type is forced
+        HttpHeaders responseHeaders = new HttpHeaders();
+        responseHeaders.putAll(headers);
+        responseHeaders.setContentType(MediaType.APPLICATION_JSON);
+        return new ResponseEntity<>(error, responseHeaders, statusCode);
     }
 
     private static String resolveMessage(Exception ex, @Nullable Object body, HttpStatusCode statusCode) {
@@ -119,6 +128,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     private static ResponseEntity<ApiErrorDTO> error(HttpStatus status, String message, HttpServletRequest request) {
-        return ResponseEntity.status(status).body(ApiErrorDTO.of(status, message, request.getRequestURI()));
+        return ResponseEntity.status(status)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(ApiErrorDTO.of(status, message, request.getRequestURI()));
     }
 }

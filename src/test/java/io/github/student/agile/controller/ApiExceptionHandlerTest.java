@@ -9,6 +9,7 @@ import io.github.student.agile.resource.controller.ApiExceptionHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.MethodParameter;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.web.servlet.MockMvc;
@@ -41,6 +42,7 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -121,6 +123,26 @@ class ApiExceptionHandlerTest {
     @Test
     void unsupportedHttpMethod_returns405() throws Exception {
         expectError(mvc.perform(post("/test/not-found")), 405, "Method Not Allowed", "/test/not-found");
+    }
+
+    @Test
+    void unsupportedHttpMethod_keepsAllowHeader() throws Exception {
+        mvc.perform(post("/test/not-found"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string(HttpHeaders.ALLOW, containsString("GET")));
+    }
+
+    // --- the body is JSON whatever the Accept header is (e.g. text/csv for the CSV export) ---
+
+    @Test
+    void ownException_withAcceptTextCsv_isReturnedAsJson() throws Exception {
+        expectError(mvc.perform(get("/test/not-found").accept("text/csv")), 404, "Not Found", "/test/not-found")
+                .andExpect(jsonPath("$.message", is(SPRINT_DOES_NOT_EXISTS)));
+    }
+
+    @Test
+    void springException_withAcceptTextCsv_isReturnedAsJson() throws Exception {
+        expectError(mvc.perform(get("/test/param").accept("text/csv")), 400, "Bad Request", "/test/param");
     }
 
     @Test

@@ -4,12 +4,14 @@ import io.github.student.agile.exception.definition.NullIdentifierException;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.resource.domain.SprintIssueSnapshot;
 import io.github.student.agile.resource.dto.SprintDTO;
 import io.github.student.agile.resource.mapper.SprintDTOMapper;
 import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.IssueStatusRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
+import io.github.student.agile.resource.repository.SprintIssueSnapshotRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.tuple.Pair;
@@ -54,6 +56,7 @@ public class SprintServiceImpl implements SprintService {
     private final ProjectRepository projectRepository;
     private final IssueStatusRepository issueStatusRepository;
     private final SprintDTOMapper sprintDTOMapper;
+    private final SprintIssueSnapshotRepository sprintIssueSnapshotRepository;
 
     @Override
     public SprintDTO getActiveSprint(Integer projectID) {
@@ -228,9 +231,30 @@ public class SprintServiceImpl implements SprintService {
         Sprint updated = sprintRepository.findByActiveAndProject(TRUE, project)
                 .orElseThrow(() -> new RuntimeException(NO_ACTIVE_SPRINT_IN_PROJECT));
 
-        Pair<Set<Issue>, Set<Issue>> dividedSet = splitSetIntoTwoSubSets(updated.getSprintIssues(), issue -> issue.getIssueStatus().getId().equals(DONE.getStatusID()));
+        Pair<Set<Issue>, Set<Issue>> dividedSet = splitSetIntoTwoSubSets(
+                updated.getSprintIssues(),
+                issue -> issue.getIssueStatus() != null
+                        && issue.getIssueStatus().getId().equals(DONE.getStatusID())
+        );
         Set<Issue> doneIssues = dividedSet.getKey();
         Set<Issue> uncompletedIssues = dividedSet.getValue();
+
+        ZonedDateTime snapshotDate = ZonedDateTime.now();
+        List<SprintIssueSnapshot> snapshots = updated.getSprintIssues().stream()
+                .map(issue -> SprintIssueSnapshot.builder()
+                        .sprintId(updated.getId())
+                        .issueId(issue.getId())
+                        .issueName(issue.getName())
+                        .estimation(issue.getEstimation())
+                        .completed(doneIssues.contains(issue))
+                        .statusName(issue.getIssueStatus() == null
+                                || issue.getIssueStatus().getStatusName() == null
+                                ? null
+                                : issue.getIssueStatus().getStatusName().name())
+                        .snapshotDate(snapshotDate)
+                        .build())
+                .toList();
+        sprintIssueSnapshotRepository.saveAll(snapshots);
 
         doneIssues.forEach(issue -> {
             issue.setSprint(null);
@@ -248,7 +272,7 @@ public class SprintServiceImpl implements SprintService {
 
         updated.setActive(FALSE);
         updated.setIsDone(TRUE);
-        updated.setEndDate(ZonedDateTime.now());
+        updated.setEndDate(snapshotDate);
         sprintRepository.save(updated);
     }
 

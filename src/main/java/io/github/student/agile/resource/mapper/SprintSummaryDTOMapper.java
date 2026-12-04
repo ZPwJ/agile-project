@@ -24,6 +24,7 @@ public class SprintSummaryDTOMapper {
                 .uncompletedIssues(uncompletedIssues)
                 .velocity(velocity)
                 .uncompletedEstimateSum(uncompletedEstimateSum)
+                .estimationUnit("STORY_POINTS")
                 .build();
     }
 }

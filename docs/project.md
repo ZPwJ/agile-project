@@ -59,6 +59,13 @@ Current fields:
 - Calculations use current data snapshot.
 - Historical estimation changes are not tracked and therefore are not reconstructed.
 
+### Completed Sprint Snapshot
+- `SprintIssueSnapshot` stores sprintId, issueId, issueName, estimation, completed flag, status name and snapshot time.
+- Snapshots are created in `stopSprint()` before issues are detached from the sprint and before unfinished issues are reset to `TO_DO`.
+- `SprintSummaryService` uses snapshots for closed sprints and current issue assignments for active or unfinished sprints.
+- If a completed sprint has no snapshot records, the API returns HTTP 409 with `SPRINT_SNAPSHOT_NOT_FOUND`; it does not return fabricated zero or current-state metrics.
+- Estimation values in snapshots are preserved for reporting even if an issue is edited or deleted later.
+
 ## API Error Handling
 - `ApiExceptionHandler` provides a consistent JSON error format for handled API exceptions.
 - `SprintNotFoundException` is returned as HTTP 404 with error code `SPRINT_NOT_FOUND`.

@@ -23,6 +23,5 @@ public class SprintSummaryDTO {
     private Integer uncompletedIssues;
     private Integer velocity;
     private Integer uncompletedEstimateSum;
+    private String estimationUnit;
 }
-
-

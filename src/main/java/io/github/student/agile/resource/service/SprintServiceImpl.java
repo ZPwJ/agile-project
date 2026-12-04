@@ -23,16 +23,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.ACTIVE_SPRINT_EXISTS;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.EMPTY_SPRINT;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_ALREADY_HAS_SPRINT;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.NO_ACTIVE_SPRINT_IN_PROJECT;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_ALREADY_STARTED;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_NAME_NOT_UNIQUE;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_START_DATE_IN_THE_FUTURE;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.*;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
 import static io.github.student.agile.utils.DateUtils.reduceTimeFromZonedDateTime;
@@ -54,6 +45,7 @@ public class SprintServiceImpl implements SprintService {
     private final ProjectRepository projectRepository;
     private final IssueStatusRepository issueStatusRepository;
     private final SprintDTOMapper sprintDTOMapper;
+    private final SprintHistoryService historyHelper;
 
     @Override
     public SprintDTO getActiveSprint(Integer projectID) {
@@ -86,7 +78,8 @@ public class SprintServiceImpl implements SprintService {
 
     @Override
     public SprintDTO createSprint(SprintDTO sprintDTO) {
-
+        Pair<Boolean,String> datesValid=validateSprintDates(sprintDTO);
+        if(!datesValid.getKey()) throw new RuntimeException(datesValid.getValue());
         Project project = projectRepository.findById(sprintDTO.getProjectID())
                 .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
 
@@ -109,7 +102,8 @@ public class SprintServiceImpl implements SprintService {
 
     @Override
     public SprintDTO updateSprint(SprintDTO sprintDTO) {
-
+        Pair<Boolean,String> datesValid=validateSprintDates(sprintDTO);
+        if(!datesValid.getKey()) throw new RuntimeException(datesValid.getValue());
         Project project = projectRepository.findById(sprintDTO.getProjectID())
                 .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
 
@@ -146,7 +140,7 @@ public class SprintServiceImpl implements SprintService {
 
         sprintToBeDeleted.setSprintIssues(new HashSet<>());
         sprintRepository.save(sprintToBeDeleted);
-
+        historyHelper.deleteHistoryForSprint(sprintToBeDeleted.getId());
         sprintRepository.deleteById(sprintID);
     }
 
@@ -161,18 +155,7 @@ public class SprintServiceImpl implements SprintService {
             throw new RuntimeException(ISSUE_ALREADY_HAS_SPRINT);
         }
 
-        Set<Issue> sprintIssues;
-        if (isNull(sprint.getSprintIssues())) {
-            sprintIssues = new HashSet<>(List.of(issue));
-        } else {
-            sprintIssues = sprint.getSprintIssues();
-            sprintIssues.add(issue);
-        }
-        sprint.setSprintIssues(sprintIssues);
-        sprintRepository.save(sprint);
-
-        issue.setSprint(sprint);
-        issueRepository.save(issue);
+        historyHelper.addIssueToSprint(issue,sprint,ZonedDateTime.now());
     }
 
     @Override
@@ -183,13 +166,7 @@ public class SprintServiceImpl implements SprintService {
         Issue issue = issueRepository.findById(issueID)
                 .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
 
-        Set<Issue> sprintIssues = sprint.getSprintIssues();
-        sprintIssues.remove(issue);
-        sprint.setSprintIssues(sprintIssues);
-        sprintRepository.save(sprint);
-
-        issue.setSprint(null);
-        issueRepository.save(issue);
+        historyHelper.removeIssueFromSprint(issue,ZonedDateTime.now());
     }
 
     @Override
@@ -200,6 +177,9 @@ public class SprintServiceImpl implements SprintService {
 
         if(sprintRepository.findByActiveAndProject(TRUE, updated.getProject()).isPresent()) {
             throw new RuntimeException(ACTIVE_SPRINT_EXISTS);
+        }
+        if(updated.getIsDone().equals(TRUE)) {
+            throw new RuntimeException(SPRINT_ALREADY_DONE);
         }
 
         if (updated.getSprintIssues().isEmpty()) {
@@ -221,7 +201,7 @@ public class SprintServiceImpl implements SprintService {
 
     @Override
     public void stopSprint(Integer projectID) {
-
+        ZonedDateTime endDate=ZonedDateTime.now();
         Project project = projectRepository.findById(projectID)
                 .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
 
@@ -232,30 +212,38 @@ public class SprintServiceImpl implements SprintService {
         Set<Issue> doneIssues = dividedSet.getKey();
         Set<Issue> uncompletedIssues = dividedSet.getValue();
 
-        doneIssues.forEach(issue -> {
-            issue.setSprint(null);
-            issueRepository.save(issue);
-        });
-
         uncompletedIssues.forEach(issue -> {
-            issue.setSprint(null);
             issue.setIssueStatus(issueStatusRepository.findById(TO_DO.getStatusID()).orElseThrow());
-            issueRepository.save(issue);
+            historyHelper.removeIssueFromSprint(issue,endDate);
         });
 
-        updated.setSprintIssues(new HashSet<>());
+        updated.setSprintIssues(doneIssues);
         sprintRepository.save(updated);
 
         updated.setActive(FALSE);
         updated.setIsDone(TRUE);
+        updated.setEndDate(endDate);
         sprintRepository.save(updated);
-        sprintRepository.deleteById(updated.getId());
+    }
+
+    private Pair<Boolean,String> validateSprintDates(SprintDTO sprint){
+        Optional<ZonedDateTime> startSprintDate = ofNullable(sprint.getStartTime());
+        Optional<ZonedDateTime> endSprintDate = ofNullable(sprint.getEndTime());
+
+        if(startSprintDate.isEmpty()){
+            if(endSprintDate.isEmpty()) return Pair.of(TRUE,DATES_VALID);
+            else return Pair.of(FALSE,SPRINT_START_WITHOUT_END);
+        }
+        if(endSprintDate.isEmpty()) return Pair.of(TRUE,DATES_VALID);
+        if(startSprintDate.get().isAfter(endSprintDate.get())) return Pair.of(FALSE,SPRINT_START_AFTER_END);
+        return Pair.of(TRUE,DATES_VALID);
     }
 
     private Pair<Boolean, String> validateSprintDatesForStart(Sprint sprint) {
 
         ZonedDateTime currentSystemDate = reduceTimeFromZonedDateTime(ZonedDateTime.now());
         Optional<ZonedDateTime> startSprintDate = ofNullable(sprint.getStartDate());
+        Optional<ZonedDateTime> endSprintDate = ofNullable(sprint.getEndDate());
         boolean isSprintActive = sprint.getActive();
 
         if (isSprintActive) {
@@ -263,6 +251,7 @@ public class SprintServiceImpl implements SprintService {
         }
 
         if (startSprintDate.isEmpty()) {
+            if(endSprintDate.isPresent()&&endSprintDate.get().isBefore(ZonedDateTime.now())) return Pair.of(FALSE, SPRINT_START_AFTER_END);
             return Pair.of(TRUE, DATES_VALID);
         }
 
@@ -271,7 +260,15 @@ public class SprintServiceImpl implements SprintService {
         if (isLaterThanCurrentSystemDate) {
             return Pair.of(FALSE, SPRINT_START_DATE_IN_THE_FUTURE);
         }
+        if(endSprintDate.isEmpty()) {
+            return Pair.of(TRUE, DATES_VALID);
+        }
 
+        ZonedDateTime endSprintDateReduced = reduceTimeFromZonedDateTime(endSprintDate.get());
+        boolean endsEarlierThanCurrentSystemDate = startSprintDateReduced.isBefore(currentSystemDate);
+        if(endsEarlierThanCurrentSystemDate){
+            return Pair.of(FALSE, SPRINT_END_DATE_IN_THE_PAST);
+        }
         return Pair.of(TRUE, DATES_VALID);
     }
 }

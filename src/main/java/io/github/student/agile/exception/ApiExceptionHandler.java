@@ -1,0 +1,33 @@
+package io.github.student.agile.exception;
+
+import io.github.student.agile.exception.definition.NullIdentifierException;
+import io.github.student.agile.exception.definition.SprintNotFoundException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+@RestControllerAdvice
+public class ApiExceptionHandler {
+
+    @ExceptionHandler(SprintNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleSprintNotFound(SprintNotFoundException exception) {
+        ApiErrorResponse response = new ApiErrorResponse(
+                "SPRINT_NOT_FOUND",
+                exception.getMessage(),
+                HttpStatus.NOT_FOUND.value()
+        );
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
+    }
+
+    @ExceptionHandler(NullIdentifierException.class)
+    public ResponseEntity<ApiErrorResponse> handleNullIdentifier(NullIdentifierException exception) {
+        ApiErrorResponse response = new ApiErrorResponse(
+                "VALIDATION_ERROR",
+                exception.getMessage(),
+                HttpStatus.BAD_REQUEST.value()
+        );
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+    }
+}
+

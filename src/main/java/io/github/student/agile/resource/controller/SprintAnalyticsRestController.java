@@ -21,4 +21,3 @@ public class SprintAnalyticsRestController {
         return ResponseEntity.ok(sprintSummaryService.getSprintSummary(sprintId));
     }
 }
-

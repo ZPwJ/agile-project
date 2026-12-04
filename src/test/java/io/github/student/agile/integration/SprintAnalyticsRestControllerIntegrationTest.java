@@ -1,0 +1,158 @@
+package io.github.student.agile.integration;
+
+import io.github.student.agile.config.TestConfiguration;
+import io.github.student.agile.resource.domain.Issue;
+import io.github.student.agile.resource.domain.IssueStatus;
+import io.github.student.agile.resource.domain.Project;
+import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.resource.repository.IssueRepository;
+import io.github.student.agile.resource.repository.IssueStatusRepository;
+import io.github.student.agile.resource.repository.ProjectRepository;
+import io.github.student.agile.resource.repository.SprintRepository;
+import jakarta.transaction.Transactional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.time.ZonedDateTime;
+import java.util.HashSet;
+
+import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
+import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_PROGRESS;
+import static org.hamcrest.Matchers.is;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@Transactional
+@AutoConfigureMockMvc
+@AutoConfigureTestDatabase
+@EnableAutoConfiguration(exclude = SecurityAutoConfiguration.class)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, classes = TestConfiguration.class)
+class SprintAnalyticsRestControllerIntegrationTest {
+
+    private static final String BASE_URL = "/api/analytics/sprints";
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Autowired
+    private ProjectRepository projectRepository;
+
+    @Autowired
+    private SprintRepository sprintRepository;
+
+    @Autowired
+    private IssueRepository issueRepository;
+
+    @Autowired
+    private IssueStatusRepository issueStatusRepository;
+
+    private Sprint sprint;
+
+    @BeforeEach
+    void setUp() {
+        Project project = projectRepository.save(Project.builder()
+                .name("Analytics project")
+                .description("Integration test project")
+                .sprints(new HashSet<>())
+                .build());
+
+        sprint = sprintRepository.save(Sprint.builder()
+                .name("Sprint analytics")
+                .startDate(ZonedDateTime.parse("2026-12-01T09:00:00Z"))
+                .endDate(ZonedDateTime.parse("2026-12-05T18:00:00Z"))
+                .project(project)
+                .sprintIssues(new HashSet<>())
+                .active(false)
+                .isDone(true)
+                .build());
+    }
+
+    @Test
+    void getSprintSummaryReturnsCalculatedResponse() throws Exception {
+        IssueStatus done = issueStatusRepository.findById(DONE.getStatusID()).orElseThrow();
+        IssueStatus inProgress = issueStatusRepository.findById(IN_PROGRESS.getStatusID()).orElseThrow();
+
+        issueRepository.save(Issue.builder()
+                .name("Completed task")
+                .estimation(5)
+                .issueStatus(done)
+                .sprint(sprint)
+                .build());
+
+        issueRepository.save(Issue.builder()
+                .name("Uncompleted task")
+                .estimation(3)
+                .issueStatus(inProgress)
+                .sprint(sprint)
+                .build());
+
+        mvc.perform(get(BASE_URL + "/{sprintId}/summary", sprint.getId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sprintId", is(sprint.getId())))
+                .andExpect(jsonPath("$.sprintName", is("Sprint analytics")))
+                .andExpect(jsonPath("$.projectId", is(sprint.getProject().getId())))
+                .andExpect(jsonPath("$.totalIssues", is(2)))
+                .andExpect(jsonPath("$.completedIssues", is(1)))
+                .andExpect(jsonPath("$.uncompletedIssues", is(1)))
+                .andExpect(jsonPath("$.velocity", is(5)))
+                .andExpect(jsonPath("$.uncompletedEstimateSum", is(3)));
+    }
+
+    @Test
+    void getSprintSummaryReturnsEmptyMetricsForSprintWithoutIssues() throws Exception {
+        mvc.perform(get(BASE_URL + "/{sprintId}/summary", sprint.getId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalIssues", is(0)))
+                .andExpect(jsonPath("$.completedIssues", is(0)))
+                .andExpect(jsonPath("$.uncompletedIssues", is(0)))
+                .andExpect(jsonPath("$.velocity", is(0)))
+                .andExpect(jsonPath("$.uncompletedEstimateSum", is(0)));
+    }
+
+    @Test
+    void getSprintSummaryTreatsMissingEstimationAsZero() throws Exception {
+        IssueStatus done = issueStatusRepository.findById(DONE.getStatusID()).orElseThrow();
+
+        issueRepository.save(Issue.builder()
+                .name("Task without estimation")
+                .estimation(null)
+                .issueStatus(done)
+                .sprint(sprint)
+                .build());
+
+        mvc.perform(get(BASE_URL + "/{sprintId}/summary", sprint.getId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalIssues", is(1)))
+                .andExpect(jsonPath("$.completedIssues", is(1)))
+                .andExpect(jsonPath("$.velocity", is(0)));
+    }
+
+    @Test
+    void getSprintSummaryReturnsNotFoundForUnknownSprint() throws Exception {
+        mvc.perform(get(BASE_URL + "/{sprintId}/summary", 999999)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error", is("SPRINT_NOT_FOUND")))
+                .andExpect(jsonPath("$.status", is(404)));
+    }
+
+    @Test
+    void getSprintSummaryReturnsBadRequestForNonNumericSprintId() throws Exception {
+        mvc.perform(get(BASE_URL + "/{sprintId}/summary", "invalid")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
+    }
+}
+

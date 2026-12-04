@@ -34,7 +34,7 @@ spring:
     sql:
         init:
             mode: always
-            platform: postgres
+            platform: prod
 springdoc:
     api-docs:
         path: /api-docs

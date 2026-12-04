@@ -33,7 +33,7 @@ public class IssueGeneralDTOMapper {
                 .projectID(from.getProjectID())
                 .sprintID(
                         isNull(from.getSprint()) ? null : from.getSprint().getId()
-                )
+                ).doneDate(from.getDoneDate())
                 .build();
     }
 }

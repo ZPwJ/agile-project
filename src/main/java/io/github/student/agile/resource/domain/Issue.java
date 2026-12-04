@@ -18,6 +18,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.io.Serializable;
+import java.time.ZonedDateTime;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -66,4 +67,5 @@ public class Issue extends Auditable implements Serializable {
     @ManyToOne
     @JoinColumn(name = "Issue_PriorityID")
     private IssuePriority issuePriority;
+    private ZonedDateTime doneDate;
 }

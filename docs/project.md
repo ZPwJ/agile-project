@@ -59,13 +59,16 @@ Current fields:
 - Calculations use current data snapshot.
 - Historical estimation changes are not tracked and therefore are not reconstructed.
 
+## API Error Handling
+- `ApiExceptionHandler` provides a consistent JSON error format for handled API exceptions.
+- `SprintNotFoundException` is returned as HTTP 404 with error code `SPRINT_NOT_FOUND`.
+- `NullIdentifierException` is returned as HTTP 400 with error code `VALIDATION_ERROR`.
+- Error responses contain `error`, `message`, and `status`.
+
 ## Current Error Handling in Service
-- `sprintId == null` -> `NullIdentifierException`
-- Sprint not found -> `IllegalArgumentException` with `SPRINT_DOES_NOT_EXISTS`
+- `sprintId == null` -> `NullIdentifierException` -> HTTP 400
+- Sprint not found -> `SprintNotFoundException` -> HTTP 404
 
 ## Open Items
-- Add REST endpoint for sprint summary (API layer).
 - Add/update tests for summary service and edge cases.
-- Align exception mapping with final API error contract (HTTP 404 for sprint not found).
-- Verify persistence migration strategy for new `Sprint.endDate` column in all environments.
-
+- Verify the global error format with integration tests.

@@ -1,6 +1,7 @@
 package io.github.student.agile.resource.service;
 
 import io.github.student.agile.exception.definition.NullIdentifierException;
+import io.github.student.agile.exception.definition.SprintNotFoundException;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.dto.SprintSummaryDTO;
@@ -14,7 +15,6 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.Optional;
 
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
 
 @Service
@@ -29,8 +29,9 @@ public class SprintSummaryServiceImpl implements SprintSummaryService {
     @Override
     public SprintSummaryDTO getSprintSummary(Integer sprintId) {
 
+
         Sprint sprint = sprintRepository.findById(Optional.ofNullable(sprintId).orElseThrow(NullIdentifierException::new))
-                .orElseThrow(() -> new IllegalArgumentException(SPRINT_DOES_NOT_EXISTS));
+                .orElseThrow(SprintNotFoundException::new);
 
         List<Issue> sprintIssues = issueRepository.findAllBySprint(sprint);
 
@@ -67,7 +68,5 @@ public class SprintSummaryServiceImpl implements SprintSummaryService {
     private int safeEstimation(Issue issue) {
         return issue.getEstimation() == null ? 0 : issue.getEstimation();
     }
+
 }
-
-
-

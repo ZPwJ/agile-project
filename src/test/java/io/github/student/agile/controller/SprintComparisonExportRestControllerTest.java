@@ -190,6 +190,29 @@ class SprintComparisonExportRestControllerTest {
                 .andExpect(jsonPath("$.message", is(PROJECT_DOES_NOT_EXISTS)));
     }
 
+    @Test
+    void notExistingProject_withAcceptTextCsvOnly_returns404Json() throws Exception {
+        when(comparisonService.getProjectSprints(999, null, null))
+                .thenThrow(new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS));
+
+        mvc.perform(get(EXPORT_URL, 999).accept("text/csv"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(header().doesNotExist(HttpHeaders.CONTENT_DISPOSITION))
+                .andExpect(jsonPath("$.status", is(404)))
+                .andExpect(jsonPath("$.message", is(PROJECT_DOES_NOT_EXISTS)))
+                .andExpect(jsonPath("$.path", is("/api/analytics/projects/999/sprints/export.csv")));
+    }
+
+    @Test
+    void invalidDate_withAcceptTextCsvOnly_returns400Json() throws Exception {
+        mvc.perform(get(EXPORT_URL, PROJECT_ID).param("from", "abc").accept("text/csv"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.status", is(400)));
+        verifyNoInteractions(comparisonService);
+    }
+
     /** Expected file content: UTF-8 with a byte order mark. */
     private static byte[] csv(String text) {
         return ("﻿" + text).getBytes(StandardCharsets.UTF_8);

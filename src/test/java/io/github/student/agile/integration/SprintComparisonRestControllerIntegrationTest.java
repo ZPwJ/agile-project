@@ -24,6 +24,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -275,6 +276,17 @@ class SprintComparisonRestControllerIntegrationTest {
                 .andExpect(jsonPath("$.status", is(404)))
                 .andExpect(jsonPath("$.message", is(PROJECT_DOES_NOT_EXISTS)))
                 .andExpect(jsonPath("$.path", is("/api/analytics/projects/" + NON_EXISTING_ID + "/sprints/export.csv")));
+    }
+
+    @Test
+    @WithMockUser
+    void export_nonExistingProject_withAcceptTextCsv_returns404Json() throws Exception {
+        mvc.perform(get(EXPORT_URL, NON_EXISTING_ID).accept("text/csv"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(header().doesNotExist(HttpHeaders.CONTENT_DISPOSITION))
+                .andExpect(jsonPath("$.status", is(404)))
+                .andExpect(jsonPath("$.message", is(PROJECT_DOES_NOT_EXISTS)));
     }
 
     private static Sprint sprint(Project project, String name, ZonedDateTime startedAt, ZonedDateTime startDate,

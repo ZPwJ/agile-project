@@ -5,9 +5,11 @@ import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.IssueStatus;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.resource.domain.SprintIssueSnapshot;
 import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.IssueStatusRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
+import io.github.student.agile.resource.repository.SprintIssueSnapshotRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
 import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,6 +57,9 @@ class SprintAnalyticsRestControllerIntegrationTest {
     @Autowired
     private IssueStatusRepository issueStatusRepository;
 
+    @Autowired
+    private SprintIssueSnapshotRepository sprintIssueSnapshotRepository;
+
     private Sprint sprint;
 
     @BeforeEach
@@ -72,7 +77,7 @@ class SprintAnalyticsRestControllerIntegrationTest {
                 .project(project)
                 .sprintIssues(new HashSet<>())
                 .active(false)
-                .isDone(true)
+                .isDone(false)
                 .build());
     }
 
@@ -154,5 +159,53 @@ class SprintAnalyticsRestControllerIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isBadRequest());
     }
-}
 
+    @Test
+    void getSprintSummaryReturnsConflictWhenCompletedSprintHasNoSnapshot() throws Exception {
+        sprint.setIsDone(true);
+        sprintRepository.save(sprint);
+
+        mvc.perform(get(BASE_URL + "/{sprintId}/summary", sprint.getId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error", is("SPRINT_SNAPSHOT_NOT_FOUND")))
+                .andExpect(jsonPath("$.status", is(409)));
+    }
+
+    @Test
+    void getSprintSummaryUsesSnapshotForCompletedSprint() throws Exception {
+        sprint.setIsDone(true);
+        sprint.setEndDate(ZonedDateTime.parse("2026-12-05T18:00:00Z"));
+        sprintRepository.save(sprint);
+
+        sprintIssueSnapshotRepository.save(SprintIssueSnapshot.builder()
+                .sprintId(sprint.getId())
+                .issueId(101)
+                .issueName("Completed snapshot issue")
+                .estimation(5)
+                .completed(true)
+                .statusName("DONE")
+                .snapshotDate(ZonedDateTime.parse("2026-12-05T18:00:00Z"))
+                .build());
+
+        sprintIssueSnapshotRepository.save(SprintIssueSnapshot.builder()
+                .sprintId(sprint.getId())
+                .issueId(102)
+                .issueName("Uncompleted snapshot issue")
+                .estimation(3)
+                .completed(false)
+                .statusName("IN_PROGRESS")
+                .snapshotDate(ZonedDateTime.parse("2026-12-05T18:00:00Z"))
+                .build());
+
+        mvc.perform(get(BASE_URL + "/{sprintId}/summary", sprint.getId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalIssues", is(2)))
+                .andExpect(jsonPath("$.completedIssues", is(1)))
+                .andExpect(jsonPath("$.uncompletedIssues", is(1)))
+                .andExpect(jsonPath("$.velocity", is(5)))
+                .andExpect(jsonPath("$.uncompletedEstimateSum", is(3)))
+                .andExpect(jsonPath("$.estimationUnit", is("STORY_POINTS")));
+    }
+}

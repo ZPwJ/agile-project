@@ -12,6 +12,7 @@ import io.github.student.agile.resource.repository.BacklogRepository;
 import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.IssueStatusRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
+import io.github.student.agile.resource.repository.SprintIssueSnapshotRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
 import io.github.student.agile.resource.service.SprintService;
 import io.github.student.agile.resource.service.UserService;
@@ -81,6 +82,9 @@ public class SprintServiceTest {
 
     @Autowired
     private IssueStatusRepository issueStatusRepository;
+
+    @Autowired
+    private SprintIssueSnapshotRepository sprintIssueSnapshotRepository;
 
     @MockBean
     private UserService userService;
@@ -354,7 +358,16 @@ public class SprintServiceTest {
         assertEquals(DONE.getStatusID(), doneIssue.getIssueStatus().getId());
         assertNull(inProgressIssue.getSprint());
         assertNull(doneIssue.getSprint());
-        assertNull(sprintAfterStopOperation);
+        assertNotNull(sprintAfterStopOperation);
+        assertFalse(sprintAfterStopOperation.getActive());
+        assertTrue(sprintAfterStopOperation.getIsDone());
+        assertNotNull(sprintAfterStopOperation.getEndDate());
+
+        var snapshots = sprintIssueSnapshotRepository
+                .findAllBySprintIdOrderByIssueIdAsc(activeSprint.getId());
+        assertEquals(2, snapshots.size());
+        assertTrue(snapshots.stream().anyMatch(snapshot -> snapshot.getIssueId().equals(doneIssue.getId()) && snapshot.getCompleted()));
+        assertTrue(snapshots.stream().anyMatch(snapshot -> snapshot.getIssueId().equals(inProgressIssue.getId()) && !snapshot.getCompleted()));
     }
 
     @Test

@@ -2,13 +2,12 @@ package io.github.student.agile.service;
 
 import io.github.student.agile.exception.definition.NullIdentifierException;
 import io.github.student.agile.exception.definition.SprintNotFoundException;
-import io.github.student.agile.resource.domain.Issue;
-import io.github.student.agile.resource.domain.IssueStatus;
-import io.github.student.agile.resource.domain.Project;
-import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.exception.definition.SprintSnapshotNotFoundException;
+import io.github.student.agile.resource.domain.*;
 import io.github.student.agile.resource.dto.SprintSummaryDTO;
 import io.github.student.agile.resource.mapper.SprintSummaryDTOMapper;
 import io.github.student.agile.resource.repository.IssueRepository;
+import io.github.student.agile.resource.repository.SprintIssueSnapshotRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
 import io.github.student.agile.resource.service.SprintSummaryServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +35,9 @@ class SprintSummaryServiceTest {
     @Mock
     private IssueRepository issueRepository;
 
+    @Mock
+    private SprintIssueSnapshotRepository sprintIssueSnapshotRepository;
+
     private SprintSummaryServiceImpl sprintSummaryService;
 
     private Sprint sprint;
@@ -46,6 +48,7 @@ class SprintSummaryServiceTest {
         sprintSummaryService = new SprintSummaryServiceImpl(
                 sprintRepository,
                 issueRepository,
+                sprintIssueSnapshotRepository,
                 sprintSummaryDTOMapper
         );
 
@@ -161,6 +164,47 @@ class SprintSummaryServiceTest {
     void throwsNullIdentifierExceptionForNullSprintId() {
         assertThrows(NullIdentifierException.class,
                 () -> sprintSummaryService.getSprintSummary(null));
+    }
+
+    @Test
+    void usesSprintSnapshotForCompletedSprint() {
+        sprint.setIsDone(true);
+        SprintIssueSnapshot completed = SprintIssueSnapshot.builder()
+                .sprintId(sprint.getId())
+                .issueId(1)
+                .estimation(5)
+                .completed(true)
+                .build();
+        SprintIssueSnapshot uncompleted = SprintIssueSnapshot.builder()
+                .sprintId(sprint.getId())
+                .issueId(2)
+                .estimation(3)
+                .completed(false)
+                .build();
+
+        when(sprintRepository.findById(20)).thenReturn(Optional.of(sprint));
+        when(sprintIssueSnapshotRepository.findAllBySprintIdOrderByIssueIdAsc(20))
+                .thenReturn(List.of(completed, uncompleted));
+
+        SprintSummaryDTO result = sprintSummaryService.getSprintSummary(20);
+
+        assertEquals(2, result.getTotalIssues());
+        assertEquals(1, result.getCompletedIssues());
+        assertEquals(1, result.getUncompletedIssues());
+        assertEquals(5, result.getVelocity());
+        assertEquals(3, result.getUncompletedEstimateSum());
+    }
+
+    @Test
+    void throwsSnapshotNotFoundForCompletedSprintWithoutSnapshot() {
+        sprint.setIsDone(true);
+
+        when(sprintRepository.findById(20)).thenReturn(Optional.of(sprint));
+        when(sprintIssueSnapshotRepository.findAllBySprintIdOrderByIssueIdAsc(20))
+                .thenReturn(List.of());
+
+        assertThrows(SprintSnapshotNotFoundException.class,
+                () -> sprintSummaryService.getSprintSummary(20));
     }
 
     private IssueStatus status(Integer statusId) {

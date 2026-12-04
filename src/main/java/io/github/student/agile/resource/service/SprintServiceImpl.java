@@ -10,6 +10,7 @@ import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.IssueStatusRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
+import io.github.student.agile.analytics.service.SprintEventRecorder;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.tuple.Pair;
@@ -51,7 +52,7 @@ import static java.util.Optional.ofNullable;
 public class SprintServiceImpl implements SprintService {
 
     private static final String DATES_VALID = "Dates are valid";
-
+    private final SprintEventRecorder sprintEventRecorder;
     private final SprintRepository sprintRepository;
     private final IssueRepository issueRepository;
     private final ProjectRepository projectRepository;
@@ -178,6 +179,8 @@ public class SprintServiceImpl implements SprintService {
 
         issue.setSprint(sprint);
         issueRepository.save(issue);
+
+        sprintEventRecorder.recordIssueAdded(sprint, issue);
     }
 
     @Override
@@ -197,6 +200,8 @@ public class SprintServiceImpl implements SprintService {
 
         issue.setSprint(null);
         issueRepository.save(issue);
+
+        sprintEventRecorder.recordIssueRemoved(sprint, issue);
     }
 
     @Override
@@ -223,6 +228,11 @@ public class SprintServiceImpl implements SprintService {
         updated.setStartDate(nowUtcMillis());
         updated.setActive(TRUE);
         sprintRepository.save(updated);
+        sprintEventRecorder.recordSprintStarted(
+                updated,
+                updated.getStartDate().toInstant(),
+                updated.getSprintIssues()
+        );
     }
 
     @Override

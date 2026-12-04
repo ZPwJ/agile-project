@@ -20,6 +20,7 @@ import io.github.student.agile.resource.repository.IssueStatusRepository;
 import io.github.student.agile.resource.repository.IssueTypeRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
+import io.github.student.agile.analytics.service.SprintEventRecorder;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -63,6 +64,7 @@ public class IssueServiceImpl implements IssueService{
     private final UserService userService;
     private final IssueDTOMapper issueDTOMapper;
     private final IssueGeneralDTOMapper issueGeneralDTOMapper;
+    private final SprintEventRecorder sprintEventRecorder;
 
     @Override
     public IssueDTO createIssue(IssueMRO issueDTO) {
@@ -124,11 +126,21 @@ public class IssueServiceImpl implements IssueService{
                     .orElseThrow(() -> new RuntimeException(ISSUE_PRIORITY_DOES_NOT_EXISTS));
         }
 
+        Integer previousEstimation = updated.getEstimation();
+        
         updated.setName(ofNullable(issueDTO.getName()).orElseThrow());
         updated.setDescription(ofNullable(issueDTO.getDescription()).orElseThrow());
         updated.setEstimation(issueDTO.getEstimation());
         updated.setIssuePriority(isNull(priority) ? null : priority);
         issueRepository.save(updated);
+
+        sprintEventRecorder.recordEstimationChanged(
+        updated.getSprint(),
+        updated,
+        previousEstimation,
+        updated.getEstimation()
+);
+
         return issueDTOMapper.map(updated);
     }
 
@@ -254,7 +266,7 @@ public class IssueServiceImpl implements IssueService{
             throw new RuntimeException(IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_EMPTY);
         }
 
-        if (!issueSprint.get().getActive()) {
+        if (!Boolean.TRUE.equals(issueSprint.get().getActive())) {
             throw new RuntimeException(IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_NOT_ACTIVE);
         }
 
@@ -265,8 +277,11 @@ public class IssueServiceImpl implements IssueService{
         if (!isStatusChangeFlowCorrect(currentStatus, newStatus)) {
             throw new RuntimeException(STATUS_FLOW_ORDER_VIOLATION);
         }
+
         updated.setIssueStatus(newStatus);
         issueRepository.save(updated);
+
+        sprintEventRecorder.recordStatusChanged(issueSprint.get(), updated, newStatus.getId());
     }
 
     private boolean isStatusChangeFlowCorrect(IssueStatus current, IssueStatus changeRequested) {

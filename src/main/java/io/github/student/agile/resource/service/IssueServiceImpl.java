@@ -207,10 +207,16 @@ public class IssueServiceImpl implements IssueService{
         Project project = projectRepository.findById(projectID)
                 .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
 
+        if (isNull(project.getBacklog()) || isNull(project.getBacklog().getIssues())) {
+            return List.of();
+        }
+
         return project.getBacklog()
                 .getIssues()
                 .stream()
-                .filter(issue -> DONE.getStatusID().equals(issue.getIssueType().getId()))
+                .filter(issue -> !isNull(issue))
+                .filter(issue -> !isNull(issue.getIssueStatus()))
+                .filter(issue -> DONE.getStatusID().equals(issue.getIssueStatus().getId()))
                 .map(issueGeneralDTOMapper::map)
                 .collect(Collectors.toList());
     }

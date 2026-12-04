@@ -2,9 +2,8 @@ package io.github.student.agile.integration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.TextNode;
 import io.github.student.agile.config.TestConfiguration;
-import io.github.student.agile.resource.analytics.SprintComparisonCsvWriter;
-import io.github.student.agile.resource.analytics.SprintComparisonService;
 import io.github.student.agile.resource.service.UserService;
 import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.Test;
@@ -19,6 +18,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
+import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
@@ -26,6 +26,7 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 
 import javax.sql.DataSource;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -34,6 +35,8 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -56,18 +59,13 @@ class DemoDataConsistencyIntegrationTest {
     private static final int PROJECT_ID = 9001;
     private static final int SPRINT_1 = 9001;
     private static final int SPRINT_2 = 9002;
+    private static final String UTF8_BOM = "\uFEFF";
 
     @Autowired
     private MockMvc mvc;
 
     @Autowired
     private ObjectMapper objectMapper;
-
-    @Autowired
-    private SprintComparisonService comparisonService;
-
-    @Autowired
-    private SprintComparisonCsvWriter csvWriter;
 
     @Autowired
     private DataSource dataSource;
@@ -172,14 +170,10 @@ class DemoDataConsistencyIntegrationTest {
         }
     }
 
-    /**
-     * The CSV export endpoint (#166) does not exist yet, so the CSV is produced from the same service rows
-     * with {@link SprintComparisonCsvWriter}; switch to the endpoint once it is merged.
-     */
     @Test
     void csvRowsMatchTheComparison() throws Exception {
         JsonNode rows = comparison();
-        List<String[]> csv = csvLines(csvWriter.write(comparisonService.getProjectSprints(PROJECT_ID, null, null)));
+        List<String[]> csv = csvLines(exportCsv());
 
         assertEquals(rows.size() + 1, csv.size(), "header and one line per sprint");
         List<String> header = List.of(csv.get(0));
@@ -191,6 +185,8 @@ class DemoDataConsistencyIntegrationTest {
             assertEquals(row.get("completedIssueCount").asText(), line[header.indexOf("completedIssueCount")]);
             assertEquals(row.get("uncompletedIssueCount").asText(), line[header.indexOf("uncompletedIssueCount")]);
             assertEquals(row.get("velocity").asText(), line[header.indexOf("velocity")]);
+            assertSameMoment(row.get("startDate"), TextNode.valueOf(line[header.indexOf("startDate")]));
+            assertSameMoment(row.get("endDate"), TextNode.valueOf(line[header.indexOf("endDate")]));
         }
     }
 
@@ -235,6 +231,19 @@ class DemoDataConsistencyIntegrationTest {
 
     private JsonNode comparison() throws Exception {
         return getJson("/api/analytics/projects/{projectId}/sprints", PROJECT_ID);
+    }
+
+    /** The file from the CSV export endpoint, without its UTF-8 byte order mark. */
+    private String exportCsv() throws Exception {
+        byte[] file = mvc.perform(get("/api/analytics/projects/{projectId}/sprints/export.csv", PROJECT_ID))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("text/csv;charset=UTF-8"))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"sprint-comparison-project-" + PROJECT_ID + ".csv\""))
+                .andReturn().getResponse().getContentAsByteArray();
+        String csv = new String(file, StandardCharsets.UTF_8);
+        assertTrue(csv.startsWith(UTF8_BOM), "the file starts with the UTF-8 byte order mark");
+        return csv.substring(UTF8_BOM.length());
     }
 
     private JsonNode getJson(String url, int id) throws Exception {

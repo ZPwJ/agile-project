@@ -23,14 +23,17 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
+import org.springframework.http.HttpHeaders;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.nio.charset.StandardCharsets;
 import java.time.ZonedDateTime;
 import java.util.HashSet;
 
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DATE_FILTER_NOT_SUPPORTED;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
 import static io.github.student.agile.resource.domain.dictionary.SprintEventType.ADDED;
 import static io.github.student.agile.resource.domain.dictionary.SprintEventType.COMPLETED;
@@ -42,11 +45,13 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * {@code GET /api/analytics/projects/{projectId}/sprints} end to end: real service, metrics calculator,
+ * {@code GET /api/analytics/projects/{projectId}/sprints} and its CSV export ({@code .../sprints/export.csv}) end to end: real service, metrics calculator,
  * repositories (H2) and {@code ApiExceptionHandler}. Data is created directly through the repositories.
  */
 @Transactional
@@ -58,6 +63,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class SprintComparisonRestControllerIntegrationTest {
 
     private static final String URL = "/api/analytics/projects/{projectId}/sprints";
+    private static final String EXPORT_URL = "/api/analytics/projects/{projectId}/sprints/export.csv";
     private static final int NON_EXISTING_ID = 999_999;
     private static final ZonedDateTime DAY_1 = ZonedDateTime.parse("2026-11-02T09:00:00Z");
     private static final ZonedDateTime DAY_2 = ZonedDateTime.parse("2026-11-16T17:30:00Z");
@@ -190,6 +196,85 @@ class SprintComparisonRestControllerIntegrationTest {
                 .andExpect(jsonPath("$.status", is(400)))
                 .andExpect(jsonPath("$.error", is("Bad Request")))
                 .andExpect(jsonPath("$.path", is("/api/analytics/projects/abc/sprints")));
+    }
+
+    // --- CSV export (WF-7) ---
+
+    @Test
+    @WithMockUser
+    void export_projectWithSprints_returnsCsvFileWithTheSameRowsAsComparison() throws Exception {
+        // given: a finished sprint with history and a planned one that must not appear
+        Project project = projectRepository.save(createProjectEntity());
+        sprintRepository.save(sprint(project, "Planned", null, DAY_3, null, FALSE, FALSE));
+        Sprint finished = sprintRepository.save(sprint(project, "Sprint 1, login", DAY_1, DAY_1, DAY_2, FALSE, TRUE));
+        event(finished, 11, SCOPE_AT_START, 3, DAY_1);
+        event(finished, 12, SCOPE_AT_START, 5, DAY_1);
+        event(finished, 11, COMPLETED, 3, DAY_1.plusDays(3));
+        entityManager.flush();
+        entityManager.clear();
+
+        String expected = "\uFEFF"
+                + "projectId,sprintId,sprintName,startDate,endDate,completedIssueCount,uncompletedIssueCount,velocity\r\n"
+                + project.getId() + "," + finished.getId()
+                + ",\"Sprint 1, login\",2026-11-02T09:00:00Z,2026-11-16T17:30:00Z,1,1,3\r\n";
+
+        // when / then
+        mvc.perform(get(EXPORT_URL, project.getId()))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("text/csv;charset=UTF-8"))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"sprint-comparison-project-" + project.getId() + ".csv\""))
+                .andExpect(content().bytes(expected.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    @WithMockUser
+    void export_projectWithoutStartedSprints_returnsHeaderOnly() throws Exception {
+        Project project = projectRepository.save(createProjectEntity());
+        sprintRepository.save(sprint(project, "Planned", null, DAY_3, null, FALSE, FALSE));
+        entityManager.flush();
+        entityManager.clear();
+
+        String expected = "\uFEFF"
+                + "projectId,sprintId,sprintName,startDate,endDate,completedIssueCount,uncompletedIssueCount,velocity\r\n";
+
+        mvc.perform(get(EXPORT_URL, project.getId()))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(expected.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    @WithMockUser
+    void export_withDateRange_returns400UntilTheDateFilterIsImplemented() throws Exception {
+        Project project = projectRepository.save(createProjectEntity());
+
+        mvc.perform(get(EXPORT_URL, project.getId()).param("from", "2026-11-01").param("to", "2026-11-30"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(jsonPath("$.message", is(SPRINT_DATE_FILTER_NOT_SUPPORTED)))
+                .andExpect(jsonPath("$.path", is("/api/analytics/projects/" + project.getId() + "/sprints/export.csv")));
+    }
+
+    @Test
+    @WithMockUser
+    void export_invalidDate_returns400() throws Exception {
+        Project project = projectRepository.save(createProjectEntity());
+
+        mvc.perform(get(EXPORT_URL, project.getId()).param("from", "2026-02-30"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(jsonPath("$.error", is("Bad Request")));
+    }
+
+    @Test
+    @WithMockUser
+    void export_nonExistingProject_returns404() throws Exception {
+        mvc.perform(get(EXPORT_URL, NON_EXISTING_ID))
+                .andExpect(status().isNotFound())
+                .andExpect(header().doesNotExist(HttpHeaders.CONTENT_DISPOSITION))
+                .andExpect(jsonPath("$.status", is(404)))
+                .andExpect(jsonPath("$.message", is(PROJECT_DOES_NOT_EXISTS)))
+                .andExpect(jsonPath("$.path", is("/api/analytics/projects/" + NON_EXISTING_ID + "/sprints/export.csv")));
     }
 
     private static Sprint sprint(Project project, String name, ZonedDateTime startedAt, ZonedDateTime startDate,

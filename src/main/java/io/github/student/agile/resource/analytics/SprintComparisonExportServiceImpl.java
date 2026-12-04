@@ -18,7 +18,7 @@ import java.util.List;
 public class SprintComparisonExportServiceImpl implements SprintComparisonExportService {
 
     /** UTF-8 byte order mark: without it Excel reads the file in the local code page and breaks non-ASCII names. */
-    static final String UTF8_BOM = "﻿";
+    static final String UTF8_BOM = "\uFEFF";
     static final String FILE_NAME_PREFIX = "sprint-comparison-project-";
     static final String FILE_EXTENSION = ".csv";
 

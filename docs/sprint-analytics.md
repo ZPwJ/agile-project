@@ -362,7 +362,8 @@ non-ASCII letters (e.g. `ż`, `ó`) are broken. LibreOffice, Google Sheets and m
 Python's `csv` module needs `encoding="utf-8-sig"`. Excel with a Polish locale expects `;` as the separator,
 so a double-click may put everything in one column: use *Data → From Text/CSV*, which detects `,`.
 
-Errors are returned as JSON (format in 6), never as a CSV file, and without `Content-Disposition`:
+Errors are returned as JSON (format in 6), never as a CSV file, and without `Content-Disposition`,
+also when the request has `Accept: text/csv`:
 `404` when the project does not exist, `400` for a non-numeric id, an invalid date (e.g. `from=2026-02-30`,
 `from=01.11.2026`) or a given `from`/`to` (filter not implemented yet). Access as in 1.9 (`sm`, `po`, `dev`).
 
@@ -469,6 +470,8 @@ Rules:
 - Exceptions are defined in `exception.definition`, error messages in `ExceptionMessages`.
 - Services throw the exception matching the situation; controllers do not catch exceptions.
 - A generic `IllegalArgumentException` (e.g. from a library) is treated as a server error (500), not as invalid input.
+- Every error response has `Content-Type: application/json`, whatever the request's `Accept` header is
+  (e.g. `Accept: text/csv` for the CSV export), so clients can always read the error body.
 - Errors are translated in `resource.controller.ApiExceptionHandler`; `401` is produced by Spring Security before
   the request reaches the controllers, so it is handled by `security.JsonAuthenticationEntryPoint`.
   The same applies to `403` from path rules in `SecurityConfig` (e.g. `/api/analytics/**`), handled by
@@ -597,5 +600,5 @@ The sprint comparison (`GET /api/analytics/projects/9001/sprints`) returns sprin
 with the same counts and velocity as the reports; the CSV export contains the same rows.
 
 These values and the consistency between the report, burndown, burnup, comparison and CSV are checked by
-`DemoDataConsistencyIntegrationTest`, which runs the same `data-demo.sql` on H2. Until the CSV export endpoint is added,
-the test builds the CSV with `SprintComparisonCsvWriter` from the comparison rows.
+`DemoDataConsistencyIntegrationTest`, which runs the same `data-demo.sql` on H2. The CSV is downloaded from the export
+endpoint (`GET /api/analytics/projects/9001/sprints/export.csv`, 4.5), like a client would do it.

@@ -1,5 +1,7 @@
 package io.github.student.agile.security;
 
+import io.github.student.agile.resource.analytics.SprintComparisonCsvWriter;
+import io.github.student.agile.resource.analytics.SprintComparisonExportServiceImpl;
 import io.github.student.agile.resource.analytics.SprintComparisonService;
 import io.github.student.agile.resource.analytics.SprintReportService;
 import io.github.student.agile.resource.controller.ApiExceptionHandler;
@@ -19,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.ContextConfiguration;
@@ -36,6 +39,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -54,6 +59,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         JsonAccessDeniedHandler.class,
         SprintAnalyticsRestController.class,
         SprintComparisonRestController.class,
+        SprintComparisonExportServiceImpl.class,
+        SprintComparisonCsvWriter.class,
         IssueDictionaryRestController.class,
         ApiExceptionHandler.class
 })
@@ -61,6 +68,7 @@ class AnalyticsEndpointsSecurityTest {
 
     private static final String REPORT_URL = "/api/analytics/sprints/{sprintId}/report";
     private static final String PROJECT_SPRINTS_URL = "/api/analytics/projects/{projectId}/sprints";
+    private static final String EXPORT_URL = "/api/analytics/projects/{projectId}/sprints/export.csv";
     private static final String DICTIONARY_URL = "/api/dictionary/type";
     private static final Integer SPRINT_ID = 7;
     private static final Integer PROJECT_ID = 3;
@@ -124,6 +132,14 @@ class AnalyticsEndpointsSecurityTest {
         verifyNoInteractions(reportService);
     }
 
+    @Test
+    void export_withoutToken_returns401() throws Exception {
+        mvc.perform(get(EXPORT_URL, PROJECT_ID))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message", is(AUTHENTICATION_REQUIRED)));
+        verifyNoInteractions(comparisonService);
+    }
+
     // --- 403: authenticated without a team role ---
 
     @ParameterizedTest
@@ -165,6 +181,19 @@ class AnalyticsEndpointsSecurityTest {
         verifyNoInteractions(comparisonService);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"client_user", "client_admin"})
+    void export_withoutTeamRole_returns403WithUniformBody(String role) throws Exception {
+        mvc.perform(get(EXPORT_URL, PROJECT_ID).with(tokenWithRoles(role)))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(header().doesNotExist(HttpHeaders.CONTENT_DISPOSITION))
+                .andExpect(jsonPath("$.status", is(403)))
+                .andExpect(jsonPath("$.message", is(ACCESS_DENIED)))
+                .andExpect(jsonPath("$.path", is("/api/analytics/projects/3/sprints/export.csv")));
+        verifyNoInteractions(comparisonService);
+    }
+
     @Test
     void nonExistingAnalyticsEndpoint_withoutTeamRole_returns403BeforeRouting() throws Exception {
         mvc.perform(get("/api/analytics/does-not-exist").with(tokenWithRoles("client_user")))
@@ -188,6 +217,16 @@ class AnalyticsEndpointsSecurityTest {
         mvc.perform(get(PROJECT_SPRINTS_URL, PROJECT_ID).with(tokenWithRoles(role)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].sprintId", is(SPRINT_ID)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"sm", "po", "dev"})
+    void export_withTeamRole_returns200WithCsvFile(String role) throws Exception {
+        mvc.perform(get(EXPORT_URL, PROJECT_ID).with(tokenWithRoles(role)))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("text/csv;charset=UTF-8"))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"sprint-comparison-project-3.csv\""));
     }
 
     @Test

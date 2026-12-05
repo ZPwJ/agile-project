@@ -4,7 +4,6 @@ import io.github.student.agile.analytics.config.ClockConfiguration;
 import io.github.student.agile.analytics.service.SprintChartServiceImpl;
 import io.github.student.agile.analytics.service.SprintComparisonCsvServiceImpl;
 import io.github.student.agile.analytics.service.SprintComparisonServiceImpl;
-import io.github.student.agile.analytics.service.SprintReportServiceImpl;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.springframework.http.HttpStatus;
@@ -23,7 +22,6 @@ class AnalyticsSkeletonTest {
     @Test
     void placeholderServices_answerNotImplemented() {
 
-        assertNotImplemented(() -> new SprintReportServiceImpl().getReport(1));
         assertNotImplemented(() -> new SprintChartServiceImpl().getBurndown(1));
         assertNotImplemented(() -> new SprintChartServiceImpl().getBurnup(1));
         assertNotImplemented(() -> new SprintComparisonServiceImpl().compare(1, null, null));

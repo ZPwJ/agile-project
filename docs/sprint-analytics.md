@@ -15,6 +15,10 @@ sprint comparison with filtering and CSV export.
 - Unit: **story points** (`Issue.estimation`), returned in responses as `STORY_POINTS`.
 - An issue **without an estimation** is counted in issue counts but adds **0 points** to every sum
   (velocity, remaining work, scope). It never causes an error.
+- An estimation is never negative, so all chart values stay non-negative (WF-3). `POST /api/issue` and
+  `PUT /api/issue` accept an `estimation` of `0` or more, or `null` (no estimation); a negative value is rejected
+  with HTTP 400 and the message `estimation: Estimation must be greater than or equal to 0` (see 6), and nothing
+  is saved or changed.
 - For a sprint with history (see 1.3), reports use the estimation stored in the sprint history
   (`SprintIssueEvent.estimation`), not the current value of `Issue.estimation`.
   A sprint without history uses the current estimations.

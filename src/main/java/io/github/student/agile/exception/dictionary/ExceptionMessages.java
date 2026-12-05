@@ -33,5 +33,6 @@ public interface ExceptionMessages {
     String AUTHENTICATION_REQUIRED = "Authentication is required";
     String ISSUE_NAME_EMPTY = "Issue name cannot be empty";
     String ISSUE_DESCRIPTION_EMPTY = "Issue description cannot be empty";
+    String ISSUE_ESTIMATION_NEGATIVE = "Estimation must be greater than or equal to 0";
     String COMMITMENT_RULE_DOES_NOT_EXISTS = "Commitment rule with given ID does not exists";
 }

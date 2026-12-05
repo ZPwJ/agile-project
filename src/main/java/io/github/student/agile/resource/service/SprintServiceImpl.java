@@ -110,6 +110,7 @@ public class SprintServiceImpl implements SprintService {
         Sprint updated = sprintRepository.findById(sprintDTO.getId())
                 .orElseThrow(() -> new RuntimeException(SPRINT_DOES_NOT_EXISTS));
 
+        if(updated.getIsDone()) throw new RuntimeException(SPRINT_ALREADY_DONE);
         if (!updated.getName().equals(sprintDTO.getName())) {
             if (sprintRepository.existsByNameAndProject(sprintDTO.getName(), project)) {
                 throw new RuntimeException(SPRINT_NAME_NOT_UNIQUE);

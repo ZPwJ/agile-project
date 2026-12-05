@@ -11,7 +11,12 @@ import java.util.Optional;
 @Repository
 public interface SprintRepository extends JpaRepository<Sprint, Integer> {
 
-    Optional<List<Sprint>> findAllByActiveAndIsDoneAndProject(Boolean active, Boolean isDone ,Project project);
+    Optional<List<Sprint>> findAllByActiveAndIsDoneAndProject(
+            Boolean active, Boolean isDone, Project project);
+
     Optional<Sprint> findByActiveAndProject(Boolean active, Project project);
+
     boolean existsByNameAndProject(String name, Project project);
+
+    List<Sprint> findAllByProject(Project project);
 }

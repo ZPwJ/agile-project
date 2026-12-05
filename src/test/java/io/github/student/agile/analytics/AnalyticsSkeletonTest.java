@@ -22,8 +22,7 @@ class AnalyticsSkeletonTest {
     @Test
     void placeholderServices_answerNotImplemented() {
 
-        assertNotImplemented(() -> new SprintChartServiceImpl().getBurndown(1));
-        assertNotImplemented(() -> new SprintChartServiceImpl().getBurnup(1));
+    
         assertNotImplemented(() -> new SprintComparisonServiceImpl().compare(1, null, null));
         assertNotImplemented(() -> new SprintComparisonCsvServiceImpl().export(1, null, null));
     }

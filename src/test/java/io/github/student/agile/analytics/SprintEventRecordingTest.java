@@ -201,6 +201,31 @@ public class SprintEventRecordingTest {
                 e.getType() == SprintEventType.COMPLETED && issue.getId().equals(e.getIssueId())
         ));
     }
+    @Test
+    void shouldNotRecordEstimationChangedEventWhenEstimationIsUnchanged() {
+        sprintService.addIssueToSprint(issue.getId(), sprint.getId());
+        sprintService.startSprint(sprint.getId());
+
+        IssueMRO updateMRO = IssueMRO.builder()
+                .issueID(issue.getId())
+                .name(issue.getName())
+                .description(issue.getDescription())
+                .estimation(issue.getEstimation())
+                .projectID(project.getId())
+                .issuePriorityID(issue.getIssuePriority() != null ? issue.getIssuePriority().getId() : null)
+                .issueTypeID(issue.getIssueType() != null ? issue.getIssueType().getId() : null)
+                .build();
+
+        issueService.updateIssue(updateMRO);
+
+        List<SprintEvent> estimationEvents = sprintEventRepository
+                .findAllBySprintIdOrderByOccurredAtAscIdAsc(sprint.getId())
+                .stream()
+                .filter(e -> e.getType() == SprintEventType.ESTIMATION_CHANGED)
+                .toList();
+
+        assertTrue(estimationEvents.isEmpty());
+    }
 
     @Test
     void shouldNotRecordEventsForIssueOutsideSprint() {

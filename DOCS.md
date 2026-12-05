@@ -10,8 +10,20 @@
 - Dodany pomocnik SprintHistoryService dodający/usuwający zadania do sprintów z zapisem historii.
 - Usunięcie zadania ze sprintu pozostawia ślad w historii, całkowite usunięcie zadania lub sprintu usuwa jego historię.
 - Naprawiono błąd, w wyniku którego skrypt SQL wypełniający tabele słownikowe nie uruchamiał się.
+- Zablokowano możliwość edycji ukończonych sprintów, aby użytkownicy nie zaburzali statystyk przez zmianę dat rozpoczęcia i zakończenia.
 
 ## Nowe funkcjonalności
+
+### WF-1. Raport podsumowujący sprint
+GET /api/report/{sprintID}
+- Działa dla sprintów aktywnych lub ukończonych, dla nierozpoczętych zwraca błąd 400.
+- Dla nieistniejącego sprintu zwraca błąd 404.
+- Oprócz pól wymaganych w projekcie raport zawiera też: 
+  - sprintStatusDesc: string, "DONE" lub "ACTIVE"
+  - currentIssues - liczba zadań w sprincie w momencie liczenia raportu, na wypadek, gdyby nie była równa licznie zadań na początku
+- Za ukończone uznawane są zadania o statusie `DONE`.
+- Zadania bez estymacji są traktowane, jakby miały estymację 0, zwiększają liczbę zadań o 1.
+- Lista zadań należących do sprintu i stan ich ukończenia jest pobierana dla momentu zakończenia sprintu (jeśli jej nie ma, to dla obecnej chwili). Wartości estymacji są aktualne, ponieważ historia zmian estymacji nie jest przechowywana.
 
 ### WF-2. Obliczanie velocity (issue #124)
 - Dodany serwis `VelocityService` z metodą `calculateVelocity(Integer sprintId)`, obliczającą sumę estymacji ukończonych zadań w danym sprincie.

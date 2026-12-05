@@ -30,4 +30,5 @@ public interface ExceptionMessages {
     String SPRINT_START_AFTER_END = "The sprint start date is earlier than the end date.";
     String SPRINT_START_WITHOUT_END = "It is not allowed to set the sprint end date without a start date.";
     String SPRINT_END_DATE_IN_THE_PAST = "The sprint end date is in the past. It is not allowed to start sprint now";
+    String SPRINT_NOT_STARTED = "You must start a sprint before generating a report";
 }

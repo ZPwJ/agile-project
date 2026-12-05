@@ -10,6 +10,7 @@ import io.github.student.agile.resource.domain.IssueStatus;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.dictionary.IssueStatusID;
+import io.github.student.agile.resource.dto.SprintDTO;
 import io.github.student.agile.resource.dto.request.IssueMRO;
 import io.github.student.agile.resource.repository.BacklogRepository;
 import io.github.student.agile.resource.repository.IssueRepository;
@@ -28,6 +29,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 
 import java.time.Instant;
+import java.time.ZonedDateTime;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -240,5 +243,74 @@ public class SprintEventRecordingTest {
         assertEquals(2, allEvents.size());
         assertEquals(sprint.getId(), allEvents.get(0).getSprintId());
         assertEquals(secondSprint.getId(), allEvents.get(1).getSprintId());
+    }
+
+    @Test
+    void shouldRecordRemovedEventWhenIssueIsDeletedFromActiveSprint() {
+        sprintService.addIssueToSprint(issue.getId(), sprint.getId());
+        sprintService.startSprint(sprint.getId());
+
+        issueService.deleteIssue(issue.getId());
+        issueRepository.flush();
+
+        List<SprintEvent> removed = sprintEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(sprint.getId())
+                .stream()
+                .filter(e -> e.getType() == SprintEventType.REMOVED)
+                .toList();
+        assertEquals(1, removed.size());
+        assertEquals(issue.getId(), removed.get(0).getIssueId());
+        assertEquals(5, removed.get(0).getEstimation());
+        assertFalse(issueRepository.existsById(issue.getId()));
+    }
+
+    @Test
+    void shouldNotRecordEventsWhenIssueIsDeletedFromPlannedSprint() {
+        sprintService.addIssueToSprint(issue.getId(), sprint.getId());
+
+        issueService.deleteIssue(issue.getId());
+        issueRepository.flush();
+
+        assertTrue(sprintEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(sprint.getId()).isEmpty());
+    }
+
+    @Test
+    void shouldKeepActualStartDateWhenActiveSprintIsUpdated() {
+        sprintService.addIssueToSprint(issue.getId(), sprint.getId());
+        sprintService.startSprint(sprint.getId());
+        ZonedDateTime actualStart = sprintRepository.findById(sprint.getId()).orElseThrow().getStartDate();
+
+        for (ZonedDateTime requestedStart : Arrays.asList(actualStart.minusDays(3), null)) {
+            SprintDTO result = sprintService.updateSprint(SprintDTO.builder()
+                    .id(sprint.getId())
+                    .name("Renamed sprint")
+                    .sprintGoal("New goal")
+                    .startTime(requestedStart)
+                    .projectID(project.getId())
+                    .build());
+
+            assertEquals(actualStart, result.getStartTime());
+        }
+
+        Sprint updated = sprintRepository.findById(sprint.getId()).orElseThrow();
+        assertEquals("Renamed sprint", updated.getName());
+        assertEquals("New goal", updated.getSprintGoal());
+        assertEquals(actualStart, updated.getStartDate());
+        assertTrue(sprintEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(sprint.getId()).stream()
+                .anyMatch(e -> e.getType() == SprintEventType.ADDED
+                        && e.getOccurredAt().equals(updated.getStartDate().toInstant())));
+    }
+
+    @Test
+    void shouldAllowChangingStartDateOfPlannedSprint() {
+        ZonedDateTime plannedStart = ZonedDateTime.parse("2026-03-02T09:00:00Z");
+
+        sprintService.updateSprint(SprintDTO.builder()
+                .id(sprint.getId())
+                .name(sprint.getName())
+                .startTime(plannedStart)
+                .projectID(project.getId())
+                .build());
+
+        assertEquals(plannedStart, sprintRepository.findById(sprint.getId()).orElseThrow().getStartDate());
     }
 }

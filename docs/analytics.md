@@ -43,6 +43,7 @@ Zespół i1s-7_2-g2. Dokument jest wspólną specyfikacją dla WF-1…WF-7: rapo
 
 - `startDate` jest ustawiane na faktyczny moment startu, także gdy wcześniej wpisano datę planowaną (zmiana względem obecnego zachowania).
 - Dla każdego zadania sprintu powstaje `ADDED` z `occurredAt` równym `startDate`. To **zakres początkowy**. Obie wartości muszą być identyczne po zapisie do bazy (przyciąć do milisekund przed zapisem).
+- Edycja aktywnego sprintu (`PUT /api/sprint`) nie zmienia `startDate`; przesłana wartość jest ignorowana, pozostałe pola są aktualizowane.
 
 **Zamknięcie** (`PATCH /api/sprint/project/{id}/stop`):
 

@@ -125,7 +125,10 @@ public class SprintServiceImpl implements SprintService {
 
         updated.setName(sprintDTO.getName());
         updated.setSprintGoal(sprintDTO.getSprintGoal());
-        updated.setStartDate(sprintDTO.getStartTime());
+        // The event log recognises the initial scope by the actual start moment, so it must not change.
+        if (!TRUE.equals(updated.getActive())) {
+            updated.setStartDate(sprintDTO.getStartTime());
+        }
 
         sprintRepository.save(updated);
         return sprintDTOMapper.map(updated);

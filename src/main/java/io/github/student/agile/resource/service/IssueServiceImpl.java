@@ -165,6 +165,7 @@ public class IssueServiceImpl implements IssueService{
         backlogIssues.remove(issue);
         backlog.setIssues(backlogIssues);
         backlogRepository.save(backlog);
+        sprintEventRecorder.recordIssueRemoved(issue.getSprint(), issue);
         issueRepository.deleteById(issueID);
     }
 

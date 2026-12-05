@@ -5,6 +5,8 @@ import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.SprintIssueSnapshot;
+import io.github.student.agile.resource.domain.SprintScopeEvent;
+import io.github.student.agile.resource.domain.dictionary.SprintScopeEventType;
 import io.github.student.agile.resource.dto.SprintDTO;
 import io.github.student.agile.resource.mapper.SprintDTOMapper;
 import io.github.student.agile.resource.repository.IssueRepository;
@@ -12,11 +14,13 @@ import io.github.student.agile.resource.repository.IssueStatusRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
 import io.github.student.agile.resource.repository.SprintIssueSnapshotRepository;
+import io.github.student.agile.resource.repository.SprintScopeEventRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -37,6 +41,9 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPR
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_START_DATE_IN_THE_FUTURE;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
+import static io.github.student.agile.resource.domain.dictionary.SprintScopeEventType.ADDED;
+import static io.github.student.agile.resource.domain.dictionary.SprintScopeEventType.REMOVED;
+import static io.github.student.agile.resource.domain.dictionary.SprintScopeEventType.START;
 import static io.github.student.agile.utils.DateUtils.reduceTimeFromZonedDateTime;
 import static io.github.student.agile.utils.collection.CollectionsUtils.splitSetIntoTwoSubSets;
 import static java.lang.Boolean.FALSE;
@@ -57,6 +64,8 @@ public class SprintServiceImpl implements SprintService {
     private final IssueStatusRepository issueStatusRepository;
     private final SprintDTOMapper sprintDTOMapper;
     private final SprintIssueSnapshotRepository sprintIssueSnapshotRepository;
+    private final SprintScopeEventRepository sprintScopeEventRepository;
+    private final Clock clock;
 
     @Override
     public SprintDTO getActiveSprint(Integer projectID) {
@@ -176,6 +185,10 @@ public class SprintServiceImpl implements SprintService {
 
         issue.setSprint(sprint);
         issueRepository.save(issue);
+
+        if (TRUE.equals(sprint.getActive())) {
+            sprintScopeEventRepository.save(createScopeEvent(sprint, issue, ADDED, ZonedDateTime.now(clock)));
+        }
     }
 
     @Override
@@ -185,6 +198,7 @@ public class SprintServiceImpl implements SprintService {
                 .orElseThrow(() -> new RuntimeException(SPRINT_DOES_NOT_EXISTS));
         Issue issue = issueRepository.findById(issueID)
                 .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
+        boolean issueBelongsToSprint = issue.getSprint() != null && sprint.getId().equals(issue.getSprint().getId());
 
         Set<Issue> sprintIssues = sprint.getSprintIssues();
         sprintIssues.remove(issue);
@@ -193,6 +207,10 @@ public class SprintServiceImpl implements SprintService {
 
         issue.setSprint(null);
         issueRepository.save(issue);
+
+        if (issueBelongsToSprint && TRUE.equals(sprint.getActive())) {
+            sprintScopeEventRepository.save(createScopeEvent(sprint, issue, REMOVED, ZonedDateTime.now(clock)));
+        }
     }
 
     @Override
@@ -220,6 +238,22 @@ public class SprintServiceImpl implements SprintService {
 
         updated.setActive(TRUE);
         sprintRepository.save(updated);
+
+        ZonedDateTime startedAt = ZonedDateTime.now(clock);
+        List<SprintScopeEvent> startEvents = updated.getSprintIssues().stream()
+                .map(issue -> createScopeEvent(updated, issue, START, startedAt))
+                .toList();
+        sprintScopeEventRepository.saveAll(startEvents);
+    }
+
+    private SprintScopeEvent createScopeEvent(Sprint sprint, Issue issue, SprintScopeEventType type, ZonedDateTime occurredAt) {
+        return SprintScopeEvent.builder()
+                .sprintId(sprint.getId())
+                .issueId(issue.getId())
+                .type(type)
+                .estimation(ofNullable(issue.getEstimation()).orElse(0))
+                .occurredAt(occurredAt)
+                .build();
     }
 
     @Override

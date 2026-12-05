@@ -20,4 +20,5 @@ public class SprintDTO {
     private Boolean active;
     private String sprintGoal;
     private Integer projectID;
+
 }

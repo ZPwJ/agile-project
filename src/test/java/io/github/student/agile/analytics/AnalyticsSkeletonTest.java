@@ -1,7 +1,6 @@
 package io.github.student.agile.analytics;
 
 import io.github.student.agile.analytics.config.ClockConfiguration;
-import io.github.student.agile.analytics.service.SprintChartServiceImpl;
 import io.github.student.agile.analytics.service.SprintComparisonCsvServiceImpl;
 import io.github.student.agile.analytics.service.SprintComparisonServiceImpl;
 import org.junit.jupiter.api.Test;
@@ -22,7 +21,6 @@ class AnalyticsSkeletonTest {
     @Test
     void placeholderServices_answerNotImplemented() {
 
-    
         assertNotImplemented(() -> new SprintComparisonServiceImpl().compare(1, null, null));
         assertNotImplemented(() -> new SprintComparisonCsvServiceImpl().export(1, null, null));
     }

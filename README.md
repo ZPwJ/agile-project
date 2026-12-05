@@ -157,7 +157,7 @@ docker compose -f compose.yaml down -v
 
 ## Sprint Analytics
 
-Sprint reports, burndown and burnup data, sprint comparison and CSV export are specified in [docs/analytics.md](docs/analytics.md) (in Polish): domain rules, calculation rules and the API contract. The endpoints described there are being implemented.
+Sprint reports, burndown and burnup data, sprint comparison and CSV export are specified in [docs/analytics.md](docs/analytics.md) (in Polish): domain rules, calculation rules and the API contract. The sprint report (`GET /api/sprint/{sprintId}/report`) is implemented; the other endpoints described there are being implemented.
 
 ## Authentication
 

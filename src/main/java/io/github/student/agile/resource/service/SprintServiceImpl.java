@@ -196,6 +196,10 @@ public class SprintServiceImpl implements SprintService {
 
         ensureSprintNotFinished(sprint);
 
+        if (isNull(issue.getSprint()) || !sprint.getId().equals(issue.getSprint().getId())) {
+            throw new RuntimeException(ISSUE_ALREADY_HAS_SPRINT);
+        }
+
         Set<Issue> sprintIssues = sprint.getSprintIssues();
         sprintIssues.remove(issue);
         sprint.setSprintIssues(sprintIssues);

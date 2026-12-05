@@ -63,7 +63,7 @@ Raport używa estymacji z dziennika, nie bieżącej wartości zadania. Estymacja
 
 Sprint ma historię (`historyAvailable: true`), gdy dziennik zawiera zdarzenia `ADDED` z `occurredAt` równym `startDate`.
 
-Dziennik zdarzeń sprintu (`SprintEvent`) rejestruje zdarzenia od momentu wdrożenia mechanizmu zapisu historii — sprinty utworzone, uruchomione lub zamknięte przed wdrożeniem nie mają pełnej historii w `sprint_event`, a historia zmian zakresu, estymacji oraz statusów nie jest odtwarzana wstecz z bieżącego stanu tabel `sprint` i `issue`. Sprinty aktywne w chwili wdrożenia nie mają zakresu początkowego, a częściowy dziennik nie jest używany.
+Dziennik zdarzeń sprintu (`SprintEvent`) rejestruje zdarzenia od momentu wdrożenia mechanizmu zapisu historii — sprinty utworzone, uruchomione lub zamknięte przed wdrożeniem nie mają pełnej historii w `sprint_event`, a historia zmian zakresu, estymacji oraz statusów nie jest odtwarzana wstecz z bieżącego stanu tabel `sprint` i `issue`. Sprint utworzony przed wdrożeniem, ale uruchomiony już po nim, będzie miał pełną historię (ponieważ zdarzenia początkowe powstają przy starcie sprintu). Sprinty już aktywne w chwili wdrożenia nie mają zakresu początkowego, a częściowy dziennik nie jest używany.
 
 Nie zwracamy wymyślonych ani zgadywanych wartości — czego nie da się ustalić, ma wartość `null` (dla wykresów `burndown` i `burnup` zwracamy `historyAvailable: false` oraz `points: []`).
 

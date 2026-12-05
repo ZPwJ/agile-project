@@ -84,9 +84,9 @@ class SprintChartServiceTest {
             assertTrue(result.getPoints().get(i).getRemaining() >= 0);
         }
 
-        // Na starcie: 5 + 8 = 13 pozostałe
+        
         assertEquals(13, result.getPoints().getFirst().getRemaining());
-        // Na końcu: ukończone 101 (5), usunięte 102 (8), zostało 103 (3) -> remaining = 3
+        
         assertEquals(3, result.getPoints().getLast().getRemaining());
     }
 

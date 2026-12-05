@@ -348,6 +348,9 @@ public class SprintServiceTest {
         Sprint activeSprint = preparedSprintToStop.sprint();
         Issue inProgressIssue = preparedSprintToStop.otherIssue();
         Issue doneIssue = preparedSprintToStop.doneIssue();
+        ZonedDateTime doneIssueCompletedAt = ZonedDateTime.parse("2026-11-20T10:15:30Z");
+        doneIssue.setCompletedAt(doneIssueCompletedAt);
+        issueRepository.save(doneIssue);
 
         //when
         sprintService.stopSprint(defaultScrumProject.getId());
@@ -368,6 +371,10 @@ public class SprintServiceTest {
         assertEquals(2, snapshots.size());
         assertTrue(snapshots.stream().anyMatch(snapshot -> snapshot.getIssueId().equals(doneIssue.getId()) && snapshot.getCompleted()));
         assertTrue(snapshots.stream().anyMatch(snapshot -> snapshot.getIssueId().equals(inProgressIssue.getId()) && !snapshot.getCompleted()));
+        assertTrue(snapshots.stream().anyMatch(snapshot -> snapshot.getIssueId().equals(doneIssue.getId())
+                && doneIssueCompletedAt.equals(snapshot.getCompletedAt())));
+        assertTrue(snapshots.stream().anyMatch(snapshot -> snapshot.getIssueId().equals(inProgressIssue.getId())
+                && snapshot.getCompletedAt() == null));
     }
 
     @Test

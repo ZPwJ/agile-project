@@ -5,6 +5,7 @@ import io.github.student.agile.analytics.domain.SprintEventType;
 import io.github.student.agile.analytics.dto.BurndownDTO;
 import io.github.student.agile.analytics.dto.BurndownPointDTO;
 import io.github.student.agile.analytics.dto.BurnupDTO;
+import io.github.student.agile.analytics.dto.BurnupPointDTO;
 import io.github.student.agile.analytics.dto.EstimationUnit;
 import io.github.student.agile.analytics.dto.SprintState;
 import io.github.student.agile.analytics.exception.AnalyticsException;
@@ -29,8 +30,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Sprint charts service. Burndown (WF-3) follows docs/analytics.md;
- * burnup (WF-4) remains a placeholder until #143 is implemented.
+ * Sprint charts service. Burndown (WF-3) and burnup (WF-4) follow docs/analytics.md.
  */
 @Service
 @Transactional(readOnly = true)
@@ -79,11 +79,48 @@ public class SprintChartServiceImpl implements SprintChartService {
 
     @Override
     public BurnupDTO getBurnup(Integer sprintId) {
-        throw NotImplemented.forIssue("#143");
+        Sprint sprint = sprintRepository.findById(sprintId)
+                .orElseThrow(AnalyticsException::sprintNotFound);
+        projectAccessGuard.ensureMember(sprint.getProject());
+
+        SprintState state = SprintState.of(sprint);
+        if (state == SprintState.PLANNED || sprint.getStartDate() == null) {
+            return emptyBurnup(sprint.getId());
+        }
+
+        Instant start = sprint.getStartDate().toInstant();
+        List<SprintEvent> allEvents = sprintEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(sprint.getId());
+        if (allEvents.isEmpty() || !hasBaselineHistory(allEvents, start)) {
+            return emptyBurnup(sprint.getId());
+        }
+
+        Instant end = resolveEndInstant(sprint, state, start);
+        List<SprintEvent> relevantEvents = allEvents.stream()
+                .filter(event -> !event.getOccurredAt().isAfter(end))
+                .toList();
+
+        List<Instant> timestamps = buildTimestamps(start, end);
+        List<BurnupPointDTO> points = calculateBurnupPoints(relevantEvents, timestamps);
+
+        return BurnupDTO.builder()
+                .sprintId(sprint.getId())
+                .unit(EstimationUnit.STORY_POINTS)
+                .historyAvailable(true)
+                .points(points)
+                .build();
     }
 
     private BurndownDTO emptyBurndown(Integer sprintId) {
         return BurndownDTO.builder()
+                .sprintId(sprintId)
+                .unit(EstimationUnit.STORY_POINTS)
+                .historyAvailable(false)
+                .points(List.of())
+                .build();
+    }
+
+    private BurnupDTO emptyBurnup(Integer sprintId) {
+        return BurnupDTO.builder()
                 .sprintId(sprintId)
                 .unit(EstimationUnit.STORY_POINTS)
                 .historyAvailable(false)
@@ -153,6 +190,35 @@ public class SprintChartServiceImpl implements SprintChartService {
         return points;
     }
 
+    private List<BurnupPointDTO> calculateBurnupPoints(List<SprintEvent> events, List<Instant> timestamps) {
+        Map<Integer, Integer> estimations = new HashMap<>();
+        Set<Integer> completedIssues = new HashSet<>();
+        int eventIndex = 0;
+        List<BurnupPointDTO> points = new ArrayList<>(timestamps.size());
+
+        for (Instant timestamp : timestamps) {
+            while (eventIndex < events.size() && !events.get(eventIndex).getOccurredAt().isAfter(timestamp)) {
+                applyEvent(events.get(eventIndex), estimations, completedIssues);
+                eventIndex++;
+            }
+
+            int totalScope = Math.max(0, estimations.values().stream().mapToInt(Integer::intValue).sum());
+            int completedScope = completedIssues.stream()
+                    .filter(estimations::containsKey)
+                    .mapToInt(issueId -> estimations.getOrDefault(issueId, 0))
+                    .sum();
+            int completed = Math.max(0, Math.min(totalScope, completedScope));
+
+            points.add(BurnupPointDTO.builder()
+                    .timestamp(timestamp)
+                    .completed(completed)
+                    .totalScope(totalScope)
+                    .build());
+        }
+
+        return points;
+    }
+
     private void applyEvent(SprintEvent event, Map<Integer, Integer> estimations, Set<Integer> completedIssues) {
         Integer issueId = event.getIssueId();
         int est = event.getEstimation() != null ? Math.max(0, event.getEstimation()) : 0;
@@ -169,9 +235,7 @@ public class SprintChartServiceImpl implements SprintChartService {
                 }
                 completedIssues.add(issueId);
             }
-            case STATUS_CHANGED -> {
-            
-            }
+          
         }
     }
 }

@@ -497,7 +497,7 @@ Rules:
 - For a sprint without history (see 1.3) the initial issue count is unknown (`null`) and the metrics are calculated
   from the current estimations, not from the estimations at the time of the sprint.
 - **Sprint days are calculated in UTC** (1.4): chart points are at UTC midnight, i.e. 01:00 Polish time in winter
-  and 02:00 in summer. An issue completed at 00:30 Polish time (23:30 UTC) therefore belongs to the previous
+  and 02:00 in summer. An issue completed at 00:30 Polish winter time (23:30 UTC) therefore belongs to the previous
   UTC day of the chart.
 - A **finished** sprint without history has no assigned issues, because `stopSprint` unassigns them.
   All its metrics are therefore 0 with `historyAvailable = false`: this means "unknown", not real results.

@@ -43,6 +43,8 @@ public class SprintIssueSnapshot {
 
     private String statusName;
 
+    private ZonedDateTime completedAt;
+
     @Column(nullable = false)
     private ZonedDateTime snapshotDate;
 }

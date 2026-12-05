@@ -24,6 +24,8 @@ import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -63,6 +65,7 @@ public class IssueServiceImpl implements IssueService{
     private final UserService userService;
     private final IssueDTOMapper issueDTOMapper;
     private final IssueGeneralDTOMapper issueGeneralDTOMapper;
+    private final Clock clock;
 
     @Override
     public IssueDTO createIssue(IssueMRO issueDTO) {
@@ -111,8 +114,8 @@ public class IssueServiceImpl implements IssueService{
     public IssueDTO updateIssue(IssueMRO issueDTO) {
 
         Issue updated = issueRepository.findById(
-                ofNullable(issueDTO.getIssueID()).orElseThrow(
-                        () -> new IllegalArgumentException(NULL_IDENTIFIER))
+                        ofNullable(issueDTO.getIssueID()).orElseThrow(
+                                () -> new IllegalArgumentException(NULL_IDENTIFIER))
                 )
                 .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
 
@@ -266,6 +269,9 @@ public class IssueServiceImpl implements IssueService{
             throw new RuntimeException(STATUS_FLOW_ORDER_VIOLATION);
         }
         updated.setIssueStatus(newStatus);
+        if (DONE.getStatusID().equals(newStatus.getId())) {
+            updated.setCompletedAt(ZonedDateTime.now(clock));
+        }
         issueRepository.save(updated);
     }
 

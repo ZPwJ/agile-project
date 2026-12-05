@@ -251,6 +251,7 @@ public class SprintServiceImpl implements SprintService {
                                 || issue.getIssueStatus().getStatusName() == null
                                 ? null
                                 : issue.getIssueStatus().getStatusName().name())
+                        .completedAt(issue.getCompletedAt())
                         .snapshotDate(snapshotDate)
                         .build())
                 .toList();

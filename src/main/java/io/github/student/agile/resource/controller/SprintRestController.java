@@ -68,7 +68,6 @@ public class SprintRestController {
         sprintService.startSprint(id);
     }
 
-    @Operation(summary = "Deletes the project's active sprint and sets the state of all unfinished issues to TO_DO.")
     @PatchMapping("/project/{id}/stop")
     public void stopSprint(@PathVariable Integer id) {
         sprintService.stopSprint(id);

@@ -2,6 +2,7 @@ package io.github.student.agile.resource.service;
 
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.resource.domain.SprintBacklogHistory;
 import io.github.student.agile.resource.domain.dictionary.IssueStatusEnum;
 import io.github.student.agile.resource.dto.analytics.BurndownChartDTO;
 import io.github.student.agile.resource.dto.analytics.BurndownPointDTO;
@@ -16,12 +17,13 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
+import java.util.Objects;
 
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
 
@@ -34,18 +36,17 @@ public class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
 
     private final SprintRepository sprintRepository;
     private final IssueRepository issueRepository;
+    private final SprintHistoryService sprintHistoryService;
 
     @Override
     public BurndownChartDTO getBurndownChart(Integer sprintId) {
         Sprint sprint = sprintRepository.findById(sprintId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, SPRINT_DOES_NOT_EXISTS));
 
-        List<Issue> issues = issueRepository.findAllBySprint(sprint);
-        int initialScope = issues.stream()
-                .mapToInt(this::safeEstimation)
-                .sum();
-
         if (sprint.getStartDate() == null) {
+            int initialScope = issueRepository.findAllBySprint(sprint).stream()
+                    .mapToInt(this::safeEstimation)
+                    .sum();
             return new BurndownChartDTO(
                     sprint.getId(),
                     sprint.getName(),
@@ -55,16 +56,23 @@ public class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
             );
         }
 
+        ZoneId zone = sprint.getStartDate().getZone();
         LocalDate startDate = sprint.getStartDate().toLocalDate();
-        Map<LocalDate, Integer> completedPointsByDate = groupCompletedPointsByDate(issues);
-        LocalDate endDate = resolveEndDate(startDate, completedPointsByDate);
+        LocalDate endDate = resolveEndDate(sprint, startDate);
 
         List<BurndownPointDTO> points = new ArrayList<>();
-        int cumulativeCompleted = sumCompletedBefore(completedPointsByDate, startDate);
+        int initialScope = 0;
 
         for (LocalDate day = startDate; !day.isAfter(endDate); day = day.plusDays(1)) {
-            cumulativeCompleted += completedPointsByDate.getOrDefault(day, 0);
-            int remaining = Math.max(0, initialScope - cumulativeCompleted);
+            List<Issue> issuesOnDay = getIssuesOnDay(sprint.getId(), day, zone);
+            int scopeOnDay = sumEstimation(issuesOnDay);
+            int completedOnDay = sumCompletedOnOrBefore(issuesOnDay, day);
+
+            if (day.equals(startDate)) {
+                initialScope = scopeOnDay;
+            }
+
+            int remaining = Math.max(0, scopeOnDay - completedOnDay);
             points.add(new BurndownPointDTO(day, remaining));
         }
 
@@ -82,11 +90,6 @@ public class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
         Sprint sprint = sprintRepository.findById(sprintId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, SPRINT_DOES_NOT_EXISTS));
 
-        List<Issue> issues = issueRepository.findAllBySprint(sprint);
-        int totalScope = issues.stream()
-                .mapToInt(this::safeEstimation)
-                .sum();
-
         if (sprint.getStartDate() == null) {
             return new BurnupChartDTO(
                     sprint.getId(),
@@ -96,16 +99,17 @@ public class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
             );
         }
 
+        ZoneId zone = sprint.getStartDate().getZone();
         LocalDate startDate = sprint.getStartDate().toLocalDate();
-        Map<LocalDate, Integer> completedPointsByDate = groupCompletedPointsByDate(issues);
-        LocalDate endDate = resolveEndDate(startDate, completedPointsByDate);
+        LocalDate endDate = resolveEndDate(sprint, startDate);
 
         List<BurnupPointDTO> points = new ArrayList<>();
-        int cumulativeCompleted = sumCompletedBefore(completedPointsByDate, startDate);
 
         for (LocalDate day = startDate; !day.isAfter(endDate); day = day.plusDays(1)) {
-            cumulativeCompleted += completedPointsByDate.getOrDefault(day, 0);
-            points.add(new BurnupPointDTO(day, cumulativeCompleted, totalScope));
+            List<Issue> issuesOnDay = getIssuesOnDay(sprint.getId(), day, zone);
+            int totalScope = sumEstimation(issuesOnDay);
+            int completed = sumCompletedOnOrBefore(issuesOnDay, day);
+            points.add(new BurnupPointDTO(day, completed, totalScope));
         }
 
         return new BurnupChartDTO(
@@ -116,20 +120,28 @@ public class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
         );
     }
 
-    private Map<LocalDate, Integer> groupCompletedPointsByDate(List<Issue> issues) {
-        return issues.stream()
-                .filter(this::isDone)
-                .filter(issue -> resolveCompletionDate(issue) != null)
-                .collect(Collectors.groupingBy(
-                        this::resolveCompletionDate,
-                        Collectors.summingInt(this::safeEstimation)
-                ));
+    private List<Issue> getIssuesOnDay(Integer sprintId, LocalDate day, ZoneId zone) {
+        ZonedDateTime endOfDay = day.atTime(LocalTime.MAX).atZone(zone);
+        return sprintHistoryService.getIssuesForSprint(sprintId, endOfDay).stream()
+                .map(SprintBacklogHistory::getIssue)
+                .filter(Objects::nonNull)
+                .toList();
     }
 
-    private int sumCompletedBefore(Map<LocalDate, Integer> completedByDate, LocalDate startDate) {
-        return completedByDate.entrySet().stream()
-                .filter(entry -> entry.getKey().isBefore(startDate))
-                .mapToInt(Map.Entry::getValue)
+    private int sumEstimation(List<Issue> issues) {
+        return issues.stream()
+                .mapToInt(this::safeEstimation)
+                .sum();
+    }
+
+    private int sumCompletedOnOrBefore(List<Issue> issues, LocalDate day) {
+        return issues.stream()
+                .filter(this::isDone)
+                .filter(issue -> {
+                    LocalDate completionDate = resolveCompletionDate(issue);
+                    return completionDate != null && !completionDate.isAfter(day);
+                })
+                .mapToInt(this::safeEstimation)
                 .sum();
     }
 
@@ -158,16 +170,10 @@ public class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
         return null;
     }
 
-    private LocalDate resolveEndDate(LocalDate startDate, Map<LocalDate, Integer> completedByDate) {
-        LocalDate endDate = LocalDate.now();
-        if (endDate.isBefore(startDate)) {
-            endDate = startDate;
-        }
-        for (LocalDate completionDate : completedByDate.keySet()) {
-            if (completionDate.isAfter(endDate)) {
-                endDate = completionDate;
-            }
-        }
-        return endDate;
+    private LocalDate resolveEndDate(Sprint sprint, LocalDate startDate) {
+        LocalDate endDate = sprint.getEndDate() != null
+                ? sprint.getEndDate().toLocalDate()
+                : LocalDate.now();
+        return endDate.isBefore(startDate) ? startDate : endDate;
     }
 }

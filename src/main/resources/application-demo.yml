@@ -1,8 +1,8 @@
 # Profile "demo": the regular configuration plus demo data for the sprint analytics module,
 # see docs/sprint-analytics.md, section "Demo data".
 #
-# The scripts are listed explicitly: with spring.sql.init.platform=postgres Spring Boot would look only for
-# data.sql and data-postgres.sql, so the dictionaries (data-prod.sql) must be loaded before the demo data.
+# A profile replaces the whole list from application.yml, so the dictionaries (data-prod.sql) are listed again
+# and loaded before the demo data.
 spring:
     sql:
         init:

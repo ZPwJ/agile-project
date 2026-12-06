@@ -27,7 +27,8 @@ import java.time.ZonedDateTime;
 import java.util.List;
 
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DATE_FILTER_NOT_SUPPORTED;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.INVALID_DATE_PARAMETER;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DATE_RANGE_INVALID;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -131,15 +132,17 @@ class SprintComparisonExportRestControllerTest {
 
     @Test
     void dateRangeRejectedByComparison_returns400Json() throws Exception {
-        LocalDate from = LocalDate.parse("2026-11-01");
-        when(comparisonService.getProjectSprints(PROJECT_ID, from, null))
-                .thenThrow(new InvalidRequestException(SPRINT_DATE_FILTER_NOT_SUPPORTED));
+        LocalDate from = LocalDate.parse("2026-11-30");
+        LocalDate to = LocalDate.parse("2026-11-01");
+        when(comparisonService.getProjectSprints(PROJECT_ID, from, to))
+                .thenThrow(new InvalidRequestException(SPRINT_DATE_RANGE_INVALID));
 
-        mvc.perform(get(EXPORT_URL, PROJECT_ID).param("from", "2026-11-01"))
+        mvc.perform(get(EXPORT_URL, PROJECT_ID).param("from", "2026-11-30").param("to", "2026-11-01"))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(header().doesNotExist(HttpHeaders.CONTENT_DISPOSITION))
                 .andExpect(jsonPath("$.status", is(400)))
-                .andExpect(jsonPath("$.message", is(SPRINT_DATE_FILTER_NOT_SUPPORTED)))
+                .andExpect(jsonPath("$.message", is(SPRINT_DATE_RANGE_INVALID)))
                 .andExpect(jsonPath("$.path", is("/api/analytics/projects/3/sprints/export.csv")));
     }
 
@@ -152,6 +155,7 @@ class SprintComparisonExportRestControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(jsonPath("$.message", is(INVALID_DATE_PARAMETER.formatted("to"))))
                 .andExpect(jsonPath("$.path", is("/api/analytics/projects/3/sprints/export.csv")));
         verifyNoInteractions(comparisonService);
     }

@@ -15,6 +15,8 @@ import io.github.student.agile.resource.service.UserService;
 import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration;
@@ -34,7 +36,8 @@ import java.util.HashSet;
 
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DATE_FILTER_NOT_SUPPORTED;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.INVALID_DATE_PARAMETER;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DATE_RANGE_INVALID;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
 import static io.github.student.agile.resource.domain.dictionary.SprintEventType.ADDED;
 import static io.github.student.agile.resource.domain.dictionary.SprintEventType.COMPLETED;
@@ -199,6 +202,108 @@ class SprintComparisonRestControllerIntegrationTest {
                 .andExpect(jsonPath("$.path", is("/api/analytics/projects/abc/sprints")));
     }
 
+    // --- date filter (WF-6): range 2026-11-10 – 2026-11-20, see dateFilterFixture ---
+
+    @Test
+    @WithMockUser
+    void dateRange_returns200WithOverlappingStartedSprintsOfThisProjectOnly_oldestSprintFirst() throws Exception {
+        DateFilterFixture fixture = dateFilterFixture();
+
+        mvc.perform(get(URL, fixture.project().getId()).param("from", "2026-11-10").param("to", "2026-11-20"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[*].sprintId",
+                        contains(fixture.endsOnFrom().getId(), fixture.startsOnTo().getId())))
+                .andExpect(jsonPath("$[*].projectId", contains(fixture.project().getId(), fixture.project().getId())))
+                // metrics are still calculated for the included sprints
+                .andExpect(jsonPath("$[0].completedIssueCount", is(1)))
+                .andExpect(jsonPath("$[0].uncompletedIssueCount", is(1)))
+                .andExpect(jsonPath("$[0].velocity", is(3)));
+    }
+
+    @Test
+    @WithMockUser
+    void withoutDateRange_returnsAllStartedSprints_asBefore() throws Exception {
+        DateFilterFixture fixture = dateFilterFixture();
+
+        mvc.perform(get(URL, fixture.project().getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].sprintId", contains(fixture.endedBeforeFrom().getId(),
+                        fixture.endsOnFrom().getId(), fixture.startsOnTo().getId(), fixture.startsAfterTo().getId())));
+    }
+
+    @Test
+    @WithMockUser
+    void oneDayRange_returnsSprintsOverlappingThatDay() throws Exception {
+        DateFilterFixture fixture = dateFilterFixture();
+
+        mvc.perform(get(URL, fixture.project().getId()).param("from", "2026-11-20").param("to", "2026-11-20"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].sprintId", contains(fixture.startsOnTo().getId())));
+    }
+
+    @Test
+    @WithMockUser
+    void onlyFrom_returnsSprintsEndingOnOrAfterFrom_includingOngoing() throws Exception {
+        DateFilterFixture fixture = dateFilterFixture();
+
+        mvc.perform(get(URL, fixture.project().getId()).param("from", "2026-11-10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].sprintId", contains(fixture.endsOnFrom().getId(),
+                        fixture.startsOnTo().getId(), fixture.startsAfterTo().getId())));
+    }
+
+    @Test
+    @WithMockUser
+    void sprintsOfAnotherProjectInRange_areNotReturned() throws Exception {
+        // the other project of the fixture has a sprint covering the whole range; this project has none in it
+        dateFilterFixture();
+        Project emptyProject = projectRepository.save(createProjectEntity());
+        sprintRepository.save(sprint(emptyProject, "Old", DAY_1.minusDays(60), null, DAY_1.minusDays(46), FALSE, TRUE));
+        entityManager.flush();
+        entityManager.clear();
+
+        mvc.perform(get(URL, emptyProject.getId()).param("from", "2026-11-10").param("to", "2026-11-20"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"01.11.2026", "2026-02-30", "2026-11-01T00:00:00Z", "abc"})
+    @WithMockUser
+    void invalidDateFormat_returns400WithParameterAndExpectedFormat(String invalidDate) throws Exception {
+        Project project = projectRepository.save(createProjectEntity());
+
+        mvc.perform(get(URL, project.getId()).param("from", invalidDate))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(jsonPath("$.error", is("Bad Request")))
+                .andExpect(jsonPath("$.message", is("Parameter 'from' must be a date in format YYYY-MM-DD")))
+                .andExpect(jsonPath("$.path", is("/api/analytics/projects/" + project.getId() + "/sprints")));
+    }
+
+    @Test
+    @WithMockUser
+    void fromAfterTo_returns400() throws Exception {
+        Project project = projectRepository.save(createProjectEntity());
+
+        mvc.perform(get(URL, project.getId()).param("from", "2026-11-21").param("to", "2026-11-20"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(jsonPath("$.error", is("Bad Request")))
+                .andExpect(jsonPath("$.message", is(SPRINT_DATE_RANGE_INVALID)))
+                .andExpect(jsonPath("$.path", is("/api/analytics/projects/" + project.getId() + "/sprints")));
+    }
+
+    @Test
+    @WithMockUser
+    void nonExistingProject_withDateRange_returns404() throws Exception {
+        mvc.perform(get(URL, NON_EXISTING_ID).param("from", "2026-11-10").param("to", "2026-11-20"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status", is(404)))
+                .andExpect(jsonPath("$.message", is(PROJECT_DOES_NOT_EXISTS)));
+    }
+
     // --- CSV export (WF-7) ---
 
     @Test
@@ -246,13 +351,34 @@ class SprintComparisonRestControllerIntegrationTest {
 
     @Test
     @WithMockUser
-    void export_withDateRange_returns400UntilTheDateFilterIsImplemented() throws Exception {
+    void export_withDateRange_returnsTheSameFilteredRowsAsComparison() throws Exception {
+        DateFilterFixture fixture = dateFilterFixture();
+        int projectId = fixture.project().getId();
+
+        String expected = "\uFEFF"
+                + "projectId,sprintId,sprintName,startDate,endDate,completedIssueCount,uncompletedIssueCount,velocity\r\n"
+                + projectId + "," + fixture.endsOnFrom().getId()
+                + ",Ends on from,2026-10-27T09:00:00Z,2026-11-10T08:00:00Z,1,1,3\r\n"
+                + projectId + "," + fixture.startsOnTo().getId()
+                + ",Starts on to,2026-11-20T15:00:00Z,2026-11-27T17:00:00Z,0,0,0\r\n";
+
+        mvc.perform(get(EXPORT_URL, projectId).param("from", "2026-11-10").param("to", "2026-11-20"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"sprint-comparison-project-"
+                        + projectId + "-from-2026-11-10-to-2026-11-20.csv\""))
+                .andExpect(content().bytes(expected.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    @WithMockUser
+    void export_fromAfterTo_returns400Json() throws Exception {
         Project project = projectRepository.save(createProjectEntity());
 
-        mvc.perform(get(EXPORT_URL, project.getId()).param("from", "2026-11-01").param("to", "2026-11-30"))
+        mvc.perform(get(EXPORT_URL, project.getId()).param("from", "2026-11-21").param("to", "2026-11-20"))
                 .andExpect(status().isBadRequest())
+                .andExpect(header().doesNotExist(HttpHeaders.CONTENT_DISPOSITION))
                 .andExpect(jsonPath("$.status", is(400)))
-                .andExpect(jsonPath("$.message", is(SPRINT_DATE_FILTER_NOT_SUPPORTED)))
+                .andExpect(jsonPath("$.message", is(SPRINT_DATE_RANGE_INVALID)))
                 .andExpect(jsonPath("$.path", is("/api/analytics/projects/" + project.getId() + "/sprints/export.csv")));
     }
 
@@ -264,7 +390,8 @@ class SprintComparisonRestControllerIntegrationTest {
         mvc.perform(get(EXPORT_URL, project.getId()).param("from", "2026-02-30"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status", is(400)))
-                .andExpect(jsonPath("$.error", is("Bad Request")));
+                .andExpect(jsonPath("$.error", is("Bad Request")))
+                .andExpect(jsonPath("$.message", is(INVALID_DATE_PARAMETER.formatted("from"))));
     }
 
     @Test
@@ -287,6 +414,42 @@ class SprintComparisonRestControllerIntegrationTest {
                 .andExpect(header().doesNotExist(HttpHeaders.CONTENT_DISPOSITION))
                 .andExpect(jsonPath("$.status", is(404)))
                 .andExpect(jsonPath("$.message", is(PROJECT_DOES_NOT_EXISTS)));
+    }
+
+    /**
+     * Sprints of one project around the range 2026-11-10 – 2026-11-20, saved in a random order, and a sprint
+     * of another project covering the whole range.
+     */
+    private DateFilterFixture dateFilterFixture() {
+        Project project = projectRepository.save(createProjectEntity());
+        Sprint startsAfterTo = sprintRepository.save(sprint(project, "Starts after to",
+                at("2026-11-21T09:00:00Z"), null, null, TRUE, FALSE));
+        sprintRepository.save(sprint(project, "Not started", null, at("2026-11-12T09:00:00Z"), null, FALSE, FALSE));
+        Sprint startsOnTo = sprintRepository.save(sprint(project, "Starts on to",
+                at("2026-11-20T15:00:00Z"), null, at("2026-11-27T17:00:00Z"), FALSE, TRUE));
+        Sprint endedBeforeFrom = sprintRepository.save(sprint(project, "Ended before from",
+                at("2026-10-20T09:00:00Z"), null, at("2026-11-09T23:59:00Z"), FALSE, TRUE));
+        Sprint endsOnFrom = sprintRepository.save(sprint(project, "Ends on from",
+                at("2026-10-27T09:00:00Z"), null, at("2026-11-10T08:00:00Z"), FALSE, TRUE));
+        event(endsOnFrom, 11, SCOPE_AT_START, 3, at("2026-10-27T09:00:00Z"));
+        event(endsOnFrom, 12, SCOPE_AT_START, 5, at("2026-10-27T09:00:00Z"));
+        event(endsOnFrom, 11, COMPLETED, 3, at("2026-11-03T10:00:00Z"));
+
+        Project otherProject = projectRepository.save(createProjectEntity());
+        sprintRepository.save(sprint(otherProject, "Foreign sprint",
+                at("2026-11-01T09:00:00Z"), null, at("2026-11-30T17:00:00Z"), FALSE, TRUE));
+
+        entityManager.flush();
+        entityManager.clear();
+        return new DateFilterFixture(project, endedBeforeFrom, endsOnFrom, startsOnTo, startsAfterTo);
+    }
+
+    private record DateFilterFixture(Project project, Sprint endedBeforeFrom, Sprint endsOnFrom, Sprint startsOnTo,
+                                     Sprint startsAfterTo) {
+    }
+
+    private static ZonedDateTime at(String isoDateTime) {
+        return ZonedDateTime.parse(isoDateTime);
     }
 
     private static Sprint sprint(Project project, String name, ZonedDateTime startedAt, ZonedDateTime startDate,

@@ -24,6 +24,7 @@ import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -47,7 +48,6 @@ import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.I
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
 import static java.util.Objects.isNull;
 import static java.util.Optional.ofNullable;
-import java.time.ZonedDateTime;
 @Service
 @Transactional
 @RequiredArgsConstructor
@@ -63,6 +63,7 @@ public class IssueServiceImpl implements IssueService{
     private final UserService userService;
     private final IssueDTOMapper issueDTOMapper;
     private final IssueGeneralDTOMapper issueGeneralDTOMapper;
+    private final SprintHistoryService historyHelper;
 
     @Override
     public IssueDTO createIssue(IssueMRO issueDTO) {
@@ -103,7 +104,6 @@ public class IssueServiceImpl implements IssueService{
         Set<Issue> backlogIssues = backlog.getIssues();
         backlogIssues.add(issue);
         backlogRepository.save(backlog);
-
         return issueDTOMapper.map(issue);
     }
 
@@ -111,8 +111,8 @@ public class IssueServiceImpl implements IssueService{
     public IssueDTO updateIssue(IssueMRO issueDTO) {
 
         Issue updated = issueRepository.findById(
-                ofNullable(issueDTO.getIssueID()).orElseThrow(
-                        () -> new IllegalArgumentException(NULL_IDENTIFIER))
+                        ofNullable(issueDTO.getIssueID()).orElseThrow(
+                                () -> new IllegalArgumentException(NULL_IDENTIFIER))
                 )
                 .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
 
@@ -153,6 +153,7 @@ public class IssueServiceImpl implements IssueService{
         backlogIssues.remove(issue);
         backlog.setIssues(backlogIssues);
         backlogRepository.save(backlog);
+        historyHelper.deleteHistoryForIssue(issue.getId());
         issueRepository.deleteById(issueID);
     }
 
@@ -268,7 +269,7 @@ public class IssueServiceImpl implements IssueService{
         updated.setIssueStatus(newStatus);
         updated.setIssueStatus(newStatus);
         if (DONE.getStatusID().equals(newStatus.getId())) {
-            updated.setCompletedAt(ZonedDateTime.now());
+            updated.setDoneDate(ZonedDateTime.now());
         }
         issueRepository.save(updated);
     }

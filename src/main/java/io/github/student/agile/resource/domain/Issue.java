@@ -68,4 +68,6 @@ public class Issue extends Auditable implements Serializable {
     @ManyToOne
     @JoinColumn(name = "Issue_PriorityID")
     private IssuePriority issuePriority;
+
+    private ZonedDateTime doneDate;
 }

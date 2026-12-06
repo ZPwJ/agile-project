@@ -34,7 +34,11 @@ spring:
     sql:
         init:
             mode: always
-            platform: postgres
+            # Dictionaries (issue statuses, types, priorities), loaded on every start after Hibernate updates
+            # the schema. Listed explicitly: by default Spring Boot looks only for data.sql (and data-<platform>.sql).
+            # The "demo" profile replaces this list (application-demo.yml). Tests use src/test/resources instead.
+            data-locations:
+                - classpath:data-prod.sql
 springdoc:
     api-docs:
         path: /api-docs

@@ -21,7 +21,6 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DATE_FILTER_NOT_SUPPORTED;
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.mapping;
 import static java.util.stream.Collectors.toList;
@@ -31,8 +30,8 @@ import static java.util.stream.Collectors.toList;
  * of sprints and issues:
  * <ul>
  *     <li>project existence,</li>
- *     <li>the started sprints of the project,</li>
- *     <li>the events of all these sprints (one query; events keep only the issue id, so no {@code Issue} entity is loaded),</li>
+ *     <li>the started sprints of the project, filtered in memory by {@link SprintDateRange},</li>
+ *     <li>the events of all included sprints (one query; events keep only the issue id, so no {@code Issue} entity is loaded),</li>
  *     <li>only when some sprints have no history: status and estimation of their current issues (one projection query).</li>
  * </ul>
  * The metrics of each sprint are calculated by {@link SprintMetricsCalculator}; rows are ordered by
@@ -53,13 +52,13 @@ public class SprintComparisonServiceImpl implements SprintComparisonService {
      * {@inheritDoc}
      *
      * <p>Only started sprints (active and finished) are returned; a sprint that has not been started is never
-     * included.</p>
+     * included. With {@code from} or {@code to} only the sprints overlapping the range are returned
+     * ({@link SprintDateRange}); they are filtered before their events are loaded and their metrics calculated.</p>
      *
-     * <p>The date filter is not implemented yet (issue #164): a call with {@code from} or {@code to} is rejected
-     * instead of silently returning unfiltered sprints.</p>
+     * <p>Validation order: {@code projectId}, then the date range, then the project existence.</p>
      *
      * @throws NullIdentifierException   when {@code projectId} is {@code null}
-     * @throws InvalidRequestException   when {@code from} or {@code to} is given
+     * @throws InvalidRequestException   when {@code from} is after {@code to}
      * @throws ResourceNotFoundException when the project does not exist
      */
     @Override
@@ -67,15 +66,15 @@ public class SprintComparisonServiceImpl implements SprintComparisonService {
         if (projectId == null) {
             throw new NullIdentifierException();
         }
-        if (from != null || to != null) {
-            throw new InvalidRequestException(SPRINT_DATE_FILTER_NOT_SUPPORTED);
-        }
+        SprintDateRange range = SprintDateRange.of(from, to);
         if (!projectRepository.existsById(projectId)) {
             throw new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS);
         }
 
         // A sprint that has not been started has no results to compare, so it is never included
+        // Filtered before loading the events, so the metrics of excluded sprints are never calculated
         List<Sprint> sprints = sprintRepository.findAllByProjectIdAndStartedAtIsNotNull(projectId).stream()
+                .filter(range::includes)
                 .sorted(SprintComparisonOrder.OLDEST_FIRST)
                 .toList();
         if (sprints.isEmpty()) {

@@ -24,11 +24,14 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+import java.time.LocalDate;
 import java.util.stream.Collectors;
 
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ACCESS_DENIED;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.INVALID_DATE_PARAMETER;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.UNEXPECTED_ERROR;
 
 /**
@@ -112,6 +115,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             return validationException.getBindingResult().getFieldErrors().stream()
                     .map(ApiExceptionHandler::describe)
                     .collect(Collectors.joining("; "));
+        }
+        // Spring's default ("Failed to convert 'from' with value: ...") does not tell the client the expected format
+        if (ex instanceof MethodArgumentTypeMismatchException mismatch
+                && LocalDate.class.equals(mismatch.getRequiredType())) {
+            return INVALID_DATE_PARAMETER.formatted(mismatch.getName());
         }
         if (body instanceof ProblemDetail problemDetail && problemDetail.getDetail() != null) {
             return problemDetail.getDetail();

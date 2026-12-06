@@ -34,12 +34,16 @@ public class SprintComparisonRestController {
     private final SprintComparisonExportService sprintComparisonExportService;
 
     /**
-     * Comparison of all sprints of a project, oldest sprint first (WF-5).
-     * A non-numeric id returns 400, an unknown project 404.
+     * Comparison of the started sprints of a project, oldest sprint first (WF-5), optionally only the sprints
+     * overlapping the {@code from}–{@code to} range (WF-6): optional ISO-8601 dates ({@code yyyy-MM-dd}), both inclusive.
+     * A non-numeric id, an invalid date or {@code from} after {@code to} returns 400, an unknown project 404.
      */
     @GetMapping("/projects/{projectId}/sprints")
-    public ResponseEntity<List<SprintComparisonRowDTO>> getProjectSprints(@PathVariable Integer projectId) {
-        return ResponseEntity.ok(sprintComparisonService.getProjectSprints(projectId, null, null));
+    public ResponseEntity<List<SprintComparisonRowDTO>> getProjectSprints(
+            @PathVariable Integer projectId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return ResponseEntity.ok(sprintComparisonService.getProjectSprints(projectId, from, to));
     }
 
     /**

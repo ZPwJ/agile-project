@@ -157,7 +157,30 @@ A `403` is returned before routing, so an analytics path that does not exist als
 - Everyone sets `git config user.name` and `git config user.email` matching their GitHub account.
 
 ## 4. Endpoints
-_To be completed with each requirement (WF-1 – WF-7)._
+
+All endpoints are `GET`, return JSON (except the CSV export) and require a JWT with the role `sm`, `po` or `dev` (1.9).
+Errors use the common format and codes from 6. The base URL in Docker Compose is `http://localhost:8081`;
+how to get a token is described in the README (*Obtaining a JWT token*).
+
+| Endpoint | Parameters | Response `200` | Errors | Details |
+|---|---|---|---|---|
+| `/api/analytics/sprints/{sprintId}/report` | `sprintId` (path) | sprint report (JSON object) | `400` non-numeric id, `404` sprint | 4.1 |
+| `/api/analytics/sprints/{sprintId}/burndown` | `sprintId` (path) | burndown points (JSON object) | `400` non-numeric id, `404` sprint | 4.2 |
+| `/api/analytics/sprints/{sprintId}/burnup` | `sprintId` (path) | burnup points (JSON object) | `400` non-numeric id, `404` sprint | 4.3 |
+| `/api/analytics/projects/{projectId}/sprints` | `projectId` (path); `from`, `to` (query, optional, `YYYY-MM-DD`) | started sprints, oldest first (JSON array, may be empty) | `400` non-numeric id, invalid date, `from` after `to`; `404` project | 4.4 |
+| `/api/analytics/projects/{projectId}/sprints/export.csv` | as above | the same rows as a CSV file (`text/csv`, attachment) | as above, returned as JSON | 4.5 |
+
+Every endpoint also returns `401` without a valid token and `403` without a team role (1.9).
+
+Common rules:
+- **Dates** (1.4): ISO-8601. Date-times in responses are in UTC with `Z` (e.g. `2026-11-02T09:00:00Z`);
+  the `from` and `to` parameters are days `YYYY-MM-DD`. Sprint days are UTC days.
+- **Filtering** (1.5): `from` and `to` are inclusive and select the sprints that overlap the range; only started
+  sprints are returned, never sprints of another project.
+- **Sorting** (4.4): the comparison and the CSV export are sorted from the oldest sprint (actual start, then
+  planned start, then id); chart points are in chronological order (1.4).
+- `null` is returned for unknown values (e.g. `endDate` of an active sprint, `initialIssueCount` of a sprint
+  without history); in the CSV export it is an empty field.
 
 ### 4.1. Sprint report (WF-1)
 `GET /api/analytics/sprints/{sprintId}/report`
@@ -415,6 +438,14 @@ non-ASCII letters (e.g. `ż`, `ó`) are broken. LibreOffice, Google Sheets and m
 Python's `csv` module needs `encoding="utf-8-sig"`. Excel with a Polish locale expects `;` as the separator,
 so a double-click may put everything in one column: use *Data → From Text/CSV*, which detects `,`.
 
+Sample file (the CSV export of the sample response in 4.4, shown after the byte order mark):
+
+```text
+projectId,sprintId,sprintName,startDate,endDate,completedIssueCount,uncompletedIssueCount,velocity
+3,7,Sprint 1,2026-11-02T09:00:00Z,2026-11-16T17:30:00Z,2,1,5
+3,8,Sprint 2,2026-11-16T17:30:00Z,,1,1,8
+```
+
 Errors are returned as JSON (format in 6), never as a CSV file, and without `Content-Disposition`,
 also when the request has `Accept: text/csv`:
 `404` when the project does not exist, `400` for a non-numeric id, an invalid date (e.g. `from=2026-02-30`,
@@ -610,6 +641,17 @@ Rules:
 - Access to analytics is checked by role only (see 1.9), not by project membership: a user with `sm`, `po`
   or `dev` can read the analytics of any project, like other existing endpoints that read project data.
 
+Performance (the number of queries of each endpoint is described in 4.1 – 4.4):
+- The number of database queries does not depend on the number of issues or sprints, but the data is processed
+  in memory: the sprint comparison loads **all started sprints of the project** and the events of all included
+  sprints, then filters and calculates in the application. There is **no pagination**; the response and the CSV file
+  contain all matching sprints. This is fine for the expected size (tens of sprints, hundreds of issues per project);
+  for much larger projects the date filter (1.5) limits the result.
+- The CSV file is built in memory before it is sent (no streaming).
+- Chart points grow with the sprint length (one point per UTC day), so even a long sprint gives a small response.
+- Events are read by sprint and time through the index `idx_sprint_issue_event_sprint_time` (`SprintID`, `occurredAt`).
+- Results are not cached: every request calculates them from the current data.
+
 ## 8. Test coverage (WNF-3)
 
 ### 8.1. Threshold
@@ -684,8 +726,8 @@ The data is in `src/main/resources/data-demo.sql`; the profile is configured in 
 
 Notes:
 - The profile loads `data-prod.sql` (statuses, types, priorities) and then `data-demo.sql`. Both are listed in
-  `spring.sql.init.data-locations`, because with `spring.sql.init.platform: postgres` Spring Boot would look only for
-  `data.sql` and `data-postgres.sql`.
+  `spring.sql.init.data-locations` of `application-demo.yml`, because a profile replaces the whole list from
+  `application.yml` (which loads only `data-prod.sql`, see 10).
 - The script runs on every start; every insert is skipped when its row already exists, so a restart adds nothing.
 - Demo rows use fixed ids from `9001`, far from the ids generated by the application (sequences start at 1).
 - The demo project has no members: Keycloak users get random ids when the realm is imported, so the script cannot
@@ -723,3 +765,28 @@ with the same counts and velocity as the reports; the CSV export contains the sa
 These values and the consistency between the report, burndown, burnup, comparison and CSV are checked by
 `DemoDataConsistencyIntegrationTest`, which runs the same `data-demo.sql` on H2. The CSV is downloaded from the export
 endpoint (`GET /api/analytics/projects/9001/sprints/export.csv`, 4.5), like a client would do it.
+
+## 10. Database schema (WNF-7)
+
+- There is no migration tool (Flyway, Liquibase). The schema is managed by Hibernate: `spring.jpa.hibernate.ddl-auto: update`
+  in `application.yml`. On every start Hibernate compares the entities with the database and **adds** missing tables,
+  columns, indexes and foreign keys.
+- `update` never **removes or renames** a table or column and does not change a column type. Such a change needs a manual
+  SQL script on existing databases, or a new database (`docker compose down -v` removes the volume `app-db-data` with
+  all data).
+- The sprint analytics module only adds to the schema, so existing databases are updated automatically:
+  - columns `started_at` and `end_date` in `sprint` (nullable; sprints that existed before are left with `NULL`, so they
+    have no history, see 7);
+  - table `sprint_issue_event` with the index `idx_sprint_issue_event_sprint_time` and a foreign key to `sprint`.
+- Data scripts run after Hibernate has updated the schema (`spring.jpa.defer-datasource-initialization: true`),
+  on every start (`spring.sql.init.mode: always`):
+
+| Profile | Scripts (`spring.sql.init.data-locations`) |
+|---|---|
+| `prod` and no profile (`application.yml`) | `data-prod.sql`: issue statuses, types and priorities |
+| `demo` (`application-demo.yml`) | `data-prod.sql`, then `data-demo.sql` (section 9) |
+
+- Both scripts are idempotent (`data-prod.sql` uses `ON CONFLICT DO NOTHING`, `data-demo.sql` inserts only missing rows),
+  so a restart adds nothing.
+- Tests do not use this configuration: `src/test/resources/application.yml` uses H2 with `ddl-auto: create-drop` and
+  loads `src/test/resources/data.sql`.

@@ -45,17 +45,32 @@ sprint comparison with filtering and CSV export.
 - Burndown and burnup points are snapshots (`timestamp`, UTC) at the sprint start (`startedAt`),
   every UTC midnight during the sprint and the sprint end (`endDate`, or now for an ongoing sprint).
 
-### 1.5. Date filter
-- A sprint is included if it **overlaps** the `from`–`to` range (both bounds inclusive),
-  based on the actual dates `startedAt` and `endDate`. A sprint without `endDate` is ongoing.
-- `from` and `to` are optional; `from` after `to` is rejected with HTTP 400.
-- A sprint that has not been started is **never** included, with or without the filter: it has no results
-  to compare. Without the filter all started sprints of the project (active and finished) are included.
-- Until the filter is implemented, `SprintComparisonService.getProjectSprints` rejects a given `from` or `to`
-  with `InvalidRequestException` (HTTP 400, `Filtering sprints by date is not supported yet`) instead of
-  returning unfiltered sprints.
-- The CSV export (4.5) passes `from` and `to` to the same service, so it always has the same filter and validation
-  as the comparison (today: the same `400`).
+### 1.5. Date filter (WF-6)
+Query parameters `from` and `to` of the sprint comparison (4.4) and its CSV export (4.5): both optional,
+format `YYYY-MM-DD` (ISO-8601 date, e.g. `2026-11-10`), both bounds **inclusive**.
+
+- The sprint dates used are the **actual** ones, `startedAt` and `endDate`, converted to days **in UTC**
+  (see 1.4). The planned start (`startDate`) is not used. E.g. `2026-03-11T00:30+01:00` is the UTC day `2026-03-10`.
+- A sprint without `endDate` is **ongoing**: its end is open.
+- A sprint is included when it **overlaps** the range:
+  `(to == null || startDay <= to) && (from == null || endDate == null || endDay >= from)`,
+  where `startDay`/`endDay` are the UTC days of `startedAt`/`endDate`. So a sprint that starts on `to` or ends on
+  `from` is included; one that ended the day before `from` or starts the day after `to` is not.
+- Without `from` and `to` all started sprints of the project (active and finished) are included.
+- A sprint that has **not been started** (`startedAt == null`) is **never** included, with or without the filter:
+  it has no results to compare (see 4.4).
+- `from == to` (a one-day range) is valid: it returns the sprints that overlap that day.
+- Validation, in this order:
+  1. an invalid date (wrong format, e.g. `01.11.2026`, `2026-11-01T00:00:00Z`, or a non-existing day, e.g. `2026-02-30`)
+     → `400`, message `Parameter '<name>' must be a date in format YYYY-MM-DD` (e.g. `Parameter 'from' must ...`);
+  2. `from` after `to` → `400`, message `Parameter 'from' must not be after 'to'`;
+  3. a non-existing project → `404`. The range is validated first, so an invalid range of a non-existing project
+     gives `400`.
+- The rule is implemented once, in `SprintDateRange` (validation in its factory `SprintDateRange.of`, the rule in
+  `includes`). `SprintComparisonService.getProjectSprints` applies it **before** loading the events and calculating
+  the metrics, so excluded sprints cost no work. The CSV export (4.5) takes its rows from the same method, so both
+  endpoints always have the same filter, validation and error messages.
+- Filtering does not change the order of the rows (4.4) and never returns sprints of another project.
 
 ### 1.6. API
 - All new endpoints use the prefix `/api/analytics`.
@@ -130,7 +145,7 @@ A `403` is returned before routing, so an analytics path that does not exist als
 |---|---|
 | Sprint metrics (counts, velocity) | `SprintMetricsCalculator` → `SprintMetrics` |
 | Burndown / burnup points | `SprintChartCalculator` → `SprintChartPoint` (internal); `SprintChartService` → `SprintChartDTO<P>`, `SprintChartRestController` |
-| Sprint comparison, CSV source | `SprintComparisonService` (`SprintComparisonServiceImpl`) → `SprintComparisonRowDTO`, `SprintComparisonRestController`; order: `SprintComparisonOrder` |
+| Sprint comparison, CSV source | `SprintComparisonService` (`SprintComparisonServiceImpl`) → `SprintComparisonRowDTO`, `SprintComparisonRestController`; order: `SprintComparisonOrder`; date filter: `SprintDateRange` |
 | CSV export of the sprint comparison | `SprintComparisonExportService` (`SprintComparisonExportServiceImpl`) → `SprintComparisonCsvFile`, `SprintComparisonRestController`; CSV text: `SprintComparisonCsvWriter` |
 | Sprint report | `SprintReportService` → `SprintReportDTO`, `SprintAnalyticsRestController` |
 | Sprint history | `SprintIssueEvent`, `SprintEventType`, `SprintIssueEventRepository` |
@@ -272,8 +287,13 @@ Errors (format in 6): `404` when the sprint does not exist, `400` for a non-nume
 Queries: two, independent of the number of issues: the sprint and its events (events store only the issue id,
 so no `Issue` entity is loaded).
 
-### 4.4. Sprint comparison (WF-5)
-`GET /api/analytics/projects/{projectId}/sprints`
+### 4.4. Sprint comparison (WF-5, WF-6)
+`GET /api/analytics/projects/{projectId}/sprints?from=&to=`
+
+| Parameter | Description |
+|---|---|
+| `projectId` | project id (path) |
+| `from`, `to` | optional dates `YYYY-MM-DD` (ISO-8601), both inclusive; only sprints overlapping the range are returned, rules in 1.5 |
 
 One row per **started** sprint of the project (active and finished). Only sprints of the given project are returned.
 A sprint that has not been started is never included (see 1.5): it has no results, and its zeros would look like
@@ -291,7 +311,8 @@ The same rows (`SprintComparisonService.getProjectSprints`) are the source of th
 Metrics are calculated by `SprintMetricsCalculator`, the same way as in the sprint report (4.1). A sprint without
 completed issues is included with `completedIssueCount = 0` and `velocity = 0`.
 
-Date filter: not implemented yet; until then the service rejects a given `from` or `to` with `400` (see 1.5).
+Date filter (WF-6): with `from` and/or `to` only the started sprints overlapping the range are returned, in the
+same order; rules and validation in 1.5.
 
 **Order** (`SprintComparisonOrder.OLDEST_FIRST`), oldest sprint first:
 1. actual start (`startedAt`) ascending,
@@ -331,13 +352,44 @@ been started is not returned.
 ```
 
 Errors (format in 6): `404` when the project does not exist (`Project with given ID does not exists`),
-`400` for a non-numeric id (e.g. `/projects/abc/sprints`).
+`400` for a non-numeric id (e.g. `/projects/abc/sprints`), an invalid date
+(`Parameter 'from' must be a date in format YYYY-MM-DD`) or `from` after `to`
+(`Parameter 'from' must not be after 'to'`), see 1.5.
+
+Examples (`curl`), for the sample sprints above (Sprint 1: 2026-11-02 – 2026-11-16, Sprint 2: since 2026-11-16):
+
+```bash
+# all started sprints: Sprint 1 and Sprint 2
+curl -H "Authorization: Bearer <token>" \
+  "http://localhost:8081/api/analytics/projects/3/sprints"
+
+# sprints overlapping 1–10 November: Sprint 1 only
+curl -H "Authorization: Bearer <token>" \
+  "http://localhost:8081/api/analytics/projects/3/sprints?from=2026-11-01&to=2026-11-10"
+
+# only a lower bound: sprints ending on or after 17 November, or still ongoing: Sprint 2 only
+curl -H "Authorization: Bearer <token>" \
+  "http://localhost:8081/api/analytics/projects/3/sprints?from=2026-11-17"
+
+# only an upper bound: sprints started on or before 15 November: Sprint 1 only
+curl -H "Authorization: Bearer <token>" \
+  "http://localhost:8081/api/analytics/projects/3/sprints?to=2026-11-15"
+
+# one day: sprints overlapping 16 November (UTC): Sprint 1 (ends that day) and Sprint 2 (starts that day)
+curl -H "Authorization: Bearer <token>" \
+  "http://localhost:8081/api/analytics/projects/3/sprints?from=2026-11-16&to=2026-11-16"
+
+# from after to: 400 "Parameter 'from' must not be after 'to'"
+curl -H "Authorization: Bearer <token>" \
+  "http://localhost:8081/api/analytics/projects/3/sprints?from=2026-11-30&to=2026-11-01"
+```
 
 Queries: a constant number, independent of the number of sprints and issues: the project existence, the started
-sprints of the project (`SprintRepository.findAllByProjectIdAndStartedAtIsNotNull`), the events of **all** these sprints in one query (grouped by sprint in memory) and, only when some
-sprints have no history (see 1.3), the status and estimation of their current issues in one projection query
-(`IssueRepository.findStatesBySprintIdIn`). No `Issue` entity is loaded. For a project without started
-sprints only the first two queries run.
+sprints of the project (`SprintRepository.findAllByProjectIdAndStartedAtIsNotNull`, filtered by the date range
+in memory), the events of **all** included sprints in one query (grouped by sprint in memory) and, only when some
+included sprints have no history (see 1.3), the status and estimation of their current issues in one projection query
+(`IssueRepository.findStatesBySprintIdIn`). No `Issue` entity is loaded. When no sprint is started or none is
+in the range, only the first two queries run.
 
 ### 4.5. Sprint comparison CSV export (WF-7)
 `GET /api/analytics/projects/{projectId}/sprints/export.csv?from=&to=`
@@ -349,7 +401,7 @@ the CSV text is written by `SprintComparisonCsvWriter` (format in 5.3).
 | Parameter | Description |
 |---|---|
 | `projectId` | project id (path) |
-| `from`, `to` | optional dates `yyyy-MM-dd` (ISO-8601), rules in 1.5; not supported yet, a given value returns `400` |
+| `from`, `to` | optional dates `YYYY-MM-DD` (ISO-8601), both inclusive, rules in 1.5 |
 
 Response `200`:
 - `Content-Type: text/csv;charset=UTF-8`
@@ -366,13 +418,18 @@ so a double-click may put everything in one column: use *Data → From Text/CSV*
 Errors are returned as JSON (format in 6), never as a CSV file, and without `Content-Disposition`,
 also when the request has `Accept: text/csv`:
 `404` when the project does not exist, `400` for a non-numeric id, an invalid date (e.g. `from=2026-02-30`,
-`from=01.11.2026`) or a given `from`/`to` (filter not implemented yet). Access as in 1.9 (`sm`, `po`, `dev`).
+`from=01.11.2026`) or `from` after `to`, with the same messages as in 1.5. Access as in 1.9 (`sm`, `po`, `dev`).
 
-Example (`curl`):
+Examples (`curl`):
 
 ```bash
+# all started sprints, file sprint-comparison-project-3.csv
 curl -H "Authorization: Bearer <token>" -OJ \
   http://localhost:8081/api/analytics/projects/3/sprints/export.csv
+
+# sprints overlapping November, file sprint-comparison-project-3-from-2026-11-01-to-2026-11-30.csv
+curl -H "Authorization: Bearer <token>" -OJ \
+  "http://localhost:8081/api/analytics/projects/3/sprints/export.csv?from=2026-11-01&to=2026-11-30"
 ```
 
 ## 5. Calculation rules
@@ -517,7 +574,7 @@ Every error is returned as JSON in the same format, including `401`:
 
 | Status | When | Source |
 |---|---|---|
-| 400 | invalid input: missing identifier, empty required field, wrong parameter type (e.g. `/sprints/abc`), malformed JSON, missing required parameter, failed validation (message lists the invalid fields) | `InvalidRequestException`, `NullIdentifierException`, Spring MVC |
+| 400 | invalid input: missing identifier, empty required field, wrong parameter type (e.g. `/sprints/abc`), invalid date parameter (message names the parameter and the format `YYYY-MM-DD`), invalid date range (`from` after `to`), malformed JSON, missing required parameter, failed validation (message lists the invalid fields) | `InvalidRequestException`, `NullIdentifierException`, Spring MVC |
 | 401 | missing, invalid or expired JWT token | `JsonAuthenticationEntryPoint` (Spring Security) |
 | 403 | the user lacks the required role (see 1.9) or is not allowed to perform the operation (e.g. editing another user's comment) | `ForbiddenOperationException`, `AccessDeniedException`, `JsonAccessDeniedHandler` (Spring Security) |
 | 404 | the resource identified in the request does not exist (project, sprint, issue, comment, status, rule, ...) | `ResourceNotFoundException` |

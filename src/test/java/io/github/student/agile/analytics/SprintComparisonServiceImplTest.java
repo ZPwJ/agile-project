@@ -19,7 +19,6 @@ import io.github.student.agile.resource.repository.SprintRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
@@ -31,7 +30,7 @@ import java.util.List;
 import java.util.stream.IntStream;
 
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DATE_FILTER_NOT_SUPPORTED;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DATE_RANGE_INVALID;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
 import static io.github.student.agile.resource.domain.dictionary.SprintEventType.ADDED;
@@ -101,15 +100,68 @@ class SprintComparisonServiceImplTest {
         verifyNoInteractions(projectRepository, sprintRepository, eventRepository, issueRepository, metricsCalculator);
     }
 
-    @ParameterizedTest
-    @CsvSource(value = {"2026-11-01, null", "null, 2026-11-30", "2026-11-01, 2026-11-30"}, nullValues = "null")
-    void dateRange_isRejectedUntilTheDateFilterIsImplemented(LocalDate from, LocalDate to) {
-        // otherwise a caller (e.g. the CSV export) would silently get unfiltered sprints
+    @Test
+    void fromAfterTo_throwsInvalidRequest_beforeAnyQuery() {
+        LocalDate from = LocalDate.parse("2026-11-30");
+        LocalDate to = LocalDate.parse("2026-11-01");
+
         assertThatThrownBy(() -> service.getProjectSprints(PROJECT_ID, from, to))
                 .isInstanceOf(InvalidRequestException.class)
-                .hasMessage(SPRINT_DATE_FILTER_NOT_SUPPORTED);
+                .hasMessage(SPRINT_DATE_RANGE_INVALID);
 
         verifyNoInteractions(projectRepository, sprintRepository, eventRepository, issueRepository, metricsCalculator);
+    }
+
+    @Test
+    void fromAfterTo_isRejectedEvenForNonExistingProject() {
+        // the range is validated before the project existence, so the client gets 400, not 404
+        LocalDate from = LocalDate.parse("2026-11-30");
+        LocalDate to = LocalDate.parse("2026-11-01");
+
+        assertThatThrownBy(() -> service.getProjectSprints(UNKNOWN_PROJECT_ID, from, to))
+                .isInstanceOf(InvalidRequestException.class);
+    }
+
+    @Test
+    void nonExistingProject_withDateRange_throwsResourceNotFound() {
+        LocalDate day = LocalDate.parse("2026-11-10");
+
+        assertThatThrownBy(() -> service.getProjectSprints(UNKNOWN_PROJECT_ID, day, day))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage(PROJECT_DOES_NOT_EXISTS);
+
+        verifyNoInteractions(sprintRepository, eventRepository, issueRepository, metricsCalculator);
+    }
+
+    @Test
+    void dateRange_filtersSprintsBeforeLoadingEventsAndCalculatingMetrics() {
+        // given: DAY_1 = 2026-11-02, DAY_2 = 2026-11-16, DAY_3 = 2026-11-30; range 2026-11-10 – 2026-11-20
+        Sprint endedBeforeRange = sprint(10, "Ended before", DAY_1.minusDays(14), null, DAY_1);
+        Sprint overlappingStart = sprint(11, "Overlaps start", DAY_1, null, DAY_2);
+        Sprint ongoing = sprint(12, "Ongoing", DAY_2, null, null);
+        Sprint startedAfterRange = sprint(13, "Started after", DAY_3, null, null);
+        stubSprints(startedAfterRange, ongoing, endedBeforeRange, overlappingStart);
+
+        // when
+        List<SprintComparisonRowDTO> rows = service.getProjectSprints(PROJECT_ID,
+                LocalDate.parse("2026-11-10"), LocalDate.parse("2026-11-20"));
+
+        // then: only included sprints, in the usual order; excluded ones are neither loaded nor calculated
+        assertThat(rows).extracting(SprintComparisonRowDTO::sprintId).containsExactly(11, 12);
+        assertThat(capturedEventSprintIds()).containsExactlyInAnyOrder(11, 12);
+        verify(metricsCalculator).calculate(eq(overlappingStart), anyList(), anyList());
+        verify(metricsCalculator).calculate(eq(ongoing), anyList(), anyList());
+        verifyNoMoreInteractions(metricsCalculator);
+    }
+
+    @Test
+    void dateRangeExcludingEverySprint_returnsEmptyList_withoutLoadingEventsOrIssues() {
+        stubSprints(sprint(10, "Sprint 1", DAY_1, null, DAY_2), sprint(11, "Sprint 2", DAY_2, null, null));
+
+        List<SprintComparisonRowDTO> rows = service.getProjectSprints(PROJECT_ID, null, LocalDate.parse("2026-11-01"));
+
+        assertThat(rows).isEmpty();
+        verifyNoInteractions(eventRepository, issueRepository, metricsCalculator);
     }
 
     @Test

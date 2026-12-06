@@ -9,6 +9,7 @@ import io.github.student.agile.resource.controller.ApiExceptionHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.MethodParameter;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
@@ -26,11 +27,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.Map;
 
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ACCESS_DENIED;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ACTION_NOT_ALLOWED;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ACTIVE_SPRINT_EXISTS;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.INVALID_DATE_PARAMETER;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.NULL_IDENTIFIER;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_ID_EMPTY;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
@@ -99,7 +102,15 @@ class ApiExceptionHandlerTest {
 
     @Test
     void invalidPathVariableType_returns400() throws Exception {
-        expectError(mvc.perform(get("/test/number/abc")), 400, "Bad Request", "/test/number/abc");
+        expectError(mvc.perform(get("/test/number/abc")), 400, "Bad Request", "/test/number/abc")
+                .andExpect(jsonPath("$.message", not(containsString("YYYY-MM-DD"))));
+    }
+
+    @Test
+    void invalidDateParameter_returns400WithParameterNameAndExpectedFormat() throws Exception {
+        expectError(mvc.perform(get("/test/date").param("day", "01.11.2026")), 400, "Bad Request", "/test/date")
+                .andExpect(jsonPath("$.message", is(INVALID_DATE_PARAMETER.formatted("day"))))
+                .andExpect(jsonPath("$.message", is("Parameter 'day' must be a date in format YYYY-MM-DD")));
     }
 
     @Test
@@ -214,6 +225,10 @@ class ApiExceptionHandlerTest {
 
         @GetMapping("/param")
         public void param(@RequestParam Integer value) {
+        }
+
+        @GetMapping("/date")
+        public void date(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate day) {
         }
 
         @PostMapping("/body")

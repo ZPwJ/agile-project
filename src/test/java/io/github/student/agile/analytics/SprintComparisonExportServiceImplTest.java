@@ -17,7 +17,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DATE_FILTER_NOT_SUPPORTED;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DATE_RANGE_INVALID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -108,12 +108,13 @@ class SprintComparisonExportServiceImplTest {
 
     @Test
     void dateRangeRejectedByComparison_propagatesInvalidRequest() {
-        when(comparisonService.getProjectSprints(PROJECT_ID, FROM, TO))
-                .thenThrow(new InvalidRequestException(SPRINT_DATE_FILTER_NOT_SUPPORTED));
+        // from after to: validated by the comparison service, so both endpoints reject it the same way
+        when(comparisonService.getProjectSprints(PROJECT_ID, TO, FROM))
+                .thenThrow(new InvalidRequestException(SPRINT_DATE_RANGE_INVALID));
 
-        assertThatThrownBy(() -> service.exportProjectSprints(PROJECT_ID, FROM, TO))
+        assertThatThrownBy(() -> service.exportProjectSprints(PROJECT_ID, TO, FROM))
                 .isInstanceOf(InvalidRequestException.class)
-                .hasMessage(SPRINT_DATE_FILTER_NOT_SUPPORTED);
+                .hasMessage(SPRINT_DATE_RANGE_INVALID);
     }
 
     private static String withoutBom(byte[] content) {

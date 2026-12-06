@@ -114,7 +114,7 @@ Punkty (chronologicznie):
 - „Chwila obecna” pochodzi z wstrzykiwanego `java.time.Clock`, aby testy były deterministyczne.
 - Zadania spoza sprintu (w tym zadania z innych sprintów lub bez przypisania do analizowanego sprintu) nie wpływają na `totalScope`, `completed` ani `remaining`.
 - Brak estymacji (`null`) lub wartość ujemna traktowane są jako `0` story points; usunięcie zadania (`REMOVED`) usuwa je z bieżącego zakresu i z ukończonych w tym zakresie, a wartości `completed` oraz `remaining` są clamped do zakresu nieujemnego (z `completed <= totalScope`).
-- Sprinty bez zdarzenia początkowego `ADDED` do chwili `startDate` (oraz sprinty `PLANNED`) nie odtwarzają historii wstecz — zwracają `historyAvailable: false` i `points: []`.
+- Sprinty bez zdarzenia początkowego `ADDED` z `occurredAt` równym `startDate` (oraz sprinty `PLANNED`) nie odtwarzają historii wstecz — zwracają `historyAvailable: false` i `points: []`.
 ### 3.3. Porównanie sprintów (WF-5)
 
 - Wszystkie sprinty wskazanego projektu (`PLANNED`, `ACTIVE`, `FINISHED`), także bez ukończonych zadań.

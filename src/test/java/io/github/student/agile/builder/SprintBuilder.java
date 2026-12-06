@@ -36,6 +36,12 @@ public class SprintBuilder {
                 .build();
     }
 
+    public static Sprint createSprintEntity(Project project, String name, Boolean active) {
+        Sprint sprint = createSprintEntity(project, active);
+        sprint.setName(name);
+        return sprint;
+    }
+
     /** A sprint in the state left by {@code stopSprint}: not active, done, with an end date and no issues. */
     public static Sprint createFinishedSprintEntity(Project project) {
         Sprint sprint = createSprintEntity(project, FALSE);

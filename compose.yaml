@@ -11,7 +11,8 @@ services:
       timeout: 5s
       retries: 5
     ports:
-      - '5432:5432'
+      # Host port; change APP_DB_PORT in .env when 5432 is already used (e.g. by a local PostgreSQL)
+      - '${APP_DB_PORT:-5432}:5432'
     volumes:
       - app-db-data:/var/lib/postgresql/data
 

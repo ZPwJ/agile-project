@@ -670,6 +670,31 @@ and `feature/sprint-analytics-io74-g2`.
 - The HTML report is uploaded as the `jacoco-report` artifact (kept for 14 days),
   also when the check fails.
 
+### 8.5. Controller integration tests
+Every REST controller of the application has an integration test in `src/test/java/.../integration`
+(`<Controller>IntegrationTest`): the request goes through MockMvc, the service and the repositories to H2, and the test
+checks the status, the key JSON fields and the stored state. Every endpoint has a success path and at least one error
+path, checked against the error format in 6 (`ApiErrorExpectations.expectApiError`).
+
+- Test data is stored through the repositories by `integration/support/IntegrationTestData`, imported by the test
+  classes with `@Import`, so `TestConfiguration` is not changed. It leaves the data as the application would
+  (e.g. an issue in the project backlog, both sides of the sprint–issue relation set). Dates are fixed past moments
+  or relative to the current time, so the tests do not depend on the clock or on their order.
+- **Security is not tested here.** The test context excludes `SecurityAutoConfiguration` and does not load
+  `SecurityConfig`, so `@PreAuthorize` is not active: a `401` or a `403` caused by a missing role cannot be checked
+  in these tests, and the roles in `@WithMockUser` (`sm`, `po`, `dev`) are informative only. A `403` thrown by
+  a service (`ForbiddenOperationException`, e.g. editing another user's comment or managing members of a project
+  one does not own) goes through `ApiExceptionHandler` and is tested. Path rules for `/api/analytics/**` are covered
+  by `security/AnalyticsEndpointsSecurityTest`.
+- `UserService` is mocked (`@MockBean`): it reads the current user from the JWT and other users from Keycloak.
+  `createdBy` of a comment is set by the test, because the auditor (`config/AuditAwareImpl`) is not loaded.
+- Each test runs in a transaction that is rolled back, so it is never committed. Errors raised only when a row is
+  written (a `@NotNull` column, a foreign key) do not appear in the response; tests that check them call
+  `IntegrationTestData.flush()`. Assertions of the stored state read it after `flushAndClear()`.
+- A test whose name contains `currently` and whose comment starts with `BUG (candidate issue)` checks the **current,
+  wrong** behaviour of an endpoint found by these tests (e.g. `500` instead of `400`). Production code is not changed
+  in the test issue; when the bug is fixed, the test is changed to the expected behaviour described in its comment.
+
 ## 9. Demo data
 
 Profile `demo` loads a demo project for the analytics endpoints: one project with two finished sprints,

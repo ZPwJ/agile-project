@@ -11,7 +11,8 @@ public interface ExceptionMessages {
     String ISSUE_ALREADY_HAS_SPRINT = "Given issue is assigned to another Sprint";
     String DONE_ISSUE_CANNOT_BE_ADDED_TO_SPRINT = "An issue with status DONE cannot be added to a sprint";
     String SPRINT_DOES_NOT_EXISTS = "Sprint with given ID does not exists";
-    String SPRINT_DATE_FILTER_NOT_SUPPORTED = "Filtering sprints by date is not supported yet";
+    String SPRINT_DATE_RANGE_INVALID = "Parameter 'from' must not be after 'to'";
+    String INVALID_DATE_PARAMETER = "Parameter '%s' must be a date in format YYYY-MM-DD";
     String ISSUE_TYPE_DOES_NOT_EXISTS = "Issue type with given ID does not exists";
     String ISSUE_PRIORITY_DOES_NOT_EXISTS = "Issue priority with given ID does not exists";
     String NULL_IDENTIFIER = "Identifier cannot be null value";

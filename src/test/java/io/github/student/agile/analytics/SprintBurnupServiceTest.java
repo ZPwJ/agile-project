@@ -82,11 +82,11 @@ class SprintBurnupServiceTest {
             assertFalse(result.getPoints().get(i).getTimestamp().isBefore(result.getPoints().get(i - 1).getTimestamp()));
         }
 
-        // Start: totalScope = 8, completed = 0
+    
         assertEquals(8, result.getPoints().getFirst().getTotalScope());
         assertEquals(0, result.getPoints().getFirst().getCompleted());
 
-        // Koniec: usunięte 102 (3), dodane 103 (4), ukończone 101 (5) -> totalScope = 9, completed = 5
+        
         assertEquals(9, result.getPoints().getLast().getTotalScope());
         assertEquals(5, result.getPoints().getLast().getCompleted());
     }
@@ -122,7 +122,26 @@ class SprintBurnupServiceTest {
         assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
         assertEquals("ACCESS_DENIED", ex.getCode());
     }
+    @Test
+    void getBurnup_estimationChanged_updatesTotalScopeAndCompleted() {
+        Sprint sprint = activeSprint(23, start, now.plusSeconds(86400));
+        when(sprintRepository.findById(23)).thenReturn(Optional.of(sprint));
 
+        List<SprintEvent> events = List.of(
+                event(1, 23, 401, SprintEventType.ADDED, 5, start),
+                event(2, 23, 401, SprintEventType.ESTIMATION_CHANGED, 8, day1Completed),
+                event(3, 23, 401, SprintEventType.COMPLETED, 8, day2ScopeChange)
+        );
+        when(sprintEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(23)).thenReturn(events);
+
+        BurnupDTO result = service.getBurnup(23);
+
+        assertTrue(result.isHistoryAvailable());
+        assertEquals(5, result.getPoints().getFirst().getTotalScope());
+        assertEquals(0, result.getPoints().getFirst().getCompleted());
+        assertEquals(8, result.getPoints().getLast().getTotalScope());
+        assertEquals(8, result.getPoints().getLast().getCompleted());
+    }
     private Sprint activeSprint(Integer id, Instant startInstant, Instant endInstant) {
         Project project = new Project();
         Sprint sprint = new Sprint();

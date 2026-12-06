@@ -267,7 +267,6 @@ public class IssueServiceImpl implements IssueService{
             throw new RuntimeException(STATUS_FLOW_ORDER_VIOLATION);
         }
         updated.setIssueStatus(newStatus);
-        updated.setIssueStatus(newStatus);
         if (DONE.getStatusID().equals(newStatus.getId())) {
             updated.setDoneDate(ZonedDateTime.now());
         }

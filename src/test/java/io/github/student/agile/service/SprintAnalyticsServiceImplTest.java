@@ -112,13 +112,13 @@ class SprintAnalyticsServiceImplTest {
         Issue doneDay1 = Issue.builder()
                 .estimation(5)
                 .issueStatus(doneStatus)
-                .completedAt(day1.atTime(14, 0).atZone(zone))
+                .doneDate(day1.atTime(14, 0).atZone(zone))
                 .build();
 
         Issue doneDay2Fallback = Issue.builder()
                 .estimation(8)
                 .issueStatus(doneStatus)
-                .completedAt(null)
+                .doneDate(null)
                 .build();
         doneDay2Fallback.setLastModifiedDate(Date.from(day2.atTime(12, 0).atZone(zone).toInstant()));
 
@@ -130,7 +130,7 @@ class SprintAnalyticsServiceImplTest {
         Issue noEstimation = Issue.builder()
                 .estimation(null)
                 .issueStatus(doneStatus)
-                .completedAt(day1.atTime(10, 0).atZone(zone))
+                .doneDate(day1.atTime(10, 0).atZone(zone))
                 .build();
 
         Issue negativeEstimation = Issue.builder()
@@ -209,19 +209,19 @@ class SprintAnalyticsServiceImplTest {
         Issue doneBeforeStart = Issue.builder()
                 .estimation(3)
                 .issueStatus(doneStatus)
-                .completedAt(beforeStart.atTime(10, 0).atZone(zone))
+                .doneDate(beforeStart.atTime(10, 0).atZone(zone))
                 .build();
 
         Issue doneDay1 = Issue.builder()
                 .estimation(5)
                 .issueStatus(doneStatus)
-                .completedAt(day1.atTime(14, 0).atZone(zone))
+                .doneDate(day1.atTime(14, 0).atZone(zone))
                 .build();
 
         Issue doneDay2Fallback = Issue.builder()
                 .estimation(8)
                 .issueStatus(doneStatus)
-                .completedAt(null)
+                .doneDate(null)
                 .build();
         doneDay2Fallback.setLastModifiedDate(Date.from(day2.atTime(12, 0).atZone(zone).toInstant()));
 

@@ -47,7 +47,7 @@ public class Issue extends Auditable implements Serializable {
 
     private Integer projectID;
 
-    private ZonedDateTime completedAt;
+
 
     @Builder.Default
     @OneToMany(cascade = CascadeType.ALL, fetch = FetchType.EAGER)

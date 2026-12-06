@@ -146,8 +146,8 @@ public class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
     }
 
     private LocalDate resolveCompletionDate(Issue issue) {
-        if (issue.getCompletedAt() != null) {
-            return issue.getCompletedAt().toLocalDate();
+        if (issue.getDoneDate() != null) {
+            return issue.getDoneDate().toLocalDate();
         }
         if (issue.getLastModifiedDate() != null) {
             return issue.getLastModifiedDate()

@@ -6,7 +6,6 @@ import io.github.student.agile.exception.definition.ResourceNotFoundException;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.SprintIssueEvent;
 import io.github.student.agile.resource.dto.analytics.SprintComparisonRowDTO;
-import io.github.student.agile.resource.dto.analytics.SprintMetrics;
 import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.repository.SprintIssueEventRepository;

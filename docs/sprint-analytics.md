@@ -143,7 +143,7 @@ A `403` is returned before routing, so an analytics path that does not exist als
 
 | Element | Class |
 |---|---|
-| Sprint metrics (counts, velocity) | `SprintMetricsCalculator` → `SprintMetrics` |
+| Sprint metrics (counts, velocity) | `SprintMetricsCalculator` → `SprintMetrics` (internal) |
 | Burndown / burnup points | `SprintChartCalculator` → `SprintChartPoint` (internal); `SprintChartService` → `SprintChartDTO<P>`, `SprintChartRestController` |
 | Sprint comparison, CSV source | `SprintComparisonService` (`SprintComparisonServiceImpl`) → `SprintComparisonRowDTO`, `SprintComparisonRestController`; order: `SprintComparisonOrder`; date filter: `SprintDateRange` |
 | CSV export of the sprint comparison | `SprintComparisonExportService` (`SprintComparisonExportServiceImpl`) → `SprintComparisonCsvFile`, `SprintComparisonRestController`; CSV text: `SprintComparisonCsvWriter` |

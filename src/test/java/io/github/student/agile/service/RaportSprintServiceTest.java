@@ -33,6 +33,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.ZonedDateTime;
+import java.time.LocalDate;
 import java.util.List;
 
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
@@ -289,7 +290,7 @@ public class RaportSprintServiceTest {
         createTestIssue(earlierSprint, IN_PROGRESS.getStatusID(), 3);
 
         List<SprintRaportDTO> reports =
-                raportSprintService.getProjectRaport(defaultScrumProject.getId());
+                raportSprintService.getProjectRaport(defaultScrumProject.getId(), null, null);
 
         assertEquals(
                 List.of(earlierSprint.getId(), laterSprint.getId(), undatedSprint.getId()),
@@ -305,10 +306,103 @@ public class RaportSprintServiceTest {
     }
 
     @Test
-    public void shouldReturnNotFoundForProjectSprintReportWhenProjectDoesNotExist() {
+    public void shouldFilterProjectSprintReportsByInclusiveStartDateRange() {
+        Sprint startsBeforeRangeButOverlaps = createTestSprint();
+        startsBeforeRangeButOverlaps.setStartDate(ZonedDateTime.parse("2024-12-31T23:00:00Z"));
+        startsBeforeRangeButOverlaps.setEndDate(ZonedDateTime.parse("2025-01-02T00:00:00Z"));
+        sprintRepository.save(startsBeforeRangeButOverlaps);
+
+        Sprint startsOnFirstDay = createTestSprint();
+        startsOnFirstDay.setStartDate(ZonedDateTime.parse("2025-01-01T00:00:00Z"));
+        sprintRepository.save(startsOnFirstDay);
+
+        Sprint startsOnLastDay = createTestSprint();
+        startsOnLastDay.setStartDate(ZonedDateTime.parse("2025-01-31T23:59:59Z"));
+        sprintRepository.save(startsOnLastDay);
+
+        Sprint startsAfterRange = createTestSprint();
+        startsAfterRange.setStartDate(ZonedDateTime.parse("2025-02-01T00:00:00Z"));
+        sprintRepository.save(startsAfterRange);
+
+        Sprint undated = createTestSprint();
+        undated.setStartDate(null);
+        sprintRepository.save(undated);
+
+        Project anotherProject = projectRepository.save(createProjectEntity());
+        Sprint otherProjectSprint = createSprintEntity(anotherProject, Boolean.FALSE);
+        otherProjectSprint.setStartDate(ZonedDateTime.parse("2025-01-15T00:00:00Z"));
+        otherProjectSprint = sprintRepository.save(otherProjectSprint);
+        Integer otherProjectSprintId = otherProjectSprint.getId();
+
+        List<SprintRaportDTO> reports = raportSprintService.getProjectRaport(
+                defaultScrumProject.getId(),
+                LocalDate.parse("2025-01-01"),
+                LocalDate.parse("2025-01-31")
+        );
+
+        assertEquals(
+                List.of(startsOnFirstDay.getId(), startsOnLastDay.getId()),
+                reports.stream().map(SprintRaportDTO::getSprintId).toList()
+        );
+        assertFalse(reports.stream().anyMatch(report -> report.getSprintId().equals(otherProjectSprintId)));
+    }
+
+    @Test
+    public void shouldFilterProjectSprintReportsWhenOnlyOneDateBoundIsProvided() {
+        Sprint earlier = createTestSprint();
+        earlier.setStartDate(ZonedDateTime.parse("2025-01-01T00:00:00Z"));
+        sprintRepository.save(earlier);
+
+        Sprint later = createTestSprint();
+        later.setStartDate(ZonedDateTime.parse("2025-02-01T00:00:00Z"));
+        sprintRepository.save(later);
+
+        List<SprintRaportDTO> fromDateReports = raportSprintService.getProjectRaport(
+                defaultScrumProject.getId(),
+                LocalDate.parse("2025-02-01"),
+                null
+        );
+        List<SprintRaportDTO> toDateReports = raportSprintService.getProjectRaport(
+                defaultScrumProject.getId(),
+                null,
+                LocalDate.parse("2025-01-31")
+        );
+
+        assertEquals(List.of(later.getId()), fromDateReports.stream().map(SprintRaportDTO::getSprintId).toList());
+        assertEquals(List.of(earlier.getId()), toDateReports.stream().map(SprintRaportDTO::getSprintId).toList());
+    }
+
+    @Test
+    public void shouldRejectInvalidSprintReportDateRange() {
         ResponseStatusException exception = assertThrows(
                 ResponseStatusException.class,
-                () -> raportSprintService.getProjectRaport(-10)
+                () -> raportSprintService.getProjectRaport(
+                        defaultScrumProject.getId(),
+                        LocalDate.parse("2025-02-01"),
+                        LocalDate.parse("2025-01-31")
+                )
+        );
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        assertEquals("startDateFrom must be on or before startDateTo", exception.getReason());
+    }
+
+
+    @Test
+    public void shouldRejectNonPositiveProjectIdForSprintReport() {
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> raportSprintService.getProjectRaport(-10, null, null)
+        );
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+    }
+
+    @Test
+    public void shouldReturnNotFoundForUnknownProjectSprintReport() {
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> raportSprintService.getProjectRaport(Integer.MAX_VALUE, null, null)
         );
 
         assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());

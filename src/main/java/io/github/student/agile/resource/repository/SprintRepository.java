@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -29,9 +30,15 @@ public interface SprintRepository extends JpaRepository<Sprint, Integer> {
         select s
         from Sprint s
         where s.project.id = :projectId
+          and (:startDateFrom is null or s.startDate >= :startDateFrom)
+          and (:startDateTo is null or s.startDate <= :startDateTo)
         order by case when s.startDate is null then 1 else 0 end, s.startDate, s.id
         """)
-    List<Sprint> findAllByProjectIdInReportOrder(Integer projectId);
+    List<Sprint> findAllByProjectIdInReportOrder(
+            Integer projectId,
+            ZonedDateTime startDateFrom,
+            ZonedDateTime startDateTo
+    );
 
     Optional<Sprint> findSprintById(Integer id);
 }

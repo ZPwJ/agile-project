@@ -229,3 +229,14 @@ dates, completed and incomplete issue counts, and `sumVelocityDone` (the sum of
 estimates for completed issues). Empty sprints are included with zero counts and
 zero velocity. A project that does not exist returns HTTP `404` (`Project not
 found`).
+
+The endpoint accepts optional `startDateFrom` and `startDateTo` query parameters
+in `YYYY-MM-DD` format, for example
+`GET /api/analytics/project/1/sprints?startDateFrom=2025-01-01&startDateTo=2025-01-31`.
+These bounds are inclusive and filter by the sprint's **start date** (calendar
+dates interpreted in UTC), not by its end date or by whether the sprint overlaps
+the requested range. Sprints without a start date are excluded when either bound
+is supplied. Either bound may be used on its own; when both are supplied,
+`startDateFrom` must not be later than `startDateTo`, otherwise the API returns
+HTTP `400` with a clear error message. A non-positive project ID or malformed
+date is also rejected with HTTP `400`.

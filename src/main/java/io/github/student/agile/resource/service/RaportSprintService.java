@@ -13,6 +13,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 @Service
@@ -52,11 +55,29 @@ public class RaportSprintService {
         return mapSprintRaport(sprint);
     }
 
-    public List<SprintRaportDTO> getProjectRaport(Integer projectId) {
+    public List<SprintRaportDTO> getProjectRaport(
+            Integer projectId,
+            LocalDate startDateFrom,
+            LocalDate startDateTo
+    ) {
+        if (projectId == null || projectId <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "projectId must be a positive integer");
+        }
+        if (startDateFrom != null && startDateTo != null && startDateFrom.isAfter(startDateTo)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "startDateFrom must be on or before startDateTo"
+            );
+        }
+
         projectRepository.findById(projectId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found"));
 
-        return sprintRepository.findAllByProjectIdInReportOrder(projectId).stream()
+        return sprintRepository.findAllByProjectIdInReportOrder(
+                        projectId,
+                        startDateFrom == null ? null : startDateFrom.atStartOfDay(ZoneOffset.UTC),
+                        startDateTo == null ? null : startDateTo.atTime(LocalTime.MAX).atZone(ZoneOffset.UTC)
+                ).stream()
                 .map(this::mapSprintRaport)
                 .toList();
     }

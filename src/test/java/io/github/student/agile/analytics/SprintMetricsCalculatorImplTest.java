@@ -1,12 +1,12 @@
 package io.github.student.agile.analytics;
 
 import io.github.student.agile.resource.analytics.SprintIssueState;
+import io.github.student.agile.resource.analytics.SprintMetrics;
 import io.github.student.agile.resource.analytics.SprintMetricsCalculatorImpl;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.SprintIssueEvent;
 import io.github.student.agile.resource.domain.dictionary.IssueStatusID;
 import io.github.student.agile.resource.domain.dictionary.SprintEventType;
-import io.github.student.agile.resource.dto.analytics.SprintMetrics;
 import org.junit.jupiter.api.Test;
 
 import java.time.ZonedDateTime;

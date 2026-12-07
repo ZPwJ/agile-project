@@ -1,10 +1,11 @@
-package io.github.student.agile.resource.dto.analytics;
+package io.github.student.agile.resource.analytics;
 
 import lombok.Builder;
 
 /**
- * Result of the sprint metrics calculator. Estimations are expressed in story points;
- * an issue without an estimation counts towards issue counts but adds 0 points.
+ * Sprint metrics; internal result of {@link SprintMetricsCalculator}.
+ * Estimations are expressed in story points; an issue without an estimation counts towards issue counts
+ * but adds 0 points.
  *
  * @param historyAvailable      {@code false} when the sprint has no recorded event history; the metrics are then
  *                              calculated from the issues currently assigned to the sprint

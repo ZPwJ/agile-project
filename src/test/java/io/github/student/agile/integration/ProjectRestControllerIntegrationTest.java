@@ -50,9 +50,9 @@ import static io.github.student.agile.builder.UserBuilder.SECOND_USER_UUID;
 import static io.github.student.agile.builder.UserBuilder.createCurrentLoggedInUser;
 import static io.github.student.agile.builder.UserBuilder.prepareAnotherUserMock;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ACTION_NOT_ALLOWED;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.NULL_IDENTIFIER;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_NAME_NOT_UNIQUE;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.UNEXPECTED_ERROR;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.USERS_NUMBER_EXCEEDED;
 import static io.github.student.agile.integration.support.ApiErrorExpectations.expectApiError;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
@@ -67,7 +67,6 @@ import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.FORBIDDEN;
-import static org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -308,15 +307,14 @@ public class ProjectRestControllerIntegrationTest {
                 NOT_FOUND, PROJECT_DOES_NOT_EXISTS, PROJECT_CONTROLLER_BASE_URL);
     }
 
-    /** BUG (candidate issue): a request without projectID is invalid input, expected 400 instead of 500. */
     @Test
     @WithMockUser(username = "scrum_master", roles = "sm")
-    public void updateProject_withoutProjectID_currentlyReturns500() throws Exception {
+    public void updateProject_withoutProjectID_returns400() throws Exception {
 
         expectApiError(mvc.perform(put(PROJECT_CONTROLLER_BASE_URL)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(createDefaultProjectCreationBody()))),
-                INTERNAL_SERVER_ERROR, UNEXPECTED_ERROR, PROJECT_CONTROLLER_BASE_URL);
+                BAD_REQUEST, NULL_IDENTIFIER, PROJECT_CONTROLLER_BASE_URL);
     }
 
     @Test

@@ -312,6 +312,17 @@ class IssueRestControllerIntegrationTest {
 
     @Test
     @WithMockUser(roles = "po")
+    void createIssue_withoutProjectID_returns400AndSavesNothing() throws Exception {
+        long issuesBefore = issueRepository.count();
+
+        expectApiError(postIssue(createDefaultIssue(null)),
+                BAD_REQUEST, NULL_IDENTIFIER, ISSUE_CONTROLLER_BASE_URL);
+
+        assertThat(issueRepository.count()).isEqualTo(issuesBefore);
+    }
+
+    @Test
+    @WithMockUser(roles = "po")
     void createIssue_nonExistingType_returns404AndSavesNothing() throws Exception {
         expectApiError(postIssue(createIssueWithFakeIssueTypeID(project.getId())),
                 NOT_FOUND, ISSUE_TYPE_DOES_NOT_EXISTS, ISSUE_CONTROLLER_BASE_URL);

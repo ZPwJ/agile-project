@@ -1,6 +1,7 @@
 package io.github.student.agile.resource.service;
 
 import io.github.student.agile.exception.definition.ForbiddenOperationException;
+import io.github.student.agile.exception.definition.NullIdentifierException;
 import io.github.student.agile.exception.definition.ResourceNotFoundException;
 import io.github.student.agile.resource.domain.Comment;
 import io.github.student.agile.resource.domain.Issue;
@@ -20,6 +21,7 @@ import java.util.stream.Collectors;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.COMMENT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.FORBIDDEN_COMMENT_ACCESS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
+import static java.util.Optional.ofNullable;
 
 @Service
 @RequiredArgsConstructor
@@ -46,7 +48,7 @@ public class CommentServiceImpl implements CommentService {
     public CommentDTO addCommentToIssue(CommentMRO comment) {
 
         UserDTO currentLoggedInUser = userService.getCurrentLoggedUser();
-        Issue commentedIssue = issueRepository.findById(comment.getIssueID())
+        Issue commentedIssue = issueRepository.findById(ofNullable(comment.getIssueID()).orElseThrow(NullIdentifierException::new))
                 .orElseThrow(() -> new ResourceNotFoundException(ISSUE_DOES_NOT_EXISTS));
 
         Comment createdComment = Comment.builder()
@@ -66,7 +68,7 @@ public class CommentServiceImpl implements CommentService {
 
         UserDTO currentLoggedInUser = userService.getCurrentLoggedUser();
 
-        Comment updatedComment = commentRepository.findById(comment.getCommentID())
+        Comment updatedComment = commentRepository.findById(ofNullable(comment.getCommentID()).orElseThrow(NullIdentifierException::new))
                 .orElseThrow(() -> new ResourceNotFoundException(COMMENT_DOES_NOT_EXISTS));
 
         if (updatedComment.getCreatedBy().equals(currentLoggedInUser.getUuid())) {

@@ -113,7 +113,8 @@ Rules:
   so `SCOPE_AT_START` events are never later than the events recorded during the sprint.
 - **Stopping a sprint records no `REMOVED` events.** Unassigning issues on stop ends the sprint and is not a scope change;
   otherwise every finished sprint would end with an empty scope.
-- `REMOVED` is recorded only when the issue really belongs to the sprint it is removed from.
+- Removing an issue that does not belong to the sprint (an issue of another sprint or of the backlog) is rejected
+  with `404` (`ISSUE_NOT_IN_SPRINT`) and changes nothing, so `REMOVED` is always recorded for the issue's real sprint.
 - Events store the issue id without a foreign key, so the history of a deleted issue is kept.
 - Deleting a sprint (`DELETE /api/sprint/{id}`) also deletes its events; otherwise the delete would fail
   on the foreign key from `sprint_issue_event`.

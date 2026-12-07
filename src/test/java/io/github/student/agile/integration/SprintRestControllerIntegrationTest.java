@@ -43,6 +43,7 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.DON
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.EMPTY_SPRINT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_ALREADY_HAS_SPRINT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_NOT_IN_SPRINT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.NO_ACTIVE_SPRINT_IN_PROJECT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
@@ -418,22 +419,30 @@ class SprintRestControllerIntegrationTest {
                 BASE_URL + "/" + sprint.getId() + "/issue/delete/" + NON_EXISTING_ID);
     }
 
-    /**
-     * BUG (candidate issue): removing an issue through a sprint it does not belong to silently unassigns it
-     * from its real sprint (without a {@code REMOVED} event). Expected: 409 (or 404), the issue stays in its sprint.
-     */
     @Test
     @WithMockUser(roles = "dev")
-    void deleteIssueFromSprint_issueOfAnotherSprint_currentlyUnassignsItFromThatSprint() throws Exception {
+    void deleteIssueFromSprint_issueOfAnotherSprint_returns404AndKeepsItThere() throws Exception {
         Sprint other = data.plannedSprint(project, SPRINT_1);
         Sprint sprint = data.plannedSprint(project, SPRINT_2);
         Issue issue = data.issueInSprint(other, TO_DO);
 
-        mvc.perform(delete(BASE_URL + "/{sprintID}/issue/delete/{issueID}", sprint.getId(), issue.getId()))
-                .andExpect(status().isOk());
+        expectApiError(mvc.perform(delete(BASE_URL + "/{sprintID}/issue/delete/{issueID}", sprint.getId(), issue.getId())),
+                NOT_FOUND, ISSUE_NOT_IN_SPRINT,
+                BASE_URL + "/" + sprint.getId() + "/issue/delete/" + issue.getId());
 
         data.flushAndClear();
-        assertThat(sprintOf(issue)).isNull();
+        assertThat(sprintOf(issue)).isEqualTo(other.getId());
+    }
+
+    @Test
+    @WithMockUser(roles = "dev")
+    void deleteIssueFromSprint_backlogIssue_returns404() throws Exception {
+        Sprint sprint = data.plannedSprint(project, SPRINT_1);
+        Issue issue = data.backlogIssue(project, TO_DO);
+
+        expectApiError(mvc.perform(delete(BASE_URL + "/{sprintID}/issue/delete/{issueID}", sprint.getId(), issue.getId())),
+                NOT_FOUND, ISSUE_NOT_IN_SPRINT,
+                BASE_URL + "/" + sprint.getId() + "/issue/delete/" + issue.getId());
     }
 
     // --- DELETE /api/sprint/{id} ---

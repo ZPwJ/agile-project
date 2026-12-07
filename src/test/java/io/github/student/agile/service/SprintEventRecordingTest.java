@@ -2,6 +2,7 @@ package io.github.student.agile.service;
 
 import io.github.student.agile.config.TestConfiguration;
 import io.github.student.agile.exception.definition.BusinessRuleException;
+import io.github.student.agile.exception.definition.ResourceNotFoundException;
 import io.github.student.agile.resource.domain.Backlog;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.Project;
@@ -202,13 +203,13 @@ class SprintEventRecordingTest {
     }
 
     @Test
-    void deleteIssueFromSprint_issueOfAnotherSprint_recordsNoEvent() {
+    void deleteIssueFromSprint_issueNotInSprint_throwsAndRecordsNoEvent() {
         // given: the issue is not in the active sprint
         Sprint sprint = activeSprint();
         Integer issueId = createIssue();
 
         // when
-        sprintService.deleteIssueFromSprint(sprint.getId(), issueId);
+        assertThrows(ResourceNotFoundException.class, () -> sprintService.deleteIssueFromSprint(sprint.getId(), issueId));
 
         // then
         assertTrue(events(sprint).isEmpty());

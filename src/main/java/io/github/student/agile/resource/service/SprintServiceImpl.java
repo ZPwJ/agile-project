@@ -33,6 +33,7 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.DON
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.EMPTY_SPRINT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_ALREADY_HAS_SPRINT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_NOT_IN_SPRINT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.NO_ACTIVE_SPRINT_IN_PROJECT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_ALREADY_FINISHED;
@@ -207,10 +208,11 @@ public class SprintServiceImpl implements SprintService {
         Issue issue = issueRepository.findById(issueID)
                 .orElseThrow(() -> new ResourceNotFoundException(ISSUE_DOES_NOT_EXISTS));
 
-        // Recorded only when the issue really belongs to this sprint.
-        if (!isNull(issue.getSprint()) && sprint.getId().equals(issue.getSprint().getId())) {
-            sprintEventRecorder.recordRemoved(sprint, issue);
+        // Throw exception when issue doesn't belong to requested sprint
+        if (isNull(issue.getSprint()) || !sprint.getId().equals(issue.getSprint().getId())) {
+            throw new ResourceNotFoundException(ISSUE_NOT_IN_SPRINT);
         }
+        sprintEventRecorder.recordRemoved(sprint, issue);
 
         Set<Issue> sprintIssues = sprint.getSprintIssues();
         sprintIssues.remove(issue);

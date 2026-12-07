@@ -165,6 +165,8 @@ docker compose -f compose.yaml up --build agile-server
 | `prod` (default) | dictionaries only: issue statuses, types and priorities (`data-prod.sql`) |
 | `demo` | the dictionaries and a demo project `9001` with two finished sprints and their history (`data-demo.sql`) |
 
+Demo ids: project `9001`, sprints `9001` (Demo sprint 1) and `9002` (Demo sprint 2).
+
 To start with demo data, set the profile in `.env` and start (or restart) the stack:
 
 ```properties
@@ -369,6 +371,21 @@ Ports `8080` (Keycloak) and `8081` (API) must be free as well. They cannot be ch
 
 The user has no Scrum team role (`sm`, `po`, `dev`). Use one of the test accounts or assign a role
 (see [Sample accounts](#sample-accounts)).
+
+### `password authentication failed for user "appuser"`
+
+The `agile-server` fails on start with `FATAL: password authentication failed for user "appuser"`. PostgreSQL sets
+the password only when the `app-db-data` volume is created, so after `POSTGRES_PASSWORD` is changed in `.env` the
+existing volume still has the old password.
+
+Remove the volumes and start again:
+
+```bash
+docker compose -f compose.yaml down -v
+docker compose -f compose.yaml up --build
+```
+
+**Warning:** `down -v` removes the volumes and deletes the local database data.
 
 ## Project Structure
 

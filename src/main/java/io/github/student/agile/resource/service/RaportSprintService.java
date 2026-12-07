@@ -7,6 +7,7 @@ import io.github.student.agile.resource.mapper.SprintRaportDTOMapper;
 import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
+import jakarta.persistence.criteria.Predicate;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -16,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -73,11 +75,22 @@ public class RaportSprintService {
         projectRepository.findById(projectId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found"));
 
-        return sprintRepository.findAllByProjectIdInReportOrder(
-                        projectId,
-                        startDateFrom == null ? null : startDateFrom.atStartOfDay(ZoneOffset.UTC),
-                        startDateTo == null ? null : startDateTo.atTime(LocalTime.MAX).atZone(ZoneOffset.UTC)
-                ).stream()
+        return sprintRepository.findAll((root, query, builder) -> {
+                    List<Predicate> filters = new ArrayList<>();
+                    filters.add(builder.equal(root.get("project").get("id"), projectId));
+                    if (startDateFrom != null) {
+                        filters.add(builder.greaterThanOrEqualTo(root.get("startDate"),
+                                startDateFrom.atStartOfDay(ZoneOffset.UTC)));
+                    }
+                    if (startDateTo != null) {
+                        filters.add(builder.lessThanOrEqualTo(root.get("startDate"),
+                                startDateTo.atTime(LocalTime.MAX).atZone(ZoneOffset.UTC)));
+                    }
+                    query.orderBy(builder.asc(builder.selectCase()
+                                    .when(builder.isNull(root.get("startDate")), 1).otherwise(0)),
+                            builder.asc(root.get("startDate")), builder.asc(root.get("id")));
+                    return builder.and(filters.toArray(new Predicate[0]));
+                }).stream()
                 .map(this::mapSprintRaport)
                 .toList();
     }

@@ -57,6 +57,29 @@ class ProjectSprintReportFilterIntegrationTest {
     }
 
     @Test
+    void returnsReportsWithoutDateFilters() throws Exception {
+        mvc.perform(get("/api/analytics/project/{projectId}/sprints", project.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].startTime").value("2025-01-15T12:00:00Z"))
+                .andExpect(jsonPath("$[1].startTime").value("2025-02-01T00:00:00Z"));
+    }
+
+    @Test
+    void filtersReportsWithEitherDateBound() throws Exception {
+        mvc.perform(get("/api/analytics/project/{projectId}/sprints", project.getId())
+                        .param("startDateFrom", "2025-02-01"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].startTime").value("2025-02-01T00:00:00Z"));
+        mvc.perform(get("/api/analytics/project/{projectId}/sprints", project.getId())
+                        .param("startDateTo", "2025-01-15"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].startTime").value("2025-01-15T12:00:00Z"));
+    }
+
+    @Test
     void filtersReportsByProjectAndInclusiveStartDateRange() throws Exception {
         mvc.perform(get("/api/analytics/project/{projectId}/sprints", project.getId())
                         .param("startDateFrom", "2025-01-01")

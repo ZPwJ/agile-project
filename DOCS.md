@@ -44,6 +44,28 @@ Uruchomienie testów jednostkowych: `mvn -Dtest=VelocityServiceTest test`
 Uruchomienie testu integracyjnego: `mvn -Dtest=VelocityIntegrationTest test`
 Generowanie raportu pokrycia: `mvn clean test jacoco:report`
 
+### WF-3. Wykres Burndown
+`GET /api/analytics/sprints/{sprintId}/burndown`
+- Zwraca dane wykresu Burndown (`BurndownChartDTO`): identyfikator i nazwę sprintu, jednostkę (`STORY_POINTS`), początkowy zakres (`initialScope`) oraz listę punktów dziennych (`date`, `remainingWork`).
+- Dla nieistniejącego sprintu zwraca błąd `404`.
+- Dla sprintu bez daty rozpoczęcia (`startDate`) zwraca pustą listę punktów.
+- Wykres generowany jest od `startDate` do `endDate` (lub do bieżącej daty, jeśli sprint nie ma ustawionej daty zakończenia).
+- Dzienny zakres zadań w sprincie pobierany jest z `SprintHistoryService`, a ukończenie zadań określane na podstawie statusu `DONE` oraz pola `doneDate` (z fallbackiem na `lastModifiedDate`).
+- Zadania bez estymacji lub z wartością ujemną traktowane są jak estymacja `0`.
+
+### WF-4. Wykres Burnup
+`GET /api/analytics/sprints/{sprintId}/burnup`
+- Zwraca dane wykresu Burnup (`BurnupChartDTO`): identyfikator i nazwę sprintu, jednostkę (`STORY_POINTS`) oraz listę punktów dziennych (`date`, `completed`, `totalScope`).
+- Dla nieistniejącego sprintu zwraca błąd `404`.
+- Dla sprintu bez daty rozpoczęcia (`startDate`) zwraca pustą listę punktów.
+- Uwzględnia dynamiczne zmiany zakresu sprintu (`totalScope`) w poszczególnych dniach na podstawie `SprintHistoryService` oraz narastającą sumę ukończonych punktów (`completed`).
+- Zakres czasowy liczony od `startDate` do `endDate` (lub do bieżącej daty dla aktywnego sprintu).
+
+### Testy (WF-3 i WF-4)
+- Dodano 7 testów jednostkowych serwisu (`SprintAnalyticsServiceImplTest`) oraz 4 testy warstwy kontrolera (`SprintAnalyticsRestControllerTest`), pokrywających m.in. brak sprintu (`404`), brak `startDate`, pusty sprint, respektowanie `endDate` oraz dynamiczne zmiany zakresu.
+- Wszystkie testy zakończyły się poprawnie.
+- Uruchomienie testów: `mvn -Dtest=SprintAnalyticsServiceImplTest,SprintAnalyticsRestControllerTest test`
+
 ## Migracja bazy danych do nowej wersji
 Po uruchomieniu nowej wersi aplikacja spróbuje uzupełnić brakujące dane historyczne:
 - Dla każdego zadania z przypisanym sprintem powstanie wiersz w tabeli Sprint_History_Service z datą rozpoczęcia równą LAST_MODIFIED_DATE zadania.

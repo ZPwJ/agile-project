@@ -1,5 +1,4 @@
 package io.github.student.agile.resource.service;
-
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
@@ -29,7 +28,6 @@ import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.D
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ReportServiceImpl implements ReportService {
-
     private final ProjectRepository projectRepository;
     private final SprintRepository sprintRepository;
     private final SprintHistoryRepository sprintHistoryRepository;

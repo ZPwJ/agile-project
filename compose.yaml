@@ -38,7 +38,7 @@ services:
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://auth-db:5432/auth
       KC_DB_USERNAME: auth
-      KC_DB_PASSWORD: ${KC_DB_PASSWORD}
+      KC_DB_PASSWORD: ${AUTH_DB_POSTGRES_PASSWORD}
       KC_HTTP_PORT: 8080
       KC_HEALTH_ENABLED: "true"
       KEYCLOAK_ADMIN: admin
@@ -62,7 +62,7 @@ services:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
       SPRING_DATASOURCE_URL: jdbc:postgresql://app-db:5432/agiledb
       SPRING_DATASOURCE_USERNAME: appuser
-      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       SECURITY_JWT_ISSUER_URI: http://localhost:8080/realms/agile-project
       SECURITY_JWT_JWK_SET_URI: http://auth-server:8080/realms/agile-project/protocol/openid-connect/certs
       JWT_AUTH_CONVERTER_RESOURCE_ID: agile-project-server

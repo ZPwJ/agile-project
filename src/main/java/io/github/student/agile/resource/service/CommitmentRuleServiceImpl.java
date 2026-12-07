@@ -63,8 +63,11 @@ public class CommitmentRuleServiceImpl implements CommitmentRuleService {
     public void deleteRule(Integer projectID, Integer ruleID) {
 
         Project project = projectRepository.findById(projectID).orElseThrow(() -> new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS));
-        CommitmentRule ruleToDelete = ruleRepository.findById(ruleID).orElseThrow(() -> new ResourceNotFoundException(COMMITMENT_RULE_DOES_NOT_EXISTS));
         Set<CommitmentRule> projectRules = project.getDod();
+        CommitmentRule ruleToDelete = projectRules.stream()
+                .filter(rule -> ruleID.equals(rule.getId()))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException(COMMITMENT_RULE_DOES_NOT_EXISTS));
         projectRules.remove(ruleToDelete);
         project.setDod(projectRules);
         projectRepository.save(project);

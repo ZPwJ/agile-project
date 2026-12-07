@@ -7,7 +7,6 @@ import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.repository.CommitmentRuleRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.service.UserService;
-import jakarta.persistence.PersistenceException;
 import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,7 +30,6 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.COM
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static io.github.student.agile.integration.support.ApiErrorExpectations.expectApiError;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
@@ -203,22 +201,19 @@ class CommitmentRuleRestControllerIntegrationTest {
                 BASE_URL + "/project/" + project.getId() + "/rule/" + NON_EXISTING_ID);
     }
 
-    /**
-     * BUG (candidate issue): a rule of another project is not rejected. The service tries to delete it, which fails
-     * only when written, on the foreign key from the other project's Definition of Done: in production 500 at commit.
-     * Expected: 404 (the rule does not belong to the project) and nothing deleted. The persistence context is cleared
-     * before the request, as in a real request; the rolled-back test transaction is flushed explicitly.
-     */
+    /** The persistence context is cleared before the request, as in a real request. */
     @Test
     @WithMockUser(roles = "po")
-    void deleteRule_ruleOfAnotherProject_currentlyPassesTheServiceAndFailsOnlyWhenWritten() throws Exception {
+    void deleteRule_ruleOfAnotherProject_returns404AndDeletesNothing() throws Exception {
         CommitmentRule ruleOfAnotherProject = data.rule(data.project(), RULE_NAME);
         data.flushAndClear();
 
-        mvc.perform(delete(BASE_URL + "/project/{projectID}/rule/{ruleID}", project.getId(), ruleOfAnotherProject.getId()))
-                .andExpect(status().isOk());
+        expectApiError(mvc.perform(delete(BASE_URL + "/project/{projectID}/rule/{ruleID}", project.getId(), ruleOfAnotherProject.getId())),
+                NOT_FOUND, COMMITMENT_RULE_DOES_NOT_EXISTS,
+                BASE_URL + "/project/" + project.getId() + "/rule/" + ruleOfAnotherProject.getId());
 
-        assertThatThrownBy(data::flush).isInstanceOf(PersistenceException.class);
+        data.flushAndClear();
+        assertThat(ruleRepository.findById(ruleOfAnotherProject.getId())).isPresent();
     }
 
     // --- DELETE /project/{projectID}/rule ---

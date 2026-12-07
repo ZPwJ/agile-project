@@ -671,10 +671,15 @@ and `feature/sprint-analytics-io74-g2`.
   also when the check fails.
 
 ### 8.5. Controller integration tests
-Every REST controller of the application has an integration test in `src/test/java/.../integration`
-(`<Controller>IntegrationTest`): the request goes through MockMvc, the service and the repositories to H2, and the test
-checks the status, the key JSON fields and the stored state. Every endpoint has a success path and at least one error
-path, checked against the error format in 6 (`ApiErrorExpectations.expectApiError`).
+The controllers of the original application (`ProjectRestController`, `IssueRestController`, `SprintRestController`,
+`CommentRestController`, `CommitmentRuleRestController`, `IssueDictionaryRestController`) have integration tests in
+`src/test/java/.../integration` (`<Controller>IntegrationTest`): the request goes through MockMvc, the service and
+the repositories to H2, and the test checks the status, the key JSON fields and the stored state. Every endpoint has
+a success path and, when it takes input, at least one error path, checked against the error format in 6
+(`ApiErrorExpectations.expectApiError`); for the dictionaries, which take no input, the error path is an unsupported
+HTTP method (`405`). The analytics controllers are tested separately: `SprintAnalyticsRestController` and
+`SprintChartRestController` with standalone MockMvc and a mocked service (`controller/*Test`),
+`SprintComparisonRestController` in both ways.
 
 - Test data is stored through the repositories by `integration/support/IntegrationTestData`, imported by the test
   classes with `@Import`, so `TestConfiguration` is not changed. It leaves the data as the application would

@@ -112,8 +112,8 @@ public class IssueServiceImpl implements IssueService{
     public IssueDTO updateIssue(IssueMRO issueDTO) {
 
         Issue updated = issueRepository.findById(
-                ofNullable(issueDTO.getIssueID()).orElseThrow(
-                        () -> new IllegalArgumentException(NULL_IDENTIFIER))
+                        ofNullable(issueDTO.getIssueID()).orElseThrow(
+                                () -> new IllegalArgumentException(NULL_IDENTIFIER))
                 )
                 .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
 

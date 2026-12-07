@@ -13,6 +13,25 @@
 
 ## Nowe funkcjonalności
 
+### WF-2. Obliczanie velocity (issue #124)
+- Dodany serwis `VelocityService` z metodą `calculateVelocity(Integer sprintId)`, obliczającą sumę estymacji ukończonych zadań w danym sprincie.
+- Za ukończone uznawane są zadania o statusie `DONE`.
+- Zadania nieukończone oraz zadania bez estymacji nie są uwzględniane w obliczeniach.
+- Dla pustego sprintu zwracana jest wartość 0.
+- W przypadku nieistniejącego sprintu zgłaszany jest wyjątek.
+- Obliczenia wykorzystują aktualne wartości estymacji, ponieważ historia zmian estymacji nie jest przechowywana.
+- Obliczanie velocity działa zarówno dla aktywnych, jak i zakończonych sprintów.
+
+#### Testy
+- Dodano 7 testów jednostkowych oraz 1 test integracyjny.
+- Test integracyjny sprawdza poprawność obliczania velocity przed zakończeniem sprintu i po jego zakończeniu.
+- Wszystkie testy zakończyły się poprawnie.
+- Pokrycie instrukcji i gałęzi klasy `VelocityService` według JaCoCo wyniosło 100%.
+
+Uruchomienie testów jednostkowych: `mvn -Dtest=VelocityServiceTest test`
+Uruchomienie testu integracyjnego: `mvn -Dtest=VelocityIntegrationTest test`
+Generowanie raportu pokrycia: `mvn clean test jacoco:report`
+
 ## Migracja bazy danych do nowej wersji
 Po uruchomieniu nowej wersi aplikacja spróbuje uzupełnić brakujące dane historyczne:
 - Dla każdego zadania z przypisanym sprintem powstanie wiersz w tabeli Sprint_History_Service z datą rozpoczęcia równą LAST_MODIFIED_DATE zadania.

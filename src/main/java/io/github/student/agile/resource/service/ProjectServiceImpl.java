@@ -2,6 +2,7 @@ package io.github.student.agile.resource.service;
 
 import io.github.student.agile.exception.definition.BusinessRuleException;
 import io.github.student.agile.exception.definition.ForbiddenOperationException;
+import io.github.student.agile.exception.definition.NullIdentifierException;
 import io.github.student.agile.exception.definition.ResourceNotFoundException;
 import io.github.student.agile.resource.domain.Backlog;
 import io.github.student.agile.resource.domain.Project;
@@ -25,6 +26,7 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.ACT
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_NAME_NOT_UNIQUE;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.USERS_NUMBER_EXCEEDED;
+import static java.util.Optional.ofNullable;
 
 @Service
 @Transactional
@@ -81,7 +83,7 @@ public class ProjectServiceImpl implements ProjectService {
     @Override
     public ProjectDTO updateProject(ProjectDTO projectDTO) {
 
-        Project updated = projectRepository.findById(projectDTO.getProjectID())
+        Project updated = projectRepository.findById(ofNullable(projectDTO.getProjectID()).orElseThrow(NullIdentifierException::new))
                 .orElseThrow(() -> new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS));
         updated.setName(projectDTO.getName());
         updated.setDescription(projectDTO.getDescription());

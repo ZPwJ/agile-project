@@ -75,7 +75,7 @@ public class IssueServiceImpl implements IssueService{
     @Override
     public IssueDTO createIssue(IssueMRO issueDTO) {
 
-        Project project = projectRepository.findById(issueDTO.getProjectID())
+        Project project = projectRepository.findById(ofNullable(issueDTO.getProjectID()).orElseThrow(NullIdentifierException::new))
                 .orElseThrow(() -> new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS));
         // TO_DO is a dictionary entry loaded on startup, not a client-provided ID: its absence is a server error (500)
         IssueStatus status = issueStatusRepository.findById(TO_DO.getStatusID())

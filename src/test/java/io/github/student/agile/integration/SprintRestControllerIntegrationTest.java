@@ -46,11 +46,11 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISS
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_NOT_IN_SPRINT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_OF_ANOTHER_PROJECT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.NO_ACTIVE_SPRINT_IN_PROJECT;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.NULL_IDENTIFIER;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_NAME_NOT_UNIQUE;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_START_DATE_IN_THE_FUTURE;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.UNEXPECTED_ERROR;
 import static io.github.student.agile.integration.support.ApiErrorExpectations.expectApiError;
 import static io.github.student.agile.integration.support.IntegrationTestData.PAST_START;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
@@ -64,8 +64,8 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.when;
+import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
-import static org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -246,12 +246,11 @@ class SprintRestControllerIntegrationTest {
                 CONFLICT, SPRINT_NAME_NOT_UNIQUE, BASE_URL);
     }
 
-    /** BUG (candidate issue): a request without projectID is invalid input, expected 400 instead of 500. */
     @Test
     @WithMockUser(roles = "sm")
-    void createSprint_withoutProjectID_currentlyReturns500() throws Exception {
+    void createSprint_withoutProjectID_returns400() throws Exception {
         expectApiError(postSprint(sprintRequest(null, SPRINT_1, null)),
-                INTERNAL_SERVER_ERROR, UNEXPECTED_ERROR, BASE_URL);
+                BAD_REQUEST, NULL_IDENTIFIER, BASE_URL);
     }
 
     /**
@@ -310,12 +309,20 @@ class SprintRestControllerIntegrationTest {
         assertThat(sprintRepository.findById(sprint.getId()).orElseThrow().getName()).isEqualTo(SPRINT_2);
     }
 
-    /** BUG (candidate issue): a request without the sprint id is invalid input, expected 400 instead of 500. */
     @Test
     @WithMockUser(roles = "sm")
-    void updateSprint_withoutId_currentlyReturns500() throws Exception {
+    void updateSprint_withoutId_returns400() throws Exception {
         expectApiError(putSprint(sprintRequest(null, SPRINT_1, project.getId())),
-                INTERNAL_SERVER_ERROR, UNEXPECTED_ERROR, BASE_URL);
+                BAD_REQUEST, NULL_IDENTIFIER, BASE_URL);
+    }
+
+    @Test
+    @WithMockUser(roles = "sm")
+    void updateSprint_withoutProjectID_returns400() throws Exception {
+        Sprint sprint = data.plannedSprint(project, SPRINT_1);
+
+        expectApiError(putSprint(sprintRequest(sprint.getId(), SPRINT_2, null)),
+                BAD_REQUEST, NULL_IDENTIFIER, BASE_URL);
     }
 
     // --- POST /api/sprint/{sprintID}/issue/{issueID} ---

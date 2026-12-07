@@ -37,7 +37,7 @@ import static io.github.student.agile.builder.UserBuilder.prepareAnotherUserMock
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.COMMENT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.FORBIDDEN_COMMENT_ACCESS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.UNEXPECTED_ERROR;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.NULL_IDENTIFIER;
 import static io.github.student.agile.integration.support.ApiErrorExpectations.expectApiError;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,8 +45,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.mockito.Mockito.when;
+import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.FORBIDDEN;
-import static org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -124,12 +124,11 @@ class CommentRestControllerIntegrationTest {
         assertThat(commentRepository.count()).isEqualTo(commentsBefore);
     }
 
-    /** BUG (candidate issue): a request without issueID is invalid input, expected 400 instead of 500. */
     @Test
     @WithMockUser(roles = "dev")
-    void addComment_withoutIssueID_currentlyReturns500() throws Exception {
+    void addComment_withoutIssueID_returns400() throws Exception {
         expectApiError(postComment(createDefaultCommentMRO(null)),
-                INTERNAL_SERVER_ERROR, UNEXPECTED_ERROR, BASE_URL);
+                BAD_REQUEST, NULL_IDENTIFIER, BASE_URL);
     }
 
     /**
@@ -185,12 +184,11 @@ class CommentRestControllerIntegrationTest {
                 NOT_FOUND, COMMENT_DOES_NOT_EXISTS, BASE_URL);
     }
 
-    /** BUG (candidate issue): a request without commentID is invalid input, expected 400 instead of 500. */
     @Test
     @WithMockUser(roles = "dev")
-    void updateComment_withoutCommentID_currentlyReturns500() throws Exception {
+    void updateComment_withoutCommentID_returns400() throws Exception {
         expectApiError(putComment(createCommentMROWithCommentID(issue.getId(), null)),
-                INTERNAL_SERVER_ERROR, UNEXPECTED_ERROR, BASE_URL);
+                BAD_REQUEST, NULL_IDENTIFIER, BASE_URL);
     }
 
     // --- DELETE /api/comment/{id} ---

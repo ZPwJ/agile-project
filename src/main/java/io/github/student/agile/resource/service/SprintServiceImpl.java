@@ -99,7 +99,7 @@ public class SprintServiceImpl implements SprintService {
     @Override
     public SprintDTO createSprint(SprintDTO sprintDTO) {
 
-        Project project = projectRepository.findById(sprintDTO.getProjectID())
+        Project project = projectRepository.findById(ofNullable(sprintDTO.getProjectID()).orElseThrow(NullIdentifierException::new))
                 .orElseThrow(() -> new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS));
 
         if (sprintRepository.existsByNameAndProject(sprintDTO.getName(), project)) {
@@ -122,10 +122,10 @@ public class SprintServiceImpl implements SprintService {
     @Override
     public SprintDTO updateSprint(SprintDTO sprintDTO) {
 
-        Project project = projectRepository.findById(sprintDTO.getProjectID())
+        Project project = projectRepository.findById(ofNullable(sprintDTO.getProjectID()).orElseThrow(NullIdentifierException::new))
                 .orElseThrow(() -> new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS));
 
-        Sprint updated = sprintRepository.findById(sprintDTO.getId())
+        Sprint updated = sprintRepository.findById(ofNullable(sprintDTO.getId()).orElseThrow(NullIdentifierException::new))
                 .orElseThrow(() -> new ResourceNotFoundException(SPRINT_DOES_NOT_EXISTS));
         requireNotFinished(updated);
 

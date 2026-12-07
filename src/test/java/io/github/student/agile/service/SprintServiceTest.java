@@ -220,7 +220,9 @@ public class SprintServiceTest {
 
         //given
         Integer sprintID = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE)).getId();
-        Integer issueID = issueRepository.save(createIssueEntity()).getId();
+        Issue issue = createIssueEntity();
+        issue.setProjectID(defaultScrumProject.getId());
+        Integer issueID = issueRepository.save(issue).getId();
 
         //when
         sprintService.addIssueToSprint(issueID, sprintID);
@@ -897,7 +899,9 @@ public class SprintServiceTest {
         //create sprint
         Sprint activeSprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.TRUE));
 
-        // assign sprint to issues
+        // assign project and sprint to issues
+        inProgressIssue.setProjectID(defaultScrumProject.getId());
+        doneIssue.setProjectID(defaultScrumProject.getId());
         inProgressIssue.setSprint(activeSprint);
         doneIssue.setSprint(activeSprint);
         issueRepository.save(inProgressIssue);

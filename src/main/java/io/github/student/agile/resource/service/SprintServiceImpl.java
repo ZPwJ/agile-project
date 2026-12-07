@@ -34,6 +34,7 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.EMP
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_ALREADY_HAS_SPRINT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_NOT_IN_SPRINT;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_OF_ANOTHER_PROJECT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.NO_ACTIVE_SPRINT_IN_PROJECT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_ALREADY_FINISHED;
@@ -181,6 +182,10 @@ public class SprintServiceImpl implements SprintService {
         // so the burndown would never reach 0 and velocity would miss it.
         if (!isNull(issue.getIssueStatus()) && DONE.getStatusID().equals(issue.getIssueStatus().getId())) {
             throw new BusinessRuleException(DONE_ISSUE_CANNOT_BE_ADDED_TO_SPRINT);
+        }
+        // An issue of another project would enter this sprint's scope and mix projects in its reports.
+        if (!sprint.getProject().getId().equals(issue.getProjectID())) {
+            throw new BusinessRuleException(ISSUE_OF_ANOTHER_PROJECT);
         }
 
         Set<Issue> sprintIssues;

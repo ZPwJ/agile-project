@@ -10,6 +10,7 @@ public interface ExceptionMessages {
     String STATUS_DOES_NOT_EXISTS = "Issue status with given ID does not exists";
     String ISSUE_ALREADY_HAS_SPRINT = "Given issue is assigned to another Sprint";
     String ISSUE_NOT_IN_SPRINT = "Issue with given ID does not belong to the sprint";
+    String ISSUE_OF_ANOTHER_PROJECT = "Given issue belongs to another project";
     String DONE_ISSUE_CANNOT_BE_ADDED_TO_SPRINT = "An issue with status DONE cannot be added to a sprint";
     String SPRINT_DOES_NOT_EXISTS = "Sprint with given ID does not exists";
     String SPRINT_DATE_RANGE_INVALID = "Parameter 'from' must not be after 'to'";

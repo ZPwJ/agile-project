@@ -86,6 +86,8 @@ format `YYYY-MM-DD` (ISO-8601 date, e.g. `2026-11-10`), both bounds **inclusive*
 - `DONE` issues stay `DONE` and unassigned after the sprint stops. Adding a `DONE` issue to a sprint is rejected
   with `409` (`DONE_ISSUE_CANNOT_BE_ADDED_TO_SPRINT`), because it would enter the scope without a `COMPLETED` event:
   the burndown would never reach 0 and velocity would miss the issue.
+- Adding an issue of another project to a sprint is rejected with `409` (`ISSUE_OF_ANOTHER_PROJECT`), so sprint
+  reports never mix projects.
 - Because finished sprints are kept, **their names stay reserved** within the project:
   creating or renaming a sprint to the name of a finished one is rejected with `409` (`SPRINT_NAME_NOT_UNIQUE`).
 - Deleting a project (`DELETE /api/scrum-project/{id}`) also deletes the event history of its sprints.

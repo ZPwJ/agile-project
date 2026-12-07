@@ -44,6 +44,7 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.EMP
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_ALREADY_HAS_SPRINT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_NOT_IN_SPRINT;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_OF_ANOTHER_PROJECT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.NO_ACTIVE_SPRINT_IN_PROJECT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
@@ -377,6 +378,20 @@ class SprintRestControllerIntegrationTest {
 
         expectApiError(mvc.perform(post(BASE_URL + "/{sprintID}/issue/{issueID}", sprint.getId(), issue.getId())),
                 CONFLICT, DONE_ISSUE_CANNOT_BE_ADDED_TO_SPRINT,
+                BASE_URL + "/" + sprint.getId() + "/issue/" + issue.getId());
+
+        data.flushAndClear();
+        assertThat(sprintOf(issue)).isNull();
+    }
+
+    @Test
+    @WithMockUser(roles = "dev")
+    void addIssueToSprint_issueOfAnotherProject_returns409AndLeavesIssueUnassigned() throws Exception {
+        Sprint sprint = data.plannedSprint(project, SPRINT_1);
+        Issue issue = data.backlogIssue(data.project(), TO_DO);
+
+        expectApiError(mvc.perform(post(BASE_URL + "/{sprintID}/issue/{issueID}", sprint.getId(), issue.getId())),
+                CONFLICT, ISSUE_OF_ANOTHER_PROJECT,
                 BASE_URL + "/" + sprint.getId() + "/issue/" + issue.getId());
 
         data.flushAndClear();

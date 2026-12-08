@@ -10,9 +10,9 @@ name: Java CI with Maven
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", 'feature/i1s-7_7-g1' ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", 'feature/i1s-7_7-g1' ]
 
 jobs:
   build:
@@ -28,4 +28,4 @@ jobs:
         distribution: 'temurin'
         cache: maven
     - name: Build with Maven
-      run: mvn -B package --file pom.xml
+      run: mvn -B verify --file pom.xml

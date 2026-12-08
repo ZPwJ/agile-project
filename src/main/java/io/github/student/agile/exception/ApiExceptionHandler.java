@@ -10,6 +10,7 @@ import io.github.student.agile.exception.definition.SprintNotFoundException;
 import io.github.student.agile.exception.definition.SprintNotStartedException;
 import io.github.student.agile.exception.definition.SprintSnapshotNotFoundException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -25,7 +26,7 @@ public class ApiExceptionHandler {
                 exception.getMessage(),
                 HttpStatus.NOT_FOUND.value()
         );
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).contentType(MediaType.APPLICATION_JSON).body(response);
     }
 
     @ExceptionHandler(ProjectNotFoundException.class)
@@ -35,7 +36,7 @@ public class ApiExceptionHandler {
                 exception.getMessage(),
                 HttpStatus.NOT_FOUND.value()
         );
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).contentType(MediaType.APPLICATION_JSON).body(response);
     }
 
     @ExceptionHandler(NullIdentifierException.class)
@@ -45,7 +46,7 @@ public class ApiExceptionHandler {
                 exception.getMessage(),
                 HttpStatus.BAD_REQUEST.value()
         );
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).contentType(MediaType.APPLICATION_JSON).body(response);
     }
 
     @ExceptionHandler(InvalidDateRangeException.class)
@@ -55,7 +56,7 @@ public class ApiExceptionHandler {
                 exception.getMessage(),
                 HttpStatus.BAD_REQUEST.value()
         );
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).contentType(MediaType.APPLICATION_JSON).body(response);
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
@@ -65,7 +66,7 @@ public class ApiExceptionHandler {
                 "Invalid value for parameter '" + exception.getName() + "'",
                 HttpStatus.BAD_REQUEST.value()
         );
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).contentType(MediaType.APPLICATION_JSON).body(response);
     }
 
     @ExceptionHandler(IssueProjectMismatchException.class)
@@ -105,7 +106,7 @@ public class ApiExceptionHandler {
                 exception.getMessage(),
                 HttpStatus.CONFLICT.value()
         );
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
+        return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON).body(response);
     }
 
     @ExceptionHandler(SprintNotStartedException.class)

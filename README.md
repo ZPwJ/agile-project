@@ -211,6 +211,14 @@ Database schema and initial dictionary data (`issue_status`, `issue_type`, `issu
 
 ## Sprint Analytics
 
+### Dates and times
+
+Timestamps in JSON responses (`startDate`, `endDate`, `closedAt`) are ISO-8601 strings with a UTC offset, such as `2026-11-17T09:00:00+01:00`. The offset can differ between environments, so convert timestamps to the same instant before comparing them. The `timestamp` field in error responses is always in UTC, with milliseconds and a `Z` suffix (`2026-12-09T10:15:30.123Z`).
+
+Chart points (`date` in burndown and burnup) and the `from` and `to` filters are plain dates in `YYYY-MM-DD` format, with no time or zone.
+
+CSV exports write timestamps in the same format as JSON, such as `2026-11-17T09:00:00+01:00`. An empty field means the date is not set.
+
 ### Sprint report
 
 `GET /api/analytics/sprints/{sprintId}/report` returns a summary of one sprint:

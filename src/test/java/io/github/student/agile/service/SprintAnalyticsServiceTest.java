@@ -31,6 +31,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
 
@@ -45,6 +46,7 @@ import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.I
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_TESTS;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -695,6 +697,19 @@ class SprintAnalyticsServiceTest {
         assertEquals("sprintId,sprintName,projectId,startDate,endDate,initialIssueCount,doneCount,notDoneCount,velocity,remainingEstimation", lines[0]);
         assertTrue(lines[1].contains("\"Sprint \"\"Alpha\"\", Q2\""));
         assertTrue(lines[1].endsWith(",2,1,1,5,3"));
+    }
+
+    @Test
+    void exportSprintReportCsv_writesDatesAsIsoOffsetLikeJson() {
+        sprint.setStartDate(ZonedDateTime.of(2026, 11, 17, 9, 0, 0, 0, ZoneId.of("Europe/Warsaw")));
+        sprint.setEndDate(null);
+        sprintRepository.save(sprint);
+
+        String row = sprintAnalyticsService.exportSprintReportCsv(sprint.getId()).split("\n")[1];
+
+        // seconds always present, offset instead of a [Region/Zone] suffix, empty field for a missing date
+        assertTrue(row.matches(".*,2026-11-17T\\d{2}:00:00(Z|[+-]\\d{2}:\\d{2}),,.*"), row);
+        assertFalse(row.contains("["), row);
     }
 
     @Test

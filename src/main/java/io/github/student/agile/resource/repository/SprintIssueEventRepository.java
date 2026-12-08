@@ -13,4 +13,6 @@ public interface SprintIssueEventRepository extends JpaRepository<SprintIssueEve
 
     Optional<SprintIssueEvent> findFirstBySprintIdAndIssueIdAndTypeInOrderByOccurredAtDescIdDesc(
             Integer sprintId, Integer issueId, Collection<SprintIssueEventType> types);
+
+    long countBySprintIdAndType(Integer sprintId, SprintIssueEventType type);
 }

@@ -29,4 +29,5 @@ public interface ExceptionMessages {
     String FORBIDDEN_COMMENT_ACCESS = "It is not allowed to modify or delete comment of another user";
     String USERS_NUMBER_EXCEEDED = "The maximum number of users has been exceeded";
     String SPRINT_SNAPSHOT_NOT_FOUND = "Sprint snapshot not found for completed sprint";
+    String SPRINT_NOT_STARTED = "Sprint has not been started yet";
 }

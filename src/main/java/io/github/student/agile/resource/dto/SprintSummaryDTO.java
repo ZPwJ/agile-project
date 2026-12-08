@@ -18,6 +18,7 @@ public class SprintSummaryDTO {
     private Integer projectId;
     private ZonedDateTime startDate;
     private ZonedDateTime endDate;
+    private Integer initialIssueCount;
     private Integer totalIssues;
     private Integer completedIssues;
     private Integer uncompletedIssues;

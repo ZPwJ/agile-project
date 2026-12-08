@@ -2,15 +2,14 @@ package io.github.student.agile.resource.service;
 
 import io.github.student.agile.exception.definition.NullIdentifierException;
 import io.github.student.agile.exception.definition.SprintNotFoundException;
-import io.github.student.agile.exception.definition.SprintSnapshotNotFoundException;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.SprintIssueSnapshot;
 import io.github.student.agile.resource.dto.SprintSummaryDTO;
 import io.github.student.agile.resource.mapper.SprintSummaryDTOMapper;
 import io.github.student.agile.resource.repository.IssueRepository;
-import io.github.student.agile.resource.repository.SprintIssueSnapshotRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
+import io.github.student.agile.resource.repository.SprintScopeEventRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -19,6 +18,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
+import static io.github.student.agile.resource.domain.dictionary.SprintScopeEventType.START;
 
 @Service
 @Transactional
@@ -27,7 +27,8 @@ public class SprintSummaryServiceImpl implements SprintSummaryService {
 
     private final SprintRepository sprintRepository;
     private final IssueRepository issueRepository;
-    private final SprintIssueSnapshotRepository sprintIssueSnapshotRepository;
+    private final SprintFinalSnapshotReader finalSnapshotReader;
+    private final SprintScopeEventRepository sprintScopeEventRepository;
     private final SprintSummaryDTOMapper sprintSummaryDTOMapper;
 
     @Override
@@ -37,15 +38,11 @@ public class SprintSummaryServiceImpl implements SprintSummaryService {
         Sprint sprint = sprintRepository.findById(Optional.ofNullable(sprintId).orElseThrow(NullIdentifierException::new))
                 .orElseThrow(SprintNotFoundException::new);
 
-        List<Issue> sprintIssues;
-        List<SprintIssueSnapshot> snapshots;
+        int startEventCount = sprintScopeEventRepository.countBySprintIdAndType(sprint.getId(), START);
+        Integer initialIssueCount = startEventCount > 0 ? startEventCount : null;
 
         if (Boolean.TRUE.equals(sprint.getIsDone())) {
-            snapshots = sprintIssueSnapshotRepository.findAllBySprintIdOrderByIssueIdAsc(sprint.getId());
-            if (snapshots.isEmpty()) {
-                throw new SprintSnapshotNotFoundException();
-            }
-            sprintIssues = List.of();
+            List<SprintIssueSnapshot> snapshots = finalSnapshotReader.read(sprint);
 
             int completedIssues = (int) snapshots.stream()
                     .filter(snapshot -> Boolean.TRUE.equals(snapshot.getCompleted()))
@@ -62,6 +59,7 @@ public class SprintSummaryServiceImpl implements SprintSummaryService {
 
             return sprintSummaryDTOMapper.map(
                     sprint,
+                    initialIssueCount,
                     snapshots.size(),
                     completedIssues,
                     uncompletedIssues,
@@ -70,7 +68,7 @@ public class SprintSummaryServiceImpl implements SprintSummaryService {
             );
         }
 
-        sprintIssues = issueRepository.findAllBySprint(sprint);
+        List<Issue> sprintIssues = issueRepository.findAllBySprint(sprint);
 
         int completedIssues = (int) sprintIssues.stream()
                 .filter(this::isDoneIssue)
@@ -90,6 +88,7 @@ public class SprintSummaryServiceImpl implements SprintSummaryService {
 
         return sprintSummaryDTOMapper.map(
                 sprint,
+                initialIssueCount,
                 sprintIssues.size(),
                 completedIssues,
                 uncompletedIssues,

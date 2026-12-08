@@ -24,7 +24,8 @@ Current fields:
 - `projectId`
 - `startDate`
 - `endDate`
-- `totalIssues`
+- `initialIssueCount` — number of issues recorded in `START` events. Returns `null` before the sprint starts or when no start events were recorded.
+- `totalIssues` — current issue count for an open sprint or issue count at closure for a finished sprint.
 - `completedIssues`
 - `uncompletedIssues`
 - `velocity`
@@ -63,7 +64,9 @@ Current fields:
 - `SprintIssueSnapshot` stores sprintId, issueId, issueName, estimation, completed flag, status name and snapshot time.
 - Snapshots are created in `stopSprint()` before issues are detached from the sprint and before unfinished issues are reset to `TO_DO`.
 - `SprintSummaryService` uses snapshots for closed sprints and current issue assignments for active or unfinished sprints.
-- If a completed sprint has no snapshot records, the API returns HTTP 409 with `SPRINT_SNAPSHOT_NOT_FOUND`; it does not return fabricated zero or current-state metrics.
+- Sprint closure records `finalSnapshotRecordedAt` in the same transaction as the issue snapshots, including when the final scope is empty. The summary returns zero final metrics for a recorded empty scope, and chart data retains the scope events.
+- Older sprints with snapshot rows remain reportable. If a completed sprint has neither snapshot rows nor the marker, the API returns HTTP 409 with `SPRINT_SNAPSHOT_NOT_FOUND`.
+- Hibernate adds the nullable marker column through the project's existing schema update configuration. Existing rows keep a null marker.
 - Estimation values in snapshots are preserved for reporting even if an issue is edited or deleted later.
 
 ## API Error Handling

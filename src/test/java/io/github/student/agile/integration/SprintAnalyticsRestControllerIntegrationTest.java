@@ -7,11 +7,17 @@ import io.github.student.agile.resource.domain.IssueStatus;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.SprintIssueSnapshot;
+import io.github.student.agile.resource.domain.SprintScopeEvent;
 import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.IssueStatusRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.repository.SprintIssueSnapshotRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
+import io.github.student.agile.resource.repository.SprintScopeEventRepository;
+import io.github.student.agile.resource.service.SprintAnalyticsData;
+import io.github.student.agile.resource.service.SprintAnalyticsDataProvider;
+import io.github.student.agile.resource.service.SprintService;
+import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,7 +36,13 @@ import java.util.HashSet;
 
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_PROGRESS;
+import static io.github.student.agile.resource.domain.dictionary.SprintScopeEventType.ADDED;
+import static io.github.student.agile.resource.domain.dictionary.SprintScopeEventType.REMOVED;
+import static io.github.student.agile.resource.domain.dictionary.SprintScopeEventType.START;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -62,6 +74,18 @@ class SprintAnalyticsRestControllerIntegrationTest {
 
     @Autowired
     private SprintIssueSnapshotRepository sprintIssueSnapshotRepository;
+
+    @Autowired
+    private SprintScopeEventRepository sprintScopeEventRepository;
+
+    @Autowired
+    private SprintService sprintService;
+
+    @Autowired
+    private SprintAnalyticsDataProvider analyticsDataProvider;
+
+    @Autowired
+    private EntityManager entityManager;
 
     private Sprint sprint;
 
@@ -121,6 +145,7 @@ class SprintAnalyticsRestControllerIntegrationTest {
         mvc.perform(get(BASE_URL + "/{sprintId}/summary", sprint.getId())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.initialIssueCount", nullValue()))
                 .andExpect(jsonPath("$.totalIssues", is(0)))
                 .andExpect(jsonPath("$.completedIssues", is(0)))
                 .andExpect(jsonPath("$.uncompletedIssues", is(0)))
@@ -176,10 +201,58 @@ class SprintAnalyticsRestControllerIntegrationTest {
     }
 
     @Test
+    void getSprintSummaryReturnsZeroFinalMetricsAfterLastIssueIsRemoved() throws Exception {
+        Issue issue = issueRepository.save(Issue.builder()
+                .name("Removed task")
+                .estimation(5)
+                .build());
+        Integer sprintId = sprint.getId();
+        Integer projectId = sprint.getProject().getId();
+
+        sprint.setStartDate(null);
+        sprintService.addIssueToSprint(issue.getId(), sprintId);
+        sprintService.startSprint(sprintId);
+        sprintService.deleteIssueFromSprint(sprintId, issue.getId());
+        sprintService.stopSprint(projectId);
+        entityManager.flush();
+        entityManager.clear();
+
+        mvc.perform(get(BASE_URL + "/{sprintId}/summary", sprintId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.initialIssueCount", is(1)))
+                .andExpect(jsonPath("$.totalIssues", is(0)))
+                .andExpect(jsonPath("$.completedIssues", is(0)))
+                .andExpect(jsonPath("$.uncompletedIssues", is(0)))
+                .andExpect(jsonPath("$.velocity", is(0)))
+                .andExpect(jsonPath("$.uncompletedEstimateSum", is(0)));
+
+        SprintAnalyticsData analyticsData = analyticsDataProvider.getSprintAnalyticsData(sprintId);
+        assertTrue(analyticsData.issues().isEmpty());
+        assertEquals(2, analyticsData.scopeEvents().size());
+        assertEquals(START, analyticsData.scopeEvents().getFirst().getType());
+        assertEquals(REMOVED, analyticsData.scopeEvents().getLast().getType());
+    }
+
+    @Test
     void getSprintSummaryUsesSnapshotForCompletedSprint() throws Exception {
         sprint.setIsDone(true);
         sprint.setEndDate(ZonedDateTime.parse("2026-12-05T18:00:00Z"));
         sprintRepository.save(sprint);
+
+        sprintScopeEventRepository.save(SprintScopeEvent.builder()
+                .sprintId(sprint.getId())
+                .issueId(101)
+                .type(START)
+                .estimation(5)
+                .occurredAt(sprint.getStartDate())
+                .build());
+        sprintScopeEventRepository.save(SprintScopeEvent.builder()
+                .sprintId(sprint.getId())
+                .issueId(102)
+                .type(ADDED)
+                .estimation(3)
+                .occurredAt(sprint.getStartDate().plusDays(1))
+                .build());
 
         sprintIssueSnapshotRepository.save(SprintIssueSnapshot.builder()
                 .sprintId(sprint.getId())
@@ -204,6 +277,7 @@ class SprintAnalyticsRestControllerIntegrationTest {
         mvc.perform(get(BASE_URL + "/{sprintId}/summary", sprint.getId())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.initialIssueCount", is(1)))
                 .andExpect(jsonPath("$.totalIssues", is(2)))
                 .andExpect(jsonPath("$.completedIssues", is(1)))
                 .andExpect(jsonPath("$.uncompletedIssues", is(1)))

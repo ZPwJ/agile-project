@@ -17,6 +17,7 @@ import io.github.student.agile.resource.repository.SprintScopeEventRepository;
 import io.github.student.agile.resource.service.SprintAnalyticsData;
 import io.github.student.agile.resource.service.SprintAnalyticsDataProvider;
 import io.github.student.agile.resource.service.SprintIssueData;
+import io.github.student.agile.resource.service.SprintFinalSnapshotReader;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -65,7 +66,7 @@ class SprintAnalyticsDataProviderTest {
         provider = new SprintAnalyticsDataProvider(
                 sprintRepository,
                 issueRepository,
-                sprintIssueSnapshotRepository,
+                new SprintFinalSnapshotReader(sprintIssueSnapshotRepository),
                 sprintScopeEventRepository
         );
 

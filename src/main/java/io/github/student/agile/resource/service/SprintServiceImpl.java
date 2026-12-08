@@ -308,6 +308,7 @@ public class SprintServiceImpl implements SprintService {
         updated.setActive(FALSE);
         updated.setIsDone(TRUE);
         updated.setEndDate(snapshotDate);
+        updated.setFinalSnapshotRecordedAt(snapshotDate);
         sprintRepository.save(updated);
     }
 

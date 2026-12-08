@@ -1,4 +1,4 @@
-package io.github.student.agile.analytics;
+package io.github.student.agile.analytics.service;
 
 import io.github.student.agile.core.domain.Issue;
 import io.github.student.agile.core.domain.IssueStatus;

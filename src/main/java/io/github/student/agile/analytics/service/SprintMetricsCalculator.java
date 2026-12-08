@@ -1,5 +1,9 @@
-package io.github.student.agile.analytics;
+package io.github.student.agile.analytics.service;
 
+import io.github.student.agile.analytics.domain.SprintMetrics;
+import io.github.student.agile.analytics.dto.BurndownPoint;
+import io.github.student.agile.analytics.dto.BurnupDTO;
+import io.github.student.agile.analytics.dto.BurnupPointDTO;
 import io.github.student.agile.core.domain.Issue;
 import io.github.student.agile.core.domain.IssueStatus;
 import io.github.student.agile.core.domain.Sprint;

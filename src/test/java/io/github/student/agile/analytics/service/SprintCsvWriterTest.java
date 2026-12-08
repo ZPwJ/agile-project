@@ -1,5 +1,7 @@
-package io.github.student.agile.analytics;
+package io.github.student.agile.analytics.service;
 
+import io.github.student.agile.analytics.dto.SprintComparisonDTO;
+import io.github.student.agile.analytics.dto.SprintComparisonStatus;
 import org.junit.jupiter.api.Test;
 
 import java.time.ZoneOffset;

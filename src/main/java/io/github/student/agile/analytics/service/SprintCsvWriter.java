@@ -1,5 +1,6 @@
-package io.github.student.agile.analytics;
+package io.github.student.agile.analytics.service;
 
+import io.github.student.agile.analytics.dto.SprintComparisonDTO;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 

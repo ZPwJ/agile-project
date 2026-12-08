@@ -1,4 +1,4 @@
-package io.github.student.agile.analytics;
+package io.github.student.agile.analytics.exception;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;

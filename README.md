@@ -200,3 +200,28 @@ To start from a clean database:
 docker compose -f compose.yaml down -v
 docker compose -f compose.yaml up --build
 ```
+
+## Project Sprints Summary
+
+```text
+GET /api/projects/{id}/sprints/summary
+```
+
+Returns the project's sprints from the oldest: sorted by `startDate` ascending, sprints without a `startDate` last, ties broken by `id`.
+
+| Field | Description |
+|---|---|
+| `id` | Sprint ID |
+| `name` | Sprint name |
+| `startDate` | **Planned** start of the sprint |
+| `startedAt` | Actual start; `null` if the sprint has not started yet |
+| `endedAt` | Actual end; `null` if the sprint has not ended |
+| `completedIssues` | Number of issues with status `DONE` |
+| `uncompletedIssues` | Number of remaining issues |
+| `velocity` | Sum of story points of issues with status `DONE`; an issue without an estimation counts as 0 points |
+
+Rules:
+
+- A sprint without issues is still listed, with zeros in `completedIssues`, `uncompletedIssues` and `velocity`.
+- A non-existent project returns `404 Not Found` with a `ProblemDetail` whose `detail` is `Project with given ID does not exists` (`PROJECT_DOES_NOT_EXISTS`).
+- Performance (WNF-5.4): the data is loaded by a single query with `fetch join` (sprint, issues, issue statuses, comments). It multiplies the result rows (sprint × issue × comment), but there is no N+1 problem.

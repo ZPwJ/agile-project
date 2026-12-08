@@ -101,4 +101,6 @@ The unit and integration tests cover velocity for empty sprints, unfinished issu
 
 The sprint lifecycle integration test covers creating and updating a sprint, assigning issues, starting and closing it, and reading the final report after a task estimate changes. It also checks that the finished sprint is excluded from the planned sprint list.
 
-The verification run passed 129 tests. JaCoCo reported 75.87% instruction coverage for the full production code in the report (2,871 of 3,784 instructions).
+Additional integration tests verify that updating an issue to `DONE` changes the velocity of its own sprint and that deleting a planned sprint detaches its issues and makes the summary unavailable.
+
+The verification run passed 131 tests. JaCoCo reported 76.98% instruction coverage for the full production code in the report (2,913 of 3,784 instructions).

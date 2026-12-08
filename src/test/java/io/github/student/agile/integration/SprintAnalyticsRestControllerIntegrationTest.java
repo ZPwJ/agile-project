@@ -10,6 +10,7 @@ import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.SprintIssueSnapshot;
 import io.github.student.agile.resource.domain.SprintScopeEvent;
 import io.github.student.agile.resource.dto.SprintDTO;
+import io.github.student.agile.resource.dto.request.IssueMRO;
 import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.IssueStatusRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
@@ -39,6 +40,7 @@ import java.util.List;
 
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_PROGRESS;
+import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_TESTS;
 import static io.github.student.agile.resource.domain.dictionary.SprintScopeEventType.ADDED;
 import static io.github.student.agile.resource.domain.dictionary.SprintScopeEventType.REMOVED;
 import static io.github.student.agile.resource.domain.dictionary.SprintScopeEventType.START;
@@ -178,7 +180,20 @@ class SprintAnalyticsRestControllerIntegrationTest {
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].id", is(sprint.getId())));
 
-        completed.setEstimation(13);
+        IssueMRO estimateUpdate = IssueMRO.builder()
+                .issueID(completed.getId())
+                .name(completed.getName())
+                .description("Re-estimated after sprint closure")
+                .estimation(13)
+                .build();
+        mvc.perform(put("/api/issue")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(estimateUpdate)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estimation", is(13)));
+        mvc.perform(get("/api/issue/details/{id}", completed.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estimation", is(13)));
         entityManager.flush();
         entityManager.clear();
 
@@ -191,6 +206,79 @@ class SprintAnalyticsRestControllerIntegrationTest {
                 .andExpect(jsonPath("$.uncompletedIssues", is(1)))
                 .andExpect(jsonPath("$.velocity", is(5)))
                 .andExpect(jsonPath("$.uncompletedEstimateSum", is(0)));
+    }
+
+    @Test
+    void reportsOnlyIssuesAssignedToTheRequestedSprintAfterCompletion() throws Exception {
+        Integer projectId = sprint.getProject().getId();
+        sprint.setStartDate(null);
+        Sprint otherSprint = sprintRepository.save(Sprint.builder()
+                .name("Another sprint")
+                .project(sprint.getProject())
+                .active(false)
+                .isDone(false)
+                .build());
+        IssueStatus inTests = issueStatusRepository.findById(IN_TESTS.getStatusID()).orElseThrow();
+        IssueStatus done = issueStatusRepository.findById(DONE.getStatusID()).orElseThrow();
+        Issue issue = issueRepository.save(Issue.builder()
+                .name("Task ready to complete")
+                .projectID(projectId)
+                .issueStatus(inTests)
+                .estimation(5)
+                .build());
+        issueRepository.save(Issue.builder()
+                .name("Completed task in another sprint")
+                .projectID(projectId)
+                .sprint(otherSprint)
+                .issueStatus(done)
+                .estimation(13)
+                .build());
+
+        Integer sprintId = sprint.getId();
+        sprintService.addIssueToSprint(issue.getId(), sprintId);
+        sprintService.startSprint(sprintId);
+
+        mvc.perform(get("/api/issue/sprint/{id}", sprintId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].id", is(issue.getId())));
+        mvc.perform(get(BASE_URL + "/{sprintId}/summary", sprintId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.velocity", is(0)))
+                .andExpect(jsonPath("$.uncompletedEstimateSum", is(5)));
+
+        mvc.perform(patch("/api/issue/{id}/status/{statusId}", issue.getId(), DONE.getStatusID()))
+                .andExpect(status().isOk());
+        entityManager.flush();
+        entityManager.clear();
+
+        mvc.perform(get(BASE_URL + "/{sprintId}/summary", sprintId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.initialIssueCount", is(1)))
+                .andExpect(jsonPath("$.totalIssues", is(1)))
+                .andExpect(jsonPath("$.completedIssues", is(1)))
+                .andExpect(jsonPath("$.uncompletedIssues", is(0)))
+                .andExpect(jsonPath("$.velocity", is(5)));
+    }
+
+    @Test
+    void deletingPlannedSprintDetachesItsIssuesAndRemovesItsReport() throws Exception {
+        Issue issue = issueRepository.save(Issue.builder()
+                .name("Planned task")
+                .projectID(sprint.getProject().getId())
+                .build());
+        Integer sprintId = sprint.getId();
+        sprintService.addIssueToSprint(issue.getId(), sprintId);
+
+        mvc.perform(delete("/api/sprint/{id}", sprintId))
+                .andExpect(status().isOk());
+        entityManager.flush();
+        entityManager.clear();
+
+        assertNull(issueRepository.findById(issue.getId()).orElseThrow().getSprint());
+        mvc.perform(get(BASE_URL + "/{sprintId}/summary", sprintId))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error", is("SPRINT_NOT_FOUND")));
     }
 
     @Test
@@ -387,7 +475,8 @@ class SprintAnalyticsRestControllerIntegrationTest {
         sprint.setStartDate(null);
         sprintService.addIssueToSprint(issue.getId(), sprintId);
         sprintService.startSprint(sprintId);
-        sprintService.deleteIssueFromSprint(sprintId, issue.getId());
+        mvc.perform(delete("/api/sprint/{sprintId}/issue/delete/{issueId}", sprintId, issue.getId()))
+                .andExpect(status().isOk());
         sprintService.stopSprint(projectId);
         entityManager.flush();
         entityManager.clear();

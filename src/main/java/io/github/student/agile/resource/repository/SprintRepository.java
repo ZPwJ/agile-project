@@ -24,9 +24,9 @@ public interface SprintRepository extends JpaRepository<Sprint, Integer> {
             left join fetch issue.issueStatus
             left join fetch issue.comments
             where sprint.project.id = :projectId
-              and (:to is null or coalesce(sprint.startedAt, sprint.startDate) <= :to)
-              and (:from is null or sprint.endedAt is null or sprint.endedAt >= :from)
-              and ((:from is null and :to is null) or coalesce(sprint.startedAt, sprint.startDate) is not null)
+              and (cast(:to as ZonedDateTime) is null or coalesce(sprint.startedAt, sprint.startDate) <= :to)
+              and (cast(:from as ZonedDateTime) is null or sprint.endedAt is null or sprint.endedAt >= :from)
+              and ((cast(:from as ZonedDateTime) is null and cast(:to as ZonedDateTime) is null) or coalesce(sprint.startedAt, sprint.startDate) is not null)
             order by sprint.startDate asc nulls last, sprint.id asc
             """)
     List<Sprint> findAllWithIssuesByProjectIdOverlapping(@Param("projectId") Integer projectId,

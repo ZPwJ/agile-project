@@ -1,7 +1,7 @@
-package io.github.student.agile.analytics;
+package io.github.student.agile.analytics.domain;
 
 /**
- * Basic metrics of a single sprint, produced by {@link SprintMetricsCalculator}.
+ * Basic metrics of a single sprint, produced by {@link io.github.student.agile.analytics.service.SprintMetricsCalculator}.
  *
  * <p>Estimation sums are in story points. An issue without estimation is counted
  * in the issue counters but adds nothing to the point sums.

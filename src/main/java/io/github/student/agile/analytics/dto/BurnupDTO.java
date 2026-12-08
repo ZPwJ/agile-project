@@ -1,4 +1,4 @@
-package io.github.student.agile.analytics;
+package io.github.student.agile.analytics.dto;
 
 import java.time.LocalDate;
 import java.util.List;

@@ -1,5 +1,12 @@
-package io.github.student.agile.analytics;
+package io.github.student.agile.analytics.service;
 
+import io.github.student.agile.analytics.domain.SprintMetrics;
+import io.github.student.agile.analytics.dto.BurndownPoint;
+import io.github.student.agile.analytics.dto.BurnupDTO;
+import io.github.student.agile.analytics.dto.SprintComparisonDTO;
+import io.github.student.agile.analytics.dto.SprintComparisonStatus;
+import io.github.student.agile.analytics.dto.SprintReport;
+import io.github.student.agile.analytics.exception.AnalyticsNotFoundException;
 import io.github.student.agile.core.domain.Issue;
 import io.github.student.agile.core.domain.Project;
 import io.github.student.agile.core.domain.Sprint;

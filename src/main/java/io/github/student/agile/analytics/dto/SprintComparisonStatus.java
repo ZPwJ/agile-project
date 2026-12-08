@@ -1,4 +1,4 @@
-package io.github.student.agile.analytics;
+package io.github.student.agile.analytics.dto;
 
 public enum SprintComparisonStatus {
     PLANNED,

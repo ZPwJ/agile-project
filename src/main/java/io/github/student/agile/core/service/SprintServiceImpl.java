@@ -1,7 +1,7 @@
 package io.github.student.agile.core.service;
 
-import io.github.student.agile.analytics.SprintMetrics;
-import io.github.student.agile.analytics.SprintMetricsCalculator;
+import io.github.student.agile.analytics.domain.SprintMetrics;
+import io.github.student.agile.analytics.service.SprintMetricsCalculator;
 import io.github.student.agile.common.exception.NullIdentifierException;
 import io.github.student.agile.core.domain.Issue;
 import io.github.student.agile.core.domain.Project;

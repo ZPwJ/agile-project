@@ -135,6 +135,19 @@ class SprintReportRestControllerIntegrationTest {
     }
 
     @Test
+    @DisplayName("given issue already done added to active sprint, when sprint is finished and report requested, then the issue counts as completed")
+    void shouldCountIssueAsCompletedWhenItWasDoneBeforeEnteringActiveSprint() throws Exception {
+        Sprint sprint = givenSprintFinishedAfterAddingDoneIssue();
+
+        var response = mvc.perform(get(SPRINT_REPORT_URL, sprint.getId()));
+
+        response.andExpect(status().isOk())
+                .andExpect(jsonPath("$.completedIssues", is(1)))
+                .andExpect(jsonPath("$.uncompletedIssues", is(1)))
+                .andExpect(jsonPath("$.velocity", is(13)));
+    }
+
+    @Test
     @DisplayName("given no sprint with given id, when requesting sprint report, then 404 with readable error is returned")
     void shouldReturnNotFoundWithErrorMessageWhenSprintDoesNotExist() throws Exception {
 
@@ -163,6 +176,19 @@ class SprintReportRestControllerIntegrationTest {
         sprint.setSprintIssues(new HashSet<>(issueRepository.saveAll(issues)));
         sprintService.startSprint(sprint.getId());
         issueService.changeIssueStatus(issueToComplete.getId(), DONE.getStatusID());
+        sprintService.stopSprint(project.getId());
+        return sprint;
+    }
+
+    private Sprint givenSprintFinishedAfterAddingDoneIssue() {
+        Project project = projectRepository.save(createProjectEntity());
+        Sprint sprint = sprintRepository.save(createSprintEntity(project, FALSE));
+        sprint.setSprintIssues(new HashSet<>(Set.of(issueRepository.save(issueInSprint(sprint, TO_DO.getStatusID())))));
+        sprintService.startSprint(sprint.getId());
+        Issue doneIssue = createIssueEntityWithIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
+        doneIssue.setProjectID(project.getId());
+        issueRepository.save(doneIssue);
+        sprintService.addIssueToSprint(doneIssue.getId(), sprint.getId());
         sprintService.stopSprint(project.getId());
         return sprint;
     }

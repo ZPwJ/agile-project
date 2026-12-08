@@ -238,7 +238,7 @@ Stan na 2026-12-08. Kolumna „Task” = issue w `ZPwJ/agile-project`.
 | WF-4 | #225, #239 | #237, #257 | ✅ | `GET /api/sprints/{id}/burnup`; zmiany zakresu z event logu, opisane w README |
 | WF-5 | #241, #336 | #256, #339 | ✅ | zestawienie (#256); zakończone sprinty z event logu jedną kwerendą (#339) |
 | WF-6 | #242 | #342 | ✅ | `from`/`to` w zestawieniu, reguła nachodzenia na przedział, `from` > `to` → 400 |
-| WF-7 | #243, #244 | #254, #344 | 🟡 | `CsvWriter` z escapowaniem i ochroną przed formula injection zmergowany; endpoint w #344 (review) |
+| WF-7 | #243, #244 | #254 | 🟡 | `CsvWriter` z escapowaniem i ochroną przed formula injection zmergowany; endpoint #244 nie zaczęty |
 | WNF-1 | #218, #223, #225 | #224, #226, #237 | ✅ | Flyway V1–V3; każda kolejna zmiana modelu = nowa migracja |
 | WNF-2 | #229 | #232 | 🟡 | pilnowane w review (`code-review`) |
 | WNF-3 | #246 | — | ⬜ | JaCoCo generuje raport, brak reguły `check` 75% i opisu wykluczeń |

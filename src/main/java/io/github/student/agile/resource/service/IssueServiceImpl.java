@@ -159,6 +159,10 @@ public class IssueServiceImpl implements IssueService{
         backlogIssues.remove(issue);
         backlog.setIssues(backlogIssues);
         backlogRepository.save(backlog);
+        if (!isNull(issue.getSprint())) {   // burndown must see the issue leave the sprint
+            Integer statusID = isNull(issue.getIssueStatus()) ? null : issue.getIssueStatus().getId();
+            issueHistoryService.recordExplicitSnapshot(issueID, null, statusID, issue.getEstimation());
+        }
         issueRepository.deleteById(issueID);
     }
 

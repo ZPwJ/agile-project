@@ -245,6 +245,8 @@ public class SprintServiceImpl implements SprintService {
         Pair<Set<Issue>, Set<Issue>> dividedSet = splitSetIntoTwoSubSets(updated.getSprintIssues(), issue -> issue.getIssueStatus().getId().equals(DONE.getStatusID()));
         Set<Issue> doneIssues = dividedSet.getKey();
         Set<Issue> uncompletedIssues = dividedSet.getValue();
+        // same instant on the sprint and on the close snapshots lets reports tell close-time removals apart
+        ZonedDateTime closedAt = MonotonicClock.now();
 
         uncompletedIssues.forEach(issue -> {
             issue.setSprint(null);

@@ -106,6 +106,38 @@ public class IssueHistoryServiceTest {
     }
 
     @Test
+    public void deleteIssueInSprint_recordsSnapshotWithoutSprintTest() {
+
+        //given
+        Sprint sprint = sprintRepository.save(createSprintEntity(project, Boolean.TRUE));
+        var created = issueService.createIssue(createDefaultIssue(project.getId()));
+        sprintService.addIssueToSprint(created.getIssueID(), sprint.getId());
+
+        //when
+        issueService.deleteIssue(created.getIssueID());
+        List<IssueHistory> issueHistory = issueHistoryRepository.findAllByIssueIdOrderByChangedAtAsc(created.getIssueID());
+
+        //then
+        assertEquals(3, issueHistory.size()); // create, add to sprint, delete
+        assertNull(issueHistory.get(2).getSprintId());
+        assertEquals(created.getIssueID(), issueHistory.get(2).getIssueId());
+    }
+
+    @Test
+    public void deleteIssueOutsideSprint_recordsNoExtraSnapshotTest() {
+
+        //given
+        var created = issueService.createIssue(createDefaultIssue(project.getId()));
+
+        //when
+        issueService.deleteIssue(created.getIssueID());
+        List<IssueHistory> issueHistory = issueHistoryRepository.findAllByIssueIdOrderByChangedAtAsc(created.getIssueID());
+
+        //then
+        assertEquals(1, issueHistory.size()); // only the creation snapshot
+    }
+
+    @Test
     public void changeIssueStatus_recordsHistorySnapshotTest() {
 
         //given

@@ -20,6 +20,7 @@
   - [Features](#features)
   - [Architecture](#architecture)
     - [Components](#components)
+    - [Code structure](#code-structure)
   - [Technology Stack](#technology-stack)
   - [Prerequisites](#prerequisites)
   - [Getting Started](#getting-started)
@@ -94,6 +95,36 @@ flowchart TB
 | Authentication PostgreSQL | Stores authentication-related data | Internal Docker network |
 
 The services and databases are orchestrated through Docker Compose.
+
+### Code structure
+
+The server code (`src/main/java/io/github/student/agile`) is split into modules. Each module keeps
+the same layers, so a class is easy to find by what it does:
+
+```
+io.github.student.agile
+├── AgileServerApplication
+├── common              shared infrastructure used by every module
+│   ├── config          auditing and OpenAPI configuration
+│   ├── security        OAuth2/JWT resource server setup
+│   ├── exception       shared exceptions and error messages
+│   └── util            date and collection helpers
+├── core                project management: projects, backlog, issues, sprints, comments
+│   ├── controller      REST controllers
+│   ├── domain          JPA entities (+ dictionary: status, type and priority ids)
+│   ├── dto             API objects (+ request: create/update payloads)
+│   ├── mapper          entity -> DTO mappers
+│   ├── repository      Spring Data repositories
+│   └── service         business logic (interfaces + implementations)
+└── analytics           sprint analytics (WF-1 ... WF-7)
+    ├── controller      SprintAnalyticsController (/api/analytics)
+    ├── service         SprintAnalyticsService, SprintMetricsCalculator, SprintCsvWriter
+    ├── dto             report, burndown, burnup and comparison responses
+    ├── domain          SprintMetrics (internal metric values)
+    └── exception       AnalyticsNotFoundException and the JSON error handler
+```
+
+Tests in `src/test/java` mirror the same packages (for example `analytics/service/SprintAnalyticsServiceTest`).
 
 ## Technology Stack
 
@@ -225,7 +256,7 @@ These patterns are excluded from the report and the coverage gate because they c
 | `io/github/student/agile/**/config/**` | Framework wiring and test configuration |
 | `io/github/student/agile/**/security/**` | OAuth2/JWT infrastructure, not analytics domain rules |
 
-Packages such as `io.github.student.agile.analytics` and REST/resource layers that implement WF-1…WF-7 **are not** excluded.
+Packages such as `io.github.student.agile.analytics` and the `core` controllers and services that implement WF-1…WF-7 **are not** excluded.
 
 ### Latest measured instruction coverage
 
@@ -233,14 +264,14 @@ On the build that produced this documentation (`mvn clean verify`, December 2026
 
 | Metric | Value |
 |---|---|
-| Instruction coverage (bundle, after excludes) | **78.4%** (3256 covered / 4155 total instructions) |
+| Instruction coverage (bundle, after excludes) | **78.7%** (3272 covered / 4155 total instructions) |
 | JaCoCo check | passed (≥ 75%) |
 
 Re-run `mvn clean verify` locally to refresh the percentage after code changes.
 
 ## Sprint Analytics
 
-The analytics module (package `io.github.student.agile.analytics`) provides sprint reports and chart data.
+The analytics module (package `io.github.student.agile.analytics`, see [Code structure](#code-structure)) provides sprint reports and chart data.
 All endpoints use the same metric rules from `SprintMetricsCalculator`, so a value such as velocity
 is computed in one place only.
 
@@ -386,8 +417,11 @@ Unit tests:
 | `GET /api/analytics/projects/{projectId}/sprints?from=&to=` | WF-5, WF-6 | Sprint comparison (JSON) |
 | `GET /api/analytics/projects/{projectId}/sprints/export.csv?from=&to=` | WF-7 | Sprint comparison (CSV) |
 
-Tests: `mvn test` runs the unit tests and `SprintAnalyticsIntegrationTest` (MockMvc, all endpoints
-above including 400/404 cases); `mvn clean verify` additionally enforces JaCoCo coverage.
+Tests: the analytics module is covered by unit tests without a Spring context:
+`SprintAnalyticsServiceTest` (service layer with mocked repositories: report, burndown, burnup, CSV,
+400/404 cases), `SprintAnalyticsControllerTest`, `AnalyticsExceptionHandlerTest` and the calculator tests
+(`SprintMetricsCalculatorTest`, `SprintVelocityTest`, `SprintBurndownTest`, `SprintBurnupTest`).
+`mvn test` runs them; `mvn clean verify` additionally enforces JaCoCo coverage.
 
 ### Demo data and manual tests
 

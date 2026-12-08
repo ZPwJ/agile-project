@@ -13,6 +13,7 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.ADDED;
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.COMPLETED;
@@ -31,14 +32,14 @@ public class SprintEventRecorder {
 
     public void recordScopeAtStart(Sprint sprint) {
         List<SprintIssueEvent> events = sprint.getSprintIssues().stream()
-                .map(issue -> event(sprint, issue, SCOPE_AT_START, issue.getEstimation(), sprint.getStartedAt()))
+                .flatMap(issue -> scopeEntryEvents(sprint, issue, SCOPE_AT_START, sprint.getStartedAt()))
                 .toList();
         sprintIssueEventRepository.saveAll(events);
     }
 
     public void recordAdded(Issue issue) {
         activeSprintOf(issue).ifPresent(sprint ->
-                sprintIssueEventRepository.save(event(sprint, issue, ADDED, issue.getEstimation(), now())));
+                sprintIssueEventRepository.saveAll(scopeEntryEvents(sprint, issue, ADDED, now()).toList()));
     }
 
     public void recordRemoved(Issue issue) {
@@ -58,6 +59,12 @@ public class SprintEventRecorder {
         Optional<SprintIssueEvent> entry = sprintIssueEventRepository
                 .findFirstBySprintIdAndIssueIdAndTypeInOrderByOccurredAtDescIdDesc(sprint.getId(), issue.getId(), SCOPE_ENTRY_TYPES);
         return entry.isPresent() ? entry.get().getEstimation() : issue.getEstimation();
+    }
+
+    private static Stream<SprintIssueEvent> scopeEntryEvents(Sprint sprint, Issue issue,
+                                                             SprintIssueEventType entryType, ZonedDateTime occurredAt) {
+        Stream<SprintIssueEventType> types = issue.isDone() ? Stream.of(entryType, COMPLETED) : Stream.of(entryType);
+        return types.map(type -> event(sprint, issue, type, issue.getEstimation(), occurredAt));
     }
 
     private static Optional<Sprint> activeSprintOf(Issue issue) {

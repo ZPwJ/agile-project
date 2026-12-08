@@ -63,6 +63,7 @@ import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.D
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_PROGRESS;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.ADDED;
+import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.COMPLETED;
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.REMOVED;
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.SCOPE_AT_START;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -570,6 +571,40 @@ public class SprintServiceTest {
         sprintService.stopSprint(defaultScrumProject.getId());
 
         assertThat(eventsOf(activeSprint)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("given a sprint ready to start with an issue already done, when the sprint is started, then scope at start and completed are recorded for that issue")
+    void shouldRecordCompletedEventWhenDoneIssueIsInScopeAtStart() {
+        Sprint sprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE));
+        Issue doneIssue = issueRepository.save(doneIssueInSprint(sprint));
+        sprint.setSprintIssues(new HashSet<>(Set.of(doneIssue)));
+
+        sprintService.startSprint(sprint.getId());
+
+        assertThat(eventsOf(sprint))
+                .extracting(SprintIssueEvent::getIssueId, SprintIssueEvent::getType)
+                .containsExactly(tuple(doneIssue.getId(), SCOPE_AT_START), tuple(doneIssue.getId(), COMPLETED));
+    }
+
+    @Test
+    @DisplayName("given an active sprint and an issue already done, when the issue is added to the sprint, then added and completed are recorded")
+    void shouldRecordCompletedEventWhenDoneIssueIsAddedToActiveSprint() {
+        Sprint activeSprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.TRUE));
+        Issue doneIssue = issueRepository.save(doneIssueInSprint(null));
+
+        sprintService.addIssueToSprint(doneIssue.getId(), activeSprint.getId());
+
+        assertThat(eventsOf(activeSprint))
+                .extracting(SprintIssueEvent::getType, SprintIssueEvent::getEstimation)
+                .containsExactly(tuple(ADDED, doneIssue.getEstimation()), tuple(COMPLETED, doneIssue.getEstimation()));
+    }
+
+    private Issue doneIssueInSprint(Sprint sprint) {
+        Issue issue = createIssueEntityWithIssueStatus(issueStatusRepository.getReferenceById(DONE.getStatusID()));
+        issue.setProjectID(defaultScrumProject.getId());
+        issue.setSprint(sprint);
+        return issue;
     }
 
     private List<SprintIssueEvent> eventsOf(Sprint sprint) {

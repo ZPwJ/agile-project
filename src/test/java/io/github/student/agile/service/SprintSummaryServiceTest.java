@@ -3,8 +3,10 @@ package io.github.student.agile.service;
 import io.github.student.agile.exception.definition.ProjectNotFoundException;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.dto.SprintSummaryDTO;
+import io.github.student.agile.resource.mapper.SprintReportDTOMapper;
 import io.github.student.agile.resource.mapper.SprintSummaryDTOMapper;
 import io.github.student.agile.resource.repository.ProjectRepository;
+import io.github.student.agile.resource.repository.SprintIssueEventRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
 import io.github.student.agile.resource.service.SprintMetricsServiceImpl;
 import io.github.student.agile.resource.service.SprintSummaryServiceImpl;
@@ -28,6 +30,7 @@ import static io.github.student.agile.resource.domain.dictionary.IssueStatusEnum
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 
 @ExtendWith(MockitoExtension.class)
 class SprintSummaryServiceTest {
@@ -45,7 +48,10 @@ class SprintSummaryServiceTest {
     private SprintRepository sprintRepository;
 
     @Spy
-    private SprintMetricsServiceImpl sprintMetricsService;
+    private SprintMetricsServiceImpl sprintMetricsService = new SprintMetricsServiceImpl(
+            mock(SprintRepository.class),
+            mock(SprintIssueEventRepository.class),
+            mock(SprintReportDTOMapper.class));
 
     @Spy
     private SprintSummaryDTOMapper sprintSummaryDTOMapper;

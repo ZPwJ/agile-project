@@ -1,5 +1,6 @@
 package io.github.student.agile.exception.handler;
 
+import io.github.student.agile.exception.definition.ProjectNotFoundException;
 import io.github.student.agile.exception.definition.SprintNotFoundException;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -12,6 +13,11 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(SprintNotFoundException.class)
     public ProblemDetail handleNotFound(SprintNotFoundException exception) {
+        return ProblemDetail.forStatusAndDetail(NOT_FOUND, exception.getMessage());
+    }
+
+    @ExceptionHandler(ProjectNotFoundException.class)
+    public ProblemDetail handleNotFound(ProjectNotFoundException exception) {
         return ProblemDetail.forStatusAndDetail(NOT_FOUND, exception.getMessage());
     }
 }

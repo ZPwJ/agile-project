@@ -1,5 +1,6 @@
 package io.github.student.agile.exception;
 
+import io.github.student.agile.exception.definition.ProjectNotFoundException;
 import io.github.student.agile.exception.definition.SprintNotFoundException;
 import io.github.student.agile.exception.handler.ApiExceptionHandler;
 import org.junit.jupiter.api.DisplayName;
@@ -32,5 +33,15 @@ class ApiExceptionHandlerTest {
         ProblemDetail problemDetail = apiExceptionHandler.handleNotFound(exception);
 
         assertEquals(SPRINT_DOES_NOT_EXISTS, problemDetail.getDetail());
+    }
+
+    @Test
+    @DisplayName("given project not found exception, when handling it, then problem detail with 404 status is returned")
+    void shouldReturnNotFoundStatusWhenProjectNotFoundExceptionIsHandled() {
+        ProjectNotFoundException exception = new ProjectNotFoundException();
+
+        ProblemDetail problemDetail = apiExceptionHandler.handleNotFound(exception);
+
+        assertEquals(NOT_FOUND.value(), problemDetail.getStatus());
     }
 }

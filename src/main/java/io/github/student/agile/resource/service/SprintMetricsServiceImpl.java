@@ -22,6 +22,7 @@ import static io.github.student.agile.resource.domain.dictionary.SprintIssueEven
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.REMOVED;
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.SCOPE_AT_START;
 import static java.util.function.Function.identity;
+import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.mapping;
 import static java.util.stream.Collectors.partitioningBy;
 import static java.util.stream.Collectors.toList;
@@ -51,6 +52,16 @@ public class SprintMetricsServiceImpl implements SprintMetricsService {
     }
 
     @Override
+    public Map<Integer, SprintMetrics> calculateAll(Collection<Sprint> sprints) {
+        Map<Integer, List<SprintIssueEvent>> eventsBySprintId = eventsOfFinished(sprints);
+        return sprints.stream().collect(toMap(
+                Sprint::getId,
+                sprint -> sprint.isFinished()
+                        ? calculateFromEvents(eventsBySprintId.getOrDefault(sprint.getId(), List.of()))
+                        : calculate(sprint.getSprintIssues())));
+    }
+
+    @Override
     public SprintReportDTO getSprintReport(Integer sprintID) {
         Sprint sprint = sprintRepository.findById(sprintID)
                 .orElseThrow(SprintNotFoundException::new);
@@ -65,6 +76,17 @@ public class SprintMetricsServiceImpl implements SprintMetricsService {
                 .map(startedAt -> Math.toIntExact(
                         sprintIssueEventRepository.countBySprintIdAndType(sprint.getId(), SCOPE_AT_START)))
                 .filter(count -> count > 0);
+    }
+
+    private Map<Integer, List<SprintIssueEvent>> eventsOfFinished(Collection<Sprint> sprints) {
+        List<Integer> finishedSprintIds = sprints.stream()
+                .filter(Sprint::isFinished)
+                .map(Sprint::getId)
+                .toList();
+        return finishedSprintIds.isEmpty()
+                ? Map.of()
+                : sprintIssueEventRepository.findAllBySprintIdInOrderByOccurredAtAscIdAsc(finishedSprintIds).stream()
+                        .collect(groupingBy(SprintIssueEvent::getSprintId));
     }
 
     private static SprintMetrics calculateFromEvents(List<SprintIssueEvent> eventsInOrder) {

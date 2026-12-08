@@ -2,6 +2,7 @@ package io.github.student.agile.service;
 
 import io.github.student.agile.exception.definition.ProjectNotFoundException;
 import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.resource.domain.SprintIssueEvent;
 import io.github.student.agile.resource.dto.SprintSummaryDTO;
 import io.github.student.agile.resource.mapper.SprintReportDTOMapper;
 import io.github.student.agile.resource.mapper.SprintSummaryDTOMapper;
@@ -22,11 +23,17 @@ import java.util.List;
 import java.util.Set;
 
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithStatusAndEstimation;
+import static io.github.student.agile.builder.SprintBuilder.SPRINT_ENDED_AT;
 import static io.github.student.agile.builder.SprintBuilder.SPRINT_NAME;
+import static io.github.student.agile.builder.SprintBuilder.SPRINT_STARTED_AT;
 import static io.github.student.agile.builder.SprintBuilder.SPRINT_START_TIME;
+import static io.github.student.agile.builder.SprintBuilder.createFinishedSprintEntity;
 import static io.github.student.agile.builder.SprintBuilder.createSprintEntityWithIssues;
+import static io.github.student.agile.builder.SprintIssueEventBuilder.createSprintIssueEvent;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusEnum.DONE;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusEnum.TO_DO;
+import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.COMPLETED;
+import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.SCOPE_AT_START;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.BDDMockito.given;
@@ -40,6 +47,8 @@ class SprintSummaryServiceTest {
     private static final Integer SECOND_SPRINT_ID = 1;
     private static final Integer THIRD_SPRINT_ID = 2;
     private static final Integer NO_ESTIMATION = null;
+    private static final Integer FIRST_ISSUE_ID = 101;
+    private static final Integer SECOND_ISSUE_ID = 102;
 
     @Mock
     private ProjectRepository projectRepository;
@@ -47,10 +56,12 @@ class SprintSummaryServiceTest {
     @Mock
     private SprintRepository sprintRepository;
 
+    private final SprintIssueEventRepository sprintIssueEventRepository = mock(SprintIssueEventRepository.class);
+
     @Spy
     private SprintMetricsServiceImpl sprintMetricsService = new SprintMetricsServiceImpl(
             mock(SprintRepository.class),
-            mock(SprintIssueEventRepository.class),
+            sprintIssueEventRepository,
             mock(SprintReportDTOMapper.class));
 
     @Spy
@@ -105,6 +116,49 @@ class SprintSummaryServiceTest {
 
         assertThat(summary).extracting(SprintSummaryDTO::id)
                 .containsExactly(FIRST_SPRINT_ID, SECOND_SPRINT_ID, THIRD_SPRINT_ID);
+    }
+
+    @Test
+    @DisplayName("given finished sprint whose issues were detached on stop, when getting sprints summary, then metrics come from sprint events")
+    void shouldListFinishedSprintWithMetricsFromEventsWhenIssuesWereDetached() {
+        givenProjectSprints(finishedSprint(FIRST_SPRINT_ID));
+        givenEventsOfFinishedSprints(List.of(FIRST_SPRINT_ID),
+                createSprintIssueEvent(FIRST_SPRINT_ID, FIRST_ISSUE_ID, SCOPE_AT_START, 5),
+                createSprintIssueEvent(FIRST_SPRINT_ID, SECOND_ISSUE_ID, SCOPE_AT_START, 3),
+                createSprintIssueEvent(FIRST_SPRINT_ID, FIRST_ISSUE_ID, COMPLETED, 5));
+
+        List<SprintSummaryDTO> summary = sprintSummaryService.getProjectSprintsSummary(PROJECT_ID);
+
+        assertThat(summary).containsExactly(new SprintSummaryDTO(
+                FIRST_SPRINT_ID, SPRINT_NAME, SPRINT_START_TIME, SPRINT_STARTED_AT, SPRINT_ENDED_AT, 1, 1, 5));
+    }
+
+    @Test
+    @DisplayName("given finished and planned sprint, when getting sprints summary, then the planned sprint keeps metrics from its current issues")
+    void shouldKeepIssueMetricsForPlannedSprintWhenProjectAlsoHasFinishedSprint() {
+        givenProjectSprints(
+                finishedSprint(FIRST_SPRINT_ID),
+                createSprintEntityWithIssues(SECOND_SPRINT_ID, Set.of(
+                        createIssueEntityWithStatusAndEstimation(DONE, 2),
+                        createIssueEntityWithStatusAndEstimation(TO_DO, 3))));
+        givenEventsOfFinishedSprints(List.of(FIRST_SPRINT_ID),
+                createSprintIssueEvent(FIRST_SPRINT_ID, FIRST_ISSUE_ID, COMPLETED, 5));
+
+        List<SprintSummaryDTO> summary = sprintSummaryService.getProjectSprintsSummary(PROJECT_ID);
+
+        assertThat(summary).containsExactly(
+                new SprintSummaryDTO(FIRST_SPRINT_ID, SPRINT_NAME, SPRINT_START_TIME, SPRINT_STARTED_AT, SPRINT_ENDED_AT, 1, 0, 5),
+                new SprintSummaryDTO(SECOND_SPRINT_ID, SPRINT_NAME, SPRINT_START_TIME, null, null, 1, 1, 2));
+    }
+
+    private static Sprint finishedSprint(Integer id) {
+        Sprint sprint = createFinishedSprintEntity(null);
+        sprint.setId(id);
+        return sprint;
+    }
+
+    private void givenEventsOfFinishedSprints(List<Integer> sprintIds, SprintIssueEvent... events) {
+        given(sprintIssueEventRepository.findAllBySprintIdInOrderByOccurredAtAscIdAsc(sprintIds)).willReturn(List.of(events));
     }
 
     private void givenProjectSprints(Sprint... sprints) {

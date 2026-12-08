@@ -20,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntity;
@@ -37,9 +38,13 @@ import static io.github.student.agile.resource.domain.dictionary.SprintIssueEven
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.SCOPE_AT_START;
 import static java.lang.Boolean.FALSE;
 import static java.lang.Boolean.TRUE;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -47,6 +52,7 @@ class SprintMetricsServiceTest {
 
     private static final Integer NOT_EXISTING_SPRINT_ID = -1;
     private static final Integer SPRINT_ID = 7;
+    private static final Integer OTHER_SPRINT_ID = 8;
     private static final Integer FIRST_ISSUE_ID = 101;
     private static final Integer SECOND_ISSUE_ID = 102;
     private static final Integer THIRD_ISSUE_ID = 103;
@@ -176,6 +182,75 @@ class SprintMetricsServiceTest {
     }
 
     @Test
+    @DisplayName("given finished and active sprints, when calculating metrics of all sprints, then the finished sprint comes from events and the active one from its issues")
+    void shouldCalculateFinishedSprintsFromEventsAndOthersFromIssuesWhenSprintsAreMixed() {
+        Sprint finished = finishedSprint(SPRINT_ID);
+        Sprint active = activeSprint(OTHER_SPRINT_ID,
+                createIssueEntityWithStatusAndEstimation(DONE, 3),
+                createIssueEntityWithStatusAndEstimation(TO_DO, 5));
+        givenEventsOfSprints(List.of(SPRINT_ID),
+                createSprintIssueEvent(SPRINT_ID, FIRST_ISSUE_ID, SCOPE_AT_START, 5),
+                createSprintIssueEvent(SPRINT_ID, FIRST_ISSUE_ID, COMPLETED, 5));
+
+        Map<Integer, SprintMetrics> metrics = sprintMetricsService.calculateAll(List.of(finished, active));
+
+        assertThat(metrics).containsExactlyInAnyOrderEntriesOf(Map.of(
+                SPRINT_ID, new SprintMetrics(1, 0, 5, 5, 0),
+                OTHER_SPRINT_ID, new SprintMetrics(1, 1, 8, 3, 5)));
+    }
+
+    @Test
+    @DisplayName("given issue completed in one finished sprint and unfinished in another, when calculating metrics of all sprints, then each sprint counts its own events")
+    void shouldGroupEventsBySprintWhenManySprintsAreFinished() {
+        Sprint first = finishedSprint(SPRINT_ID);
+        Sprint second = finishedSprint(OTHER_SPRINT_ID);
+        givenEventsOfSprints(List.of(SPRINT_ID, OTHER_SPRINT_ID),
+                createSprintIssueEvent(SPRINT_ID, FIRST_ISSUE_ID, SCOPE_AT_START, 5),
+                createSprintIssueEvent(OTHER_SPRINT_ID, FIRST_ISSUE_ID, SCOPE_AT_START, 5),
+                createSprintIssueEvent(SPRINT_ID, FIRST_ISSUE_ID, COMPLETED, 5));
+
+        Map<Integer, SprintMetrics> metrics = sprintMetricsService.calculateAll(List.of(first, second));
+
+        assertThat(metrics).containsExactlyInAnyOrderEntriesOf(Map.of(
+                SPRINT_ID, new SprintMetrics(1, 0, 5, 5, 0),
+                OTHER_SPRINT_ID, new SprintMetrics(0, 1, 5, 0, 5)));
+    }
+
+    @Test
+    @DisplayName("given finished sprint without events, when calculating metrics of all sprints, then its metrics are zero")
+    void shouldReturnZeroMetricsWhenFinishedSprintHasNoEvents() {
+        Sprint finished = finishedSprint(SPRINT_ID);
+        givenEventsOfSprints(List.of(SPRINT_ID));
+
+        Map<Integer, SprintMetrics> metrics = sprintMetricsService.calculateAll(List.of(finished));
+
+        assertThat(metrics).containsExactlyEntriesOf(Map.of(SPRINT_ID, new SprintMetrics(0, 0, 0, 0, 0)));
+    }
+
+    @Test
+    @DisplayName("given many finished sprints, when calculating metrics of all sprints, then events are loaded once for all of them")
+    void shouldLoadEventsOnceWhenManySprintsAreFinished() {
+        List<Sprint> sprints = List.of(finishedSprint(SPRINT_ID), finishedSprint(OTHER_SPRINT_ID));
+        givenEventsOfSprints(List.of(SPRINT_ID, OTHER_SPRINT_ID));
+
+        sprintMetricsService.calculateAll(sprints);
+
+        then(sprintIssueEventRepository).should(times(1))
+                .findAllBySprintIdInOrderByOccurredAtAscIdAsc(List.of(SPRINT_ID, OTHER_SPRINT_ID));
+        then(sprintIssueEventRepository).shouldHaveNoMoreInteractions();
+    }
+
+    @Test
+    @DisplayName("given no finished sprint, when calculating metrics of all sprints, then events are not loaded")
+    void shouldNotQueryEventsWhenNoSprintIsFinished() {
+        Sprint active = activeSprint(SPRINT_ID, createIssueEntityWithStatusAndEstimation(DONE, 3));
+
+        sprintMetricsService.calculateAll(List.of(active));
+
+        then(sprintIssueEventRepository).shouldHaveNoInteractions();
+    }
+
+    @Test
     @DisplayName("given no sprint with given id, when getting sprint report, then sprint not found exception is thrown")
     void shouldThrowSprintNotFoundExceptionWhenSprintDoesNotExist() {
         when(sprintRepository.findById(NOT_EXISTING_SPRINT_ID)).thenReturn(Optional.empty());
@@ -219,6 +294,23 @@ class SprintMetricsServiceTest {
         Sprint sprint = createFinishedSprintEntity(createProjectEntity());
         sprint.setId(SPRINT_ID);
         when(sprintIssueEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(SPRINT_ID)).thenReturn(List.of(events));
+        return sprint;
+    }
+
+    private void givenEventsOfSprints(List<Integer> sprintIds, SprintIssueEvent... events) {
+        given(sprintIssueEventRepository.findAllBySprintIdInOrderByOccurredAtAscIdAsc(sprintIds)).willReturn(List.of(events));
+    }
+
+    private static Sprint finishedSprint(Integer id) {
+        Sprint sprint = createFinishedSprintEntity(createProjectEntity());
+        sprint.setId(id);
+        return sprint;
+    }
+
+    private static Sprint activeSprint(Integer id, Issue... issues) {
+        Sprint sprint = createSprintEntity(createProjectEntity(), TRUE);
+        sprint.setId(id);
+        sprint.setSprintIssues(new HashSet<>(List.of(issues)));
         return sprint;
     }
 

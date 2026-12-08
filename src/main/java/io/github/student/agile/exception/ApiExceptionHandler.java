@@ -2,6 +2,7 @@ package io.github.student.agile.exception;
 
 import io.github.student.agile.exception.definition.NullIdentifierException;
 import io.github.student.agile.exception.definition.SprintNotFoundException;
+import io.github.student.agile.exception.definition.SprintNotStartedException;
 import io.github.student.agile.exception.definition.SprintSnapshotNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -35,6 +36,16 @@ public class ApiExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleSprintSnapshotNotFound(SprintSnapshotNotFoundException exception) {
         ApiErrorResponse response = new ApiErrorResponse(
                 "SPRINT_SNAPSHOT_NOT_FOUND",
+                exception.getMessage(),
+                HttpStatus.CONFLICT.value()
+        );
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
+    }
+
+    @ExceptionHandler(SprintNotStartedException.class)
+    public ResponseEntity<ApiErrorResponse> handleSprintNotStarted(SprintNotStartedException exception) {
+        ApiErrorResponse response = new ApiErrorResponse(
+                "SPRINT_NOT_STARTED",
                 exception.getMessage(),
                 HttpStatus.CONFLICT.value()
         );

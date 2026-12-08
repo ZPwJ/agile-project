@@ -317,3 +317,39 @@ Rules:
 - Sprints finished before the event log was introduced have no events and are listed with zeros.
 - A non-existent project returns `404 Not Found` with a `ProblemDetail` whose `detail` is `Project with given ID does not exists` (`PROJECT_DOES_NOT_EXISTS`).
 - Performance (WNF-5.4): the sprints are loaded by a single query with `fetch join` (sprint, issues, issue statuses, comments); the date range is applied in the same query, in the database. It multiplies the result rows (sprint × issue × comment), but there is no N+1 problem. The events of all finished sprints that passed the range are loaded by one more query (`sprint_id in (...)`, index `sprint_issue_event_sprint_idx`), skipped when no sprint is finished. The number of queries does not depend on the number of sprints.
+
+## Project Sprints Summary CSV Export
+
+```text
+GET /api/projects/{id}/sprints/summary.csv
+GET /api/projects/{id}/sprints/summary.csv?from=2026-02-01T00:00:00Z&to=2026-02-28T23:59:59Z
+```
+
+Exports the same sprints, metrics and order as `GET /api/projects/{id}/sprints/summary` (WF-7). The optional `from` and `to` parameters, the date range rule and the validation are the same as in [Project Sprints Summary](#project-sprints-summary).
+
+Response:
+
+- `Content-Type: text/csv;charset=UTF-8`
+- `Content-Disposition: attachment; filename="sprint-summary-project-{id}.csv"`
+
+Columns, in this order:
+
+| Column | Source |
+|---|---|
+| `projectId` | Project ID from the path |
+| `sprintId` | `id` |
+| `name` | `name` |
+| `startDate` | `startDate` |
+| `startedAt` | `startedAt` |
+| `endedAt` | `endedAt` |
+| `completedIssues` | `completedIssues` |
+| `uncompletedIssues` | `uncompletedIssues` |
+| `velocity` | `velocity` |
+
+Format rules:
+
+- The first line is the header; without matching sprints the file contains only the header line.
+- Lines end with CRLF; a cell containing a comma, a quote or a line break is quoted and inner quotes are doubled (RFC 4180).
+- Dates are ISO-8601 with offset, truncated to seconds (e.g. `2026-02-10T09:00:00Z`); a missing date is an empty cell.
+- A text cell starting with `=`, `+`, `-`, `@`, a tab or a carriage return is prefixed with `'`, so spreadsheets do not run it as a formula (CSV injection). Numbers are written as they are.
+- Errors are returned as JSON `ProblemDetail`, also when the client sends `Accept: text/csv`: `400` for `from` later than `to`, `404` for a non-existent project.

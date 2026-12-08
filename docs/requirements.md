@@ -238,7 +238,7 @@ Stan na 2026-12-08. Kolumna „Task” = issue w `ZPwJ/agile-project`.
 | WF-4 | #225, #239 | #237, #257 | 🟡 | jak WF-3 |
 | WF-5 | #241, #336 | #256, #339 | 🟡 | zestawienie zmergowane (#256); zakończone sprinty z event logu jedną kwerendą w #339 (review) |
 | WF-6 | #242 | — | ⬜ | |
-| WF-7 | #243, #244 | #254 | 🟡 | `CsvWriter` z escapowaniem i ochroną przed formula injection zmergowany; endpoint #244 nie zaczęty |
+| WF-7 | #243, #244 | #254, #344 | ✅ | `CsvWriter` z escapowaniem i ochroną przed formula injection (#254); `GET /api/projects/{id}/sprints/summary.csv` z filtrami `from`/`to`, `text/csv` i nazwą pliku (#344) |
 | WNF-1 | #218, #223, #225 | #224, #226, #237 | ✅ | Flyway V1–V3; każda kolejna zmiana modelu = nowa migracja |
 | WNF-2 | #229 | #232 | 🟡 | pilnowane w review (`code-review`) |
 | WNF-3 | #246 | — | ⬜ | JaCoCo generuje raport, brak reguły `check` 75% i opisu wykluczeń |
@@ -263,7 +263,7 @@ Issue nie zamykają się automatycznie (`Closes #x` działa tylko przy merge do 
 - [ ] WF-4 burnup
 - [ ] WF-5 porównanie sprintów
 - [ ] WF-6 filtrowanie
-- [ ] WF-7 eksport CSV
+- [x] WF-7 eksport CSV
 - [ ] dokumentacja API i instrukcja uruchomienia aktualne
 - [ ] wszystkie testy przechodzą
 - [ ] pokrycie ≥ 75% (instruction, JaCoCo)

@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,7 +24,16 @@ public interface SprintRepository extends JpaRepository<Sprint, Integer> {
             left join fetch issue.issueStatus
             left join fetch issue.comments
             where sprint.project.id = :projectId
+              and (:to is null or coalesce(sprint.startedAt, sprint.startDate) <= :to)
+              and (:from is null or sprint.endedAt is null or sprint.endedAt >= :from)
+              and ((:from is null and :to is null) or coalesce(sprint.startedAt, sprint.startDate) is not null)
             order by sprint.startDate asc nulls last, sprint.id asc
             """)
-    List<Sprint> findAllWithIssuesByProjectId(@Param("projectId") Integer projectId);
+    List<Sprint> findAllWithIssuesByProjectIdOverlapping(@Param("projectId") Integer projectId,
+                                                         @Param("from") ZonedDateTime from,
+                                                         @Param("to") ZonedDateTime to);
+
+    default List<Sprint> findAllWithIssuesByProjectId(Integer projectId) {
+        return findAllWithIssuesByProjectIdOverlapping(projectId, null, null);
+    }
 }

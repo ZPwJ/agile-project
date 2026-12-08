@@ -24,6 +24,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 import java.time.ZonedDateTime;
 import java.util.HashSet;
@@ -32,6 +33,11 @@ import java.util.Set;
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithIssueStatus;
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
 import static io.github.student.agile.builder.SprintBuilder.createSprintEntity;
+import static io.github.student.agile.builder.SprintBuilder.createSprintEntityWithPeriod;
+import static io.github.student.agile.config.TestConfiguration.FIXED_NOW;
+import static java.time.ZoneOffset.UTC;
+import static java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.INVALID_DATE_RANGE;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_TESTS;
@@ -56,6 +62,9 @@ class ProjectSprintSummaryRestControllerIntegrationTest {
     private static final int NOT_EXISTING_PROJECT_ID = -1;
     private static final ZonedDateTime EARLIER_START = ZonedDateTime.parse("2026-01-05T09:00:00Z");
     private static final ZonedDateTime LATER_START = ZonedDateTime.parse("2026-01-19T09:00:00Z");
+    private static final ZonedDateTime RANGE_FROM = ZonedDateTime.parse("2026-02-01T00:00:00Z");
+    private static final ZonedDateTime RANGE_TO = ZonedDateTime.parse("2026-02-28T00:00:00Z");
+    private static final ZonedDateTime NO_DATE = null;
 
     @Autowired
     private MockMvc mvc;
@@ -158,6 +167,140 @@ class ProjectSprintSummaryRestControllerIntegrationTest {
         response.andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status", is(404)))
                 .andExpect(jsonPath("$.detail", is(PROJECT_DOES_NOT_EXISTS)));
+    }
+
+    @Test
+    @DisplayName("given sprints before, inside and after the date range, when requesting sprints summary from and to dates, then only the sprint inside the range is returned")
+    void shouldReturnOnlySprintsOverlappingRangeWhenFromAndToAreGiven() throws Exception {
+        Project project = projectRepository.save(createProjectEntity());
+        saveSprintWithPeriod(project, RANGE_FROM.minusDays(20), RANGE_FROM.minusDays(6));
+        Sprint inside = saveSprintWithPeriod(project, RANGE_FROM.plusDays(2), RANGE_FROM.plusDays(16));
+        saveSprintWithPeriod(project, RANGE_TO.plusDays(2), NO_DATE);
+
+        var response = requestSummaryInRange(project.getId(), RANGE_FROM, RANGE_TO);
+
+        response.andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].id", is(inside.getId())));
+    }
+
+    @Test
+    @DisplayName("given sprints ending exactly at from and starting exactly at to, when requesting sprints summary in the range, then both are returned and sprints just outside are not")
+    void shouldReturnSprintsTouchingBoundariesWhenTheyEndAtFromOrStartAtTo() throws Exception {
+        Project project = projectRepository.save(createProjectEntity());
+        saveSprintWithPeriod(project, RANGE_FROM.minusDays(14), RANGE_FROM.minusSeconds(1));
+        Sprint endingAtFrom = saveSprintWithPeriod(project, RANGE_FROM.minusDays(13), RANGE_FROM);
+        Sprint startingAtTo = saveSprintWithPeriod(project, RANGE_TO, NO_DATE);
+        saveSprintWithPeriod(project, RANGE_TO.plusSeconds(1), NO_DATE);
+
+        var response = requestSummaryInRange(project.getId(), RANGE_FROM, RANGE_TO);
+
+        response.andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].id", is(endingAtFrom.getId())))
+                .andExpect(jsonPath("$[1].id", is(startingAtTo.getId())));
+    }
+
+    @Test
+    @DisplayName("given sprint started before the range and not ended, when requesting sprints summary in the range, then the sprint is returned")
+    void shouldReturnOpenEndedSprintWhenItStartedBeforeRange() throws Exception {
+        Project project = projectRepository.save(createProjectEntity());
+        Sprint openEnded = saveSprintWithPeriod(project, RANGE_FROM.minusDays(3), NO_DATE);
+
+        var response = requestSummaryInRange(project.getId(), RANGE_FROM, RANGE_TO);
+
+        response.andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].id", is(openEnded.getId())));
+    }
+
+    @Test
+    @DisplayName("given sprint without any dates, when requesting sprints summary in a date range, then the sprint is not returned")
+    void shouldNotReturnSprintWithoutDatesWhenRangeIsGiven() throws Exception {
+        Project project = projectRepository.save(createProjectEntity());
+        sprintRepository.save(createSprintEntityWithPeriod(project, NO_DATE, NO_DATE, NO_DATE));
+        Sprint inside = saveSprintWithPeriod(project, RANGE_FROM.plusDays(2), RANGE_FROM.plusDays(16));
+
+        var response = requestSummaryInRange(project.getId(), RANGE_FROM, RANGE_TO);
+
+        response.andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].id", is(inside.getId())));
+    }
+
+    @Test
+    @DisplayName("given sprints of two projects inside the date range, when requesting sprints summary of one project in the range, then sprints of the other project are not returned")
+    void shouldNotReturnOtherProjectSprintsWhenFilteringByRange() throws Exception {
+        Project project = projectRepository.save(createProjectEntity());
+        Project anotherProject = projectRepository.save(createProjectEntity());
+        Sprint ownSprint = saveSprintWithPeriod(project, RANGE_FROM.plusDays(2), RANGE_FROM.plusDays(16));
+        saveSprintWithPeriod(anotherProject, RANGE_FROM.plusDays(2), RANGE_FROM.plusDays(16));
+
+        var response = requestSummaryInRange(project.getId(), RANGE_FROM, RANGE_TO);
+
+        response.andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].id", is(ownSprint.getId())));
+    }
+
+    @Test
+    @DisplayName("given sprint finished inside the date range, when requesting sprints summary in the range, then the sprint keeps metrics from the moment of finishing")
+    void shouldKeepMetricsFromMomentOfFinishingWhenFinishedSprintIsInsideRange() throws Exception {
+        Project project = projectRepository.save(createProjectEntity());
+        Sprint sprint = givenSprintFinishedWithOneDoneAndOneUnfinishedIssue(project);
+        ZonedDateTime finishedAt = FIXED_NOW.atZone(UTC);
+
+        var response = requestSummaryInRange(project.getId(), finishedAt.minusDays(1), finishedAt.plusDays(1));
+
+        response.andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].id", is(sprint.getId())))
+                .andExpect(jsonPath("$[0].completedIssues", is(1)))
+                .andExpect(jsonPath("$[0].uncompletedIssues", is(1)))
+                .andExpect(jsonPath("$[0].velocity", is(13)));
+    }
+
+    @Test
+    @DisplayName("given no project with given id, when requesting sprints summary in a valid date range, then 404 with readable error is returned")
+    void shouldReturnNotFoundWhenProjectDoesNotExistAndRangeIsValid() throws Exception {
+
+        var response = requestSummaryInRange(NOT_EXISTING_PROJECT_ID, RANGE_FROM, RANGE_TO);
+
+        response.andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status", is(404)))
+                .andExpect(jsonPath("$.detail", is(PROJECT_DOES_NOT_EXISTS)));
+    }
+
+    @Test
+    @DisplayName("given from date later than to date, when requesting sprints summary, then 400 with readable error is returned")
+    void shouldReturnBadRequestWithErrorMessageWhenFromIsLaterThanTo() throws Exception {
+        Project project = projectRepository.save(createProjectEntity());
+
+        var response = requestSummaryInRange(project.getId(), RANGE_TO, RANGE_FROM);
+
+        response.andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(jsonPath("$.detail", is(INVALID_DATE_RANGE)));
+    }
+
+    @Test
+    @DisplayName("given no project with given id and from date later than to date, when requesting sprints summary, then 400 is returned before checking the project")
+    void shouldReturnBadRequestWhenFromIsLaterThanToAndProjectDoesNotExist() throws Exception {
+
+        var response = requestSummaryInRange(NOT_EXISTING_PROJECT_ID, RANGE_TO, RANGE_FROM);
+
+        response.andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail", is(INVALID_DATE_RANGE)));
+    }
+
+    private ResultActions requestSummaryInRange(Integer projectId, ZonedDateTime from, ZonedDateTime to) throws Exception {
+        return mvc.perform(get(PROJECT_SPRINTS_SUMMARY_URL, projectId)
+                .param("from", from.format(ISO_OFFSET_DATE_TIME))
+                .param("to", to.format(ISO_OFFSET_DATE_TIME)));
+    }
+
+    private Sprint saveSprintWithPeriod(Project project, ZonedDateTime startedAt, ZonedDateTime endedAt) {
+        return sprintRepository.save(createSprintEntityWithPeriod(project, startedAt, startedAt, endedAt));
     }
 
     private Sprint saveActiveSprint(Project project, ZonedDateTime startDate) {

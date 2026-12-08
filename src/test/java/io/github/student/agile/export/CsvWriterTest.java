@@ -3,10 +3,14 @@ package io.github.student.agile.export;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.util.Arrays;
 import java.util.List;
 
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.CSV_ROW_SIZE_MISMATCH;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 class CsvWriterTest {
 
@@ -132,5 +136,60 @@ class CsvWriterTest {
         String csv = csvWriter.write(HEADERS, rows);
 
         assertThat(csv).isEqualTo("Name,Points\r\nScope change,-3\r\n");
+    }
+
+    @Test
+    @DisplayName("given a text cell with formula prefix and a comma, when writing csv, then neutralizes the formula and quotes the whole cell")
+    void shouldQuoteNeutralizedFormulaWhenFormulaContainsComma() {
+        List<List<Object>> rows = List.of(List.of("=1,2", 8));
+
+        String csv = csvWriter.write(HEADERS, rows);
+
+        assertThat(csv).isEqualTo("Name,Points\r\n\"'=1,2\",8\r\n");
+    }
+
+    @Test
+    @DisplayName("given a header starting with formula prefix, when writing csv, then prefixes the header with an apostrophe")
+    void shouldNeutralizeFormulaWhenHeaderStartsWithFormulaPrefix() {
+        List<String> headers = List.of("=Name", "Points");
+
+        String csv = csvWriter.write(headers, List.of());
+
+        assertThat(csv).isEqualTo("'=Name,Points\r\n");
+    }
+
+    @Test
+    @DisplayName("given a date time cell with fraction of second, when writing csv, then writes ISO offset date time truncated to seconds")
+    void shouldWriteIsoOffsetDateTimeTruncatedToSecondsWhenCellIsZonedDateTime() {
+        ZonedDateTime closedAt = ZonedDateTime.of(2026, 12, 2, 10, 15, 30, 123_000_000, ZoneOffset.ofHours(1));
+        List<List<Object>> rows = List.of(List.of("Login form", closedAt));
+
+        String csv = csvWriter.write(HEADERS, rows);
+
+        assertThat(csv).isEqualTo("Name,Points\r\nLogin form,2026-12-02T10:15:30+01:00\r\n");
+    }
+
+    @Test
+    @DisplayName("given a row with fewer cells than headers, when writing csv, then throws exception about row size mismatch")
+    void shouldThrowExceptionWhenRowHasFewerCellsThanHeaders() {
+        List<List<Object>> rows = List.of(List.of("Login form"));
+
+        Throwable thrown = catchThrowable(() -> csvWriter.write(HEADERS, rows));
+
+        assertThat(thrown)
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(CSV_ROW_SIZE_MISMATCH);
+    }
+
+    @Test
+    @DisplayName("given a row with more cells than headers, when writing csv, then throws exception about row size mismatch")
+    void shouldThrowExceptionWhenRowHasMoreCellsThanHeaders() {
+        List<List<Object>> rows = List.of(List.of("Login form", 5, "extra"));
+
+        Throwable thrown = catchThrowable(() -> csvWriter.write(HEADERS, rows));
+
+        assertThat(thrown)
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(CSV_ROW_SIZE_MISMATCH);
     }
 }

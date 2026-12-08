@@ -201,6 +201,77 @@ docker compose -f compose.yaml down -v
 docker compose -f compose.yaml up --build
 ```
 
+## Sprint Charts (Burndown / Burnup)
+
+Data for drawing burndown and burnup charts of a sprint (WF-3, WF-4). The backend returns data points only; it does not render charts.
+
+| Endpoint | Returns |
+|---|---|
+| `GET /api/sprints/{id}/burndown` | Remaining work per sprint day |
+| `GET /api/sprints/{id}/burnup` | Cumulative completed work and total scope per sprint day |
+
+Example burndown response:
+
+```json
+{
+  "sprintId": 7,
+  "unit": "STORY_POINTS",
+  "historyAvailable": true,
+  "points": [
+    { "date": "2026-01-01", "remaining": 8 },
+    { "date": "2026-01-02", "remaining": 6 },
+    { "date": "2026-01-03", "remaining": 3 }
+  ]
+}
+```
+
+Example burnup response (same sprint):
+
+```json
+{
+  "sprintId": 7,
+  "unit": "STORY_POINTS",
+  "historyAvailable": true,
+  "points": [
+    { "date": "2026-01-01", "completed": 0, "totalScope": 8 },
+    { "date": "2026-01-02", "completed": 5, "totalScope": 11 },
+    { "date": "2026-01-03", "completed": 8, "totalScope": 11 }
+  ]
+}
+```
+
+### Calculation rules
+
+The charts are calculated from the sprint issue event log (`sprint_issue_event`), not from the current state of issues, so they show what really happened during the sprint.
+
+| Event | Effect from the day it occurred |
+|---|---|
+| `SCOPE_AT_START` | The issue is part of the initial scope |
+| `ADDED` | The issue joins the scope (scope grows) |
+| `REMOVED` | The issue leaves the scope; if it was completed, its points also leave the completed work |
+| `COMPLETED` | The issue's points count as completed work |
+
+- **Days:** one point per day, from the day of the actual start (`started_at`) to the day of the actual end (`ended_at`), or to today for an active sprint. Days are calendar days in **UTC**. Each point describes the state at the **end** of that day. Points are always in chronological order.
+- **Unit:** story points (`Issue.estimation`). An issue without estimation counts as **0 points**; it never causes an error.
+- **Points of an issue** are its estimation at the moment it entered the sprint (`SCOPE_AT_START` / `ADDED`), so changing the estimation later does not rewrite the chart.
+- **Completed** = sum of points of issues in the scope that reached `DONE`. `DONE` is the only final status and an issue cannot leave it.
+- **Total scope** = sum of points of all issues in the scope on that day.
+- **Remaining** = total scope − completed, never negative.
+- **Issues of other sprints** are never included: events are always read by sprint id.
+
+### Missing data
+
+| Situation | Response |
+|---|---|
+| Sprint does not exist | `404` with a readable error body (`ProblemDetail`: `status`, `detail`) from the global error handler |
+| Sprint not started yet | `200` with an empty `points` list |
+| Sprint started before the event log existed (no `SCOPE_AT_START` events) | `200` with `"historyAvailable": false`. The initial scope of such a sprint is unknown, so the points contain only events recorded later (or zeros when there are none) and are **not** a reconstruction of the real history. This also covers a sprint that was already active when the event log was introduced: it has `ADDED` / `COMPLETED` events, but no initial scope |
+| Sprint without estimated issues | `200` with all values equal to `0` |
+
+`historyAvailable` is `true` only when the sprint has at least one `SCOPE_AT_START` event. Every sprint started after the event log was introduced has one, because an empty sprint cannot be started.
+
+All events of a sprint are loaded with a single query (`findAllBySprintIdOrderByOccurredAtAscIdAsc`), regardless of the number of issues.
+
 ## Project Sprints Summary
 
 ```text

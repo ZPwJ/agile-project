@@ -248,7 +248,7 @@ Stan na 2026-12-08. Kolumna „Task” = issue w `ZPwJ/agile-project`.
 | WNF-7 | #245, #247, #248 | #251 | 🟡 | README ma uruchomienie; dokumentacja API analityki w #248 |
 | GH-1, GH-2 | #245 | #251 | 🟡 | tablica Project 13, etykiety WF/WNF |
 | GH-3, GH-4 | — | — | 🟡 | trzymane przez hooki i branch protection |
-| GH-5 | #249 | — | 🟡 | na bazie: piotr, czarek, kacper (#256); bartek (#254), ale GitHub przypisuje jego commity kontu `Lares121`, do wyjaśnienia; michal dopiero po merge #257 |
+| GH-5 | #249 | — | 🟡 | na bazie: piotr, czarek, kacper (#256); bartek (#254, konto `Lares121`); michal dopiero po merge #257 |
 | GH-6, GH-7 | — | — | 🟡 | ciągłe |
 | ODD-1…ODD-5 | #249 | — | ⬜ | końcowy PR, bundle, Moodle |
 | DOC-1…DOC-7 | #248 | — | ⬜ | |

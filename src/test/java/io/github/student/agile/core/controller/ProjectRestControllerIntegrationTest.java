@@ -1,7 +1,7 @@
 package io.github.student.agile.core.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.student.agile.config.TestConfiguration;
+import io.github.student.agile.common.config.TestConfiguration;
 import io.github.student.agile.core.domain.Backlog;
 import io.github.student.agile.core.domain.Project;
 import io.github.student.agile.core.dto.ProjectDTO;

@@ -1,6 +1,6 @@
 package io.github.student.agile.integration;
 
-import io.github.student.agile.config.TestConfiguration;
+import io.github.student.agile.common.config.TestConfiguration;
 import io.github.student.agile.core.domain.Issue;
 import io.github.student.agile.core.domain.Project;
 import io.github.student.agile.core.domain.Sprint;

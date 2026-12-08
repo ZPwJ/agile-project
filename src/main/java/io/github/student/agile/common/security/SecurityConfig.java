@@ -1,4 +1,4 @@
-package io.github.student.agile.security;
+package io.github.student.agile.common.security;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;

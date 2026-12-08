@@ -1,4 +1,4 @@
-package io.github.student.agile.config;
+package io.github.student.agile.common.config;
 
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.domain.EntityScan;

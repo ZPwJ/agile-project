@@ -1,4 +1,4 @@
-package io.github.student.agile.config;
+package io.github.student.agile.common.config;
 
 import io.github.student.agile.core.service.UserService;
 import lombok.RequiredArgsConstructor;

@@ -1,7 +1,7 @@
 package io.github.student.agile.core.service;
 
 import io.github.student.agile.core.builder.IssueBuilder;
-import io.github.student.agile.config.TestConfiguration;
+import io.github.student.agile.common.config.TestConfiguration;
 import io.github.student.agile.core.domain.Comment;
 import io.github.student.agile.core.domain.Issue;
 import io.github.student.agile.core.dto.CommentDTO;
@@ -25,9 +25,9 @@ import static io.github.student.agile.core.builder.CommentBuilder.createDefaultC
 import static io.github.student.agile.core.builder.UserBuilder.CURRENT_USER_UUID;
 import static io.github.student.agile.core.builder.UserBuilder.createCurrentLoggedInUser;
 import static io.github.student.agile.core.builder.UserBuilder.prepareAnotherUserMock;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.COMMENT_DOES_NOT_EXISTS;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.FORBIDDEN_COMMENT_ACCESS;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
+import static io.github.student.agile.common.exception.ExceptionMessages.COMMENT_DOES_NOT_EXISTS;
+import static io.github.student.agile.common.exception.ExceptionMessages.FORBIDDEN_COMMENT_ACCESS;
+import static io.github.student.agile.common.exception.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;

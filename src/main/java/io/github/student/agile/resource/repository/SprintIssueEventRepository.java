@@ -17,5 +17,7 @@ public interface SprintIssueEventRepository extends JpaRepository<SprintIssueEve
 
     List<SprintIssueEvent> findAllBySprintIdOrderByOccurredAtAscIdAsc(Integer sprintId);
 
+    List<SprintIssueEvent> findAllBySprintIdInOrderByOccurredAtAscIdAsc(Collection<Integer> sprintIds);
+
     long countBySprintIdAndType(Integer sprintId, SprintIssueEventType type);
 }

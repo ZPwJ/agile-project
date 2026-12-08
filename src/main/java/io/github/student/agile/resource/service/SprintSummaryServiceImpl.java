@@ -2,6 +2,7 @@ package io.github.student.agile.resource.service;
 
 import io.github.student.agile.exception.definition.ProjectNotFoundException;
 import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.resource.domain.SprintMetrics;
 import io.github.student.agile.resource.dto.SprintSummaryDTO;
 import io.github.student.agile.resource.mapper.SprintSummaryDTOMapper;
 import io.github.student.agile.resource.repository.ProjectRepository;
@@ -11,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Map;
 
 @Service
 @Transactional
@@ -27,12 +29,10 @@ public class SprintSummaryServiceImpl implements SprintSummaryService {
         if (!projectRepository.existsById(projectID)) {
             throw new ProjectNotFoundException();
         }
-        return sprintRepository.findAllWithIssuesByProjectId(projectID).stream()
-                .map(this::summarize)
+        List<Sprint> sprints = sprintRepository.findAllWithIssuesByProjectId(projectID);
+        Map<Integer, SprintMetrics> metricsBySprintId = sprintMetricsService.calculateAll(sprints);
+        return sprints.stream()
+                .map(sprint -> sprintSummaryDTOMapper.map(sprint, metricsBySprintId.get(sprint.getId())))
                 .toList();
-    }
-
-    private SprintSummaryDTO summarize(Sprint sprint) {
-        return sprintSummaryDTOMapper.map(sprint, sprintMetricsService.calculate(sprint.getSprintIssues()));
     }
 }

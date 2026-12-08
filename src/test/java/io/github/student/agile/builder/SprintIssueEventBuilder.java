@@ -16,12 +16,22 @@ public class SprintIssueEventBuilder {
 
     public static SprintIssueEvent createSprintIssueEvent(Integer sprintId, Integer issueId, SprintIssueEventType type,
                                                           Integer estimation) {
+        return createSprintIssueEvent(sprintId, issueId, type, estimation, EVENT_OCCURRED_AT);
+    }
+
+    public static SprintIssueEvent createSprintIssueEventAt(Integer sprintId, Integer issueId, SprintIssueEventType type,
+                                                            ZonedDateTime occurredAt) {
+        return createSprintIssueEvent(sprintId, issueId, type, EVENT_ESTIMATION, occurredAt);
+    }
+
+    private static SprintIssueEvent createSprintIssueEvent(Integer sprintId, Integer issueId, SprintIssueEventType type,
+                                                           Integer estimation, ZonedDateTime occurredAt) {
         return SprintIssueEvent.builder()
                 .sprintId(sprintId)
                 .issueId(issueId)
                 .type(type)
                 .estimation(estimation)
-                .occurredAt(EVENT_OCCURRED_AT)
+                .occurredAt(occurredAt)
                 .build();
     }
 }

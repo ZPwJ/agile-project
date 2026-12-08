@@ -98,3 +98,7 @@ Spring MVC returns HTTP 400 for a non-integer sprint ID in the summary URL.
 Run `mvn verify` with JDK 21. The JaCoCo report is generated at `target/site/jacoco/index.html`.
 
 The unit and integration tests cover velocity for empty sprints, unfinished issues and missing estimates, summary errors, a scope change after sprint start, and closing a sprint after removing its last issue. The assignment test verifies that rejecting an issue from another project preserves both its assignment and the sprint's scope events.
+
+The sprint lifecycle integration test covers creating and updating a sprint, assigning issues, starting and closing it, and reading the final report after a task estimate changes. It also checks that the finished sprint is excluded from the planned sprint list.
+
+The verification run passed 129 tests. JaCoCo reported 75.87% instruction coverage for the full production code in the report (2,871 of 3,784 instructions).

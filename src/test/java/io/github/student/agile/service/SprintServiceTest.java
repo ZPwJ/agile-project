@@ -234,6 +234,49 @@ public class SprintServiceTest {
     }
 
     @Test
+    void updateSprintRejectsUnknownProject() {
+        SprintDTO update = createSprint(Integer.MAX_VALUE);
+
+        RuntimeException exception = assertThrows(RuntimeException.class, () -> sprintService.updateSprint(update));
+
+        assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
+    }
+
+    @Test
+    void updateSprintRejectsUnknownSprint() {
+        SprintDTO update = createSprint(defaultScrumProject.getId());
+        update.setId(Integer.MAX_VALUE);
+
+        RuntimeException exception = assertThrows(RuntimeException.class, () -> sprintService.updateSprint(update));
+
+        assertEquals(SPRINT_DOES_NOT_EXISTS, exception.getMessage());
+    }
+
+    @Test
+    void updateSprintRejectsDuplicateNameAndPreservesExistingSprint() {
+        SprintDTO first = createSprint(defaultScrumProject.getId());
+        first.setName("First sprint");
+        SprintDTO existing = sprintService.createSprint(first);
+        SprintDTO second = createSprint(defaultScrumProject.getId());
+        second.setName("Second sprint");
+        sprintService.createSprint(second);
+
+        existing.setName(second.getName());
+        RuntimeException exception = assertThrows(RuntimeException.class, () -> sprintService.updateSprint(existing));
+
+        assertEquals(SPRINT_NAME_NOT_UNIQUE, exception.getMessage());
+        assertEquals("First sprint", sprintRepository.findById(existing.getId()).orElseThrow().getName());
+    }
+
+    @Test
+    void getAllNonActivatedSprintsRejectsUnknownProject() {
+        RuntimeException exception = assertThrows(RuntimeException.class,
+                () -> sprintService.getAllNonActivatedSprints(Integer.MAX_VALUE));
+
+        assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
+    }
+
+    @Test
     public void addIssueToSprint_happyPathTest() {
 
         //given

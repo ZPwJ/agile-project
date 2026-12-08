@@ -312,3 +312,57 @@ Rules:
 
 - Sprint not started (no `startDate`) → empty `points`. Unknown sprint → `404`, non-numeric id → `400`.
 
+
+### Sprint comparison
+
+`GET /api/analytics/projects/{projectId}/sprint-comparison?from=YYYY-MM-DD&to=YYYY-MM-DD` returns a chronological comparison of sprints in a project:
+
+~~~json
+{
+  "projectId": 1,
+  "totalVelocity": 34,
+  "averageVelocity": 17.0,
+  "sprints": [
+    {
+      "sprintId": 7,
+      "sprintName": "Sprint 3",
+      "startDate": "2026-11-17T09:00:00+01:00",
+      "endDate": "2026-12-01T16:30:00+01:00",
+      "closedAt": "2026-12-01T16:30:00+01:00",
+      "active": false,
+      "isDone": true,
+      "initialIssueCount": 5,
+      "doneCount": 4,
+      "notDoneCount": 1,
+      "totalIssues": 5,
+      "velocity": 21,
+      "remainingEstimation": 3,
+      "completionRate": 80.0
+    }
+  ]
+}
+~~~
+
+| Field | Meaning |
+|---|---|
+| `sprints` | project sprints sorted chronologically by `startDate` (sprints without `startDate` last) |
+| `totalVelocity` | sum of `velocity` across all returned sprints |
+| `averageVelocity` | mean `velocity` across returned sprints (`0.0` when `sprints` is empty) |
+| `totalIssues` | `doneCount + notDoneCount` for a given sprint |
+| `completionRate` | `(doneCount / totalIssues) * 100` (`0.0` when `totalIssues == 0`) |
+
+Rules:
+
+- **Date filtering (`from`, `to`):** both parameters are optional ISO dates (`YYYY-MM-DD`). When at least one filter is provided, sprints without `startDate` are excluded and only sprints whose `startDate` falls within `[from, to]` (inclusive) are returned.
+- Unknown project → `404`, `from > to` or invalid date format → `400`.
+
+### CSV export
+
+- `GET /api/analytics/sprints/{sprintId}/report/export?format=csv` downloads a CSV report for a single sprint (`Content-Type: text/csv;charset=UTF-8`, `Content-Disposition: attachment; filename="sprint-{sprintId}-report.csv"`).
+- `GET /api/analytics/projects/{projectId}/sprint-comparison/export?from=YYYY-MM-DD&to=YYYY-MM-DD&format=csv` downloads a CSV table comparing sprints in a project (`Content-Disposition: attachment; filename="project-{projectId}-sprint-comparison.csv"`).
+
+Rules:
+
+- `format` defaults to `csv`; any other value returns `400`.
+- Values containing commas, quotes, or newlines are escaped according to RFC 4180.
+- Unknown sprint / project → `404`, `from > to` → `400`.

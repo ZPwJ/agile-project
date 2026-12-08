@@ -252,14 +252,15 @@ public class SprintServiceImpl implements SprintService {
             issue.setSprint(null);
             issue.setIssueStatus(issueStatusRepository.findById(TO_DO.getStatusID()).orElseThrow());
             issueRepository.save(issue);
-            issueHistoryService.recordSnapshot(issue);
+            issueHistoryService.recordSnapshot(issue, closedAt);
         });
 
         updated.setSprintIssues(new HashSet<>(doneIssues));
         updated.setActive(FALSE);
         updated.setIsDone(TRUE);
+        updated.setClosedAt(closedAt);
         if (isNull(updated.getEndDate())) {
-            updated.setEndDate(ZonedDateTime.now());
+            updated.setEndDate(closedAt);
         }
         sprintRepository.save(updated);
     }

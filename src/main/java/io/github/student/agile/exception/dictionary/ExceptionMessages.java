@@ -26,4 +26,5 @@ public interface ExceptionMessages {
     String FORBIDDEN_COMMENT_ACCESS = "It is not allowed to modify or delete comment of another user";
     String USERS_NUMBER_EXCEEDED = "The maximum number of users has been exceeded";
     String RULE_DOES_NOT_EXISTS = "Rule with given ID does not exists";
+    String SPRINT_END_DATE_BEFORE_START_DATE = "The end sprint date cannot be before the start date";
 }

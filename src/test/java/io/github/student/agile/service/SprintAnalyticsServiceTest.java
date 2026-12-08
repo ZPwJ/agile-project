@@ -1,6 +1,7 @@
 package io.github.student.agile.service;
 
 import io.github.student.agile.config.TestConfiguration;
+import io.github.student.agile.exception.definition.BusinessRuleException;
 import io.github.student.agile.exception.definition.ResourceNotFoundException;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.IssueHistory;
@@ -8,6 +9,7 @@ import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.dto.BurndownDTO;
 import io.github.student.agile.resource.dto.BurnupDTO;
+import io.github.student.agile.resource.dto.SprintComparisonDTO;
 import io.github.student.agile.resource.dto.SprintReportDTO;
 import io.github.student.agile.resource.repository.IssueHistoryRepository;
 import io.github.student.agile.resource.repository.IssueRepository;
@@ -561,5 +563,158 @@ class SprintAnalyticsServiceTest {
     @Test
     void burnup_notExistingSprint_throws() {
         assertThrows(ResourceNotFoundException.class, () -> sprintAnalyticsService.getSprintBurnup(-1));
+    }
+
+    // --- sprint comparison & date filtering ---
+
+    @Test
+    void compareProjectSprints_returnsChronologicalSprintsAndAggregates() {
+        Project project = newProject();
+        ZonedDateTime base = ZonedDateTime.now().minusDays(20).withHour(10).withMinute(0).withSecond(0).withNano(0);
+
+        Sprint s1 = createSprintEntity(project, Boolean.FALSE);
+        s1.setName("Sprint 1");
+        s1.setStartDate(base);
+        s1.setEndDate(base.plusDays(7));
+        s1.setClosedAt(base.plusDays(7));
+        s1.setIsDone(Boolean.TRUE);
+        s1 = sprintRepository.save(s1);
+
+        Issue s1Done = createIssueEntityWithSprint(s1);
+        s1Done.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
+        s1Done.setEstimation(8);
+        issueRepository.save(s1Done);
+
+        Issue s1Todo = createIssueEntityWithSprint(s1);
+        s1Todo.setIssueStatus(issueStatusRepository.findById(TO_DO.getStatusID()).orElseThrow());
+        s1Todo.setEstimation(2);
+        issueRepository.save(s1Todo);
+
+        Sprint s2 = createSprintEntity(project, Boolean.TRUE);
+        s2.setName("Sprint 2");
+        s2.setStartDate(base.plusDays(8));
+        s2.setEndDate(base.plusDays(15));
+        s2 = sprintRepository.save(s2);
+
+        Issue s2Done = createIssueEntityWithSprint(s2);
+        s2Done.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
+        s2Done.setEstimation(4);
+        issueRepository.save(s2Done);
+
+        SprintComparisonDTO comparison = sprintAnalyticsService.compareProjectSprints(project.getId(), null, null);
+
+        assertEquals(project.getId(), comparison.getProjectId());
+        assertEquals(2, comparison.getSprintCount());
+        assertEquals(12, comparison.getTotalVelocity());
+        assertEquals(6.0, comparison.getAverageVelocity());
+        assertEquals("Sprint 1", comparison.getSprints().get(0).getSprintName());
+        assertEquals(50.0, comparison.getSprints().get(0).getCompletionRate());
+        assertEquals("Sprint 2", comparison.getSprints().get(1).getSprintName());
+        assertEquals(100.0, comparison.getSprints().get(1).getCompletionRate());
+    }
+
+    @Test
+    void compareProjectSprints_emptyProject_returnsZeros() {
+        Project emptyProject = newProject();
+
+        SprintComparisonDTO comparison = sprintAnalyticsService.compareProjectSprints(emptyProject.getId(), null, null);
+
+        assertEquals(0, comparison.getSprintCount());
+        assertEquals(0, comparison.getTotalVelocity());
+        assertEquals(0.0, comparison.getAverageVelocity());
+        assertTrue(comparison.getSprints().isEmpty());
+    }
+
+    @Test
+    void compareProjectSprints_filtersByDateRangeInclusive() {
+        Project project = newProject();
+        ZonedDateTime base = ZonedDateTime.of(2026, 5, 1, 10, 0, 0, 0, ZonedDateTime.now().getZone());
+
+        Sprint early = createSprintEntity(project, Boolean.FALSE);
+        early.setName("Early");
+        early.setStartDate(base);
+        early.setEndDate(base.plusDays(5));
+        sprintRepository.save(early);
+
+        Sprint middle = createSprintEntity(project, Boolean.FALSE);
+        middle.setName("Middle");
+        middle.setStartDate(base.plusDays(10));
+        middle.setEndDate(base.plusDays(15));
+        sprintRepository.save(middle);
+
+        Sprint late = createSprintEntity(project, Boolean.FALSE);
+        late.setName("Late");
+        late.setStartDate(base.plusDays(25));
+        late.setEndDate(base.plusDays(30));
+        sprintRepository.save(late);
+
+        Sprint unscheduled = createSprintEntity(project, Boolean.FALSE);
+        unscheduled.setName("Unscheduled");
+        unscheduled.setStartDate(null);
+        sprintRepository.save(unscheduled);
+
+        SprintComparisonDTO filtered = sprintAnalyticsService.compareProjectSprints(
+                project.getId(),
+                LocalDate.of(2026, 5, 8),
+                LocalDate.of(2026, 5, 20)
+        );
+
+        assertEquals(1, filtered.getSprintCount());
+        assertEquals("Middle", filtered.getSprints().get(0).getSprintName());
+    }
+
+    @Test
+    void compareProjectSprints_fromAfterTo_throwsBusinessRuleException() {
+        Project project = newProject();
+        LocalDate from = LocalDate.of(2026, 6, 10);
+        LocalDate to = LocalDate.of(2026, 6, 1);
+
+        assertThrows(BusinessRuleException.class,
+                () -> sprintAnalyticsService.compareProjectSprints(project.getId(), from, to));
+    }
+
+    @Test
+    void compareProjectSprints_unknownProject_throwsResourceNotFound() {
+        assertThrows(ResourceNotFoundException.class,
+                () -> sprintAnalyticsService.compareProjectSprints(-1, null, null));
+    }
+
+    // --- CSV export ---
+
+    @Test
+    void exportSprintReportCsv_returnsHeaderAndEscapedValues() {
+        sprint.setName("Sprint \"Alpha\", Q2");
+        sprintRepository.save(sprint);
+        issue(DONE.getStatusID(), 5);
+        issue(TO_DO.getStatusID(), 3);
+
+        String csv = sprintAnalyticsService.exportSprintReportCsv(sprint.getId());
+        String[] lines = csv.split("\n");
+
+        assertEquals(2, lines.length);
+        assertEquals("sprintId,sprintName,projectId,startDate,endDate,initialIssueCount,doneCount,notDoneCount,velocity,remainingEstimation", lines[0]);
+        assertTrue(lines[1].contains("\"Sprint \"\"Alpha\"\", Q2\""));
+        assertTrue(lines[1].endsWith(",2,1,1,5,3"));
+    }
+
+    @Test
+    void exportProjectSprintsComparisonCsv_returnsHeaderAndRows() {
+        Project project = newProject();
+        Sprint s = createSprintEntity(project, Boolean.TRUE);
+        s.setName("Sprint CSV");
+        s = sprintRepository.save(s);
+
+        Issue done = createIssueEntityWithSprint(s);
+        done.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
+        done.setEstimation(7);
+        issueRepository.save(done);
+
+        String csv = sprintAnalyticsService.exportProjectSprintsComparisonCsv(project.getId(), null, null);
+        String[] lines = csv.split("\n");
+
+        assertEquals(2, lines.length);
+        assertTrue(lines[0].startsWith("sprintId,sprintName,startDate,endDate,closedAt,active,isDone,"));
+        assertTrue(lines[1].contains("Sprint CSV"));
+        assertTrue(lines[1].endsWith(",1,1,0,7,0,100.00"));
     }
 }

@@ -37,8 +37,7 @@ public class SprintBurnupServiceImpl implements SprintBurnupService {
     @Override
     public SprintBurnupDTO getSprintBurnup(Integer sprintId) {
 
-        SprintAnalyticsData data = sprintAnalyticsDataProvider.getSprintAnalyticsData(sprintId);
-
+        SprintAnalyticsData data = onlyOwnScopeEvents(sprintAnalyticsDataProvider.getSprintAnalyticsData(sprintId));
         boolean scopeHistoryAvailable = !data.scopeEvents().isEmpty();
         Map<Integer, ZonedDateTime> scopeEntryTimes = scopeEntryTimes(data.scopeEvents());
         List<ZonedDateTime> timeline = buildTimeline(data);
@@ -58,6 +57,15 @@ public class SprintBurnupServiceImpl implements SprintBurnupService {
                 .scopeHistoryAvailable(scopeHistoryAvailable)
                 .points(points)
                 .build();
+    }
+
+    private SprintAnalyticsData onlyOwnScopeEvents(SprintAnalyticsData data) {
+
+        Integer sprintId = data.sprint().getId();
+        List<SprintScopeEvent> ownEvents = data.scopeEvents().stream()
+                .filter(event -> sprintId.equals(event.getSprintId()))
+                .toList();
+        return new SprintAnalyticsData(data.sprint(), data.issues(), ownEvents);
     }
 
     private List<ZonedDateTime> buildTimeline(SprintAnalyticsData data) {

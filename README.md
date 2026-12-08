@@ -216,12 +216,14 @@ Returns the project's sprints from the oldest: sorted by `startDate` ascending, 
 | `startDate` | **Planned** start of the sprint |
 | `startedAt` | Actual start; `null` if the sprint has not started yet |
 | `endedAt` | Actual end; `null` if the sprint has not ended |
-| `completedIssues` | Number of issues with status `DONE` |
-| `uncompletedIssues` | Number of remaining issues |
-| `velocity` | Sum of story points of issues with status `DONE`; an issue without an estimation counts as 0 points |
+| `completedIssues` | Active and planned sprints: number of issues currently with status `DONE`. Finished sprints: number of issues completed when the sprint was finished |
+| `uncompletedIssues` | Number of remaining issues; for finished sprints, issues still unfinished when the sprint was finished |
+| `velocity` | Sum of story points of completed issues; an issue without an estimation counts as 0 points |
 
 Rules:
 
 - A sprint without issues is still listed, with zeros in `completedIssues`, `uncompletedIssues` and `velocity`.
+- A finished sprint (`isDone = true`, set by `stopSprint` together with `endedAt`) is calculated from the sprint event log (`sprint_issue_event`), the same way as `GET /api/sprints/{id}/report`: the last event of each issue counts, `REMOVED` issues are skipped, `COMPLETED` issues are completed and story points come from the event's `estimation`. This is needed because `stopSprint` detaches the issues from the sprint.
+- Sprints finished before the event log was introduced have no events and are listed with zeros.
 - A non-existent project returns `404 Not Found` with a `ProblemDetail` whose `detail` is `Project with given ID does not exists` (`PROJECT_DOES_NOT_EXISTS`).
-- Performance (WNF-5.4): the data is loaded by a single query with `fetch join` (sprint, issues, issue statuses, comments). It multiplies the result rows (sprint × issue × comment), but there is no N+1 problem.
+- Performance (WNF-5.4): the sprints are loaded by a single query with `fetch join` (sprint, issues, issue statuses, comments). It multiplies the result rows (sprint × issue × comment), but there is no N+1 problem. The events of all finished sprints are loaded by one more query (`sprint_id in (...)`, index `sprint_issue_event_sprint_idx`), skipped when no sprint is finished. The number of queries does not depend on the number of sprints.

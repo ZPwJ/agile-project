@@ -193,7 +193,7 @@ public class SprintBurndownServiceImpl implements SprintBurndownService {
         return BurndownPointDTO.builder()
                 .date(date)
                 .type(type)
-                .remainingWork(remainingWork)
+                .remainingWork(Math.max(0, remainingWork))
                 .build();
     }
 }

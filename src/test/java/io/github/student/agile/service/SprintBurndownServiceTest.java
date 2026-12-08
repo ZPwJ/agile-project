@@ -287,6 +287,30 @@ class SprintBurndownServiceTest {
     }
 
     @Test
+    void remainingWorkIsNeverNegative() {
+        SprintBurndownDTO result = burndown(
+                List.of(
+                        issue(1, 2, false, null),
+                        issue(2, -5, false, null)),
+                List.of(
+                        scopeEvent(1, START, 2, SPRINT_START),
+                        scopeEvent(2, START, -5, SPRINT_START)));
+
+        assertEquals(List.of(0, 0, 0, 0), remainingWork(result));
+    }
+
+    @Test
+    void remainingWorkIsNeverNegativeWithoutScopeHistory() {
+        SprintBurndownDTO result = burndown(
+                List.of(
+                        issue(1, 2, false, null),
+                        issue(2, -5, false, null)),
+                List.of());
+
+        assertEquals(List.of(0, 0), remainingWork(result));
+    }
+
+    @Test
     void returnsOnlyStartPointWhenSprintEndsBeforeItStarts() {
         sprint.setActive(false);
         sprint.setIsDone(true);

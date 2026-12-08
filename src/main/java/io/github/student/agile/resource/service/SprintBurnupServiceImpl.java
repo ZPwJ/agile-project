@@ -30,6 +30,7 @@ public class SprintBurnupServiceImpl implements SprintBurnupService {
 
         SprintAnalyticsData data = sprintAnalyticsDataProvider.getSprintAnalyticsData(sprintId);
 
+        boolean scopeHistoryAvailable = !data.scopeEvents().isEmpty();
         List<ZonedDateTime> timeline = buildTimeline(data);
         ZonedDateTime sprintEnd = timeline.isEmpty() ? null : timeline.getLast();
 
@@ -37,12 +38,14 @@ public class SprintBurnupServiceImpl implements SprintBurnupService {
                 .map(moment -> BurnupPointDTO.builder()
                         .timestamp(moment)
                         .completedWork(completedWorkAt(data.issues(), moment, sprintEnd))
+                        .totalScope(totalScopeAt(data, scopeHistoryAvailable, moment))
                         .build())
                 .toList();
 
         return SprintBurnupDTO.builder()
                 .sprintId(data.sprint().getId())
                 .unit(UNIT)
+                .scopeHistoryAvailable(scopeHistoryAvailable)
                 .points(points)
                 .build();
     }
@@ -97,5 +100,27 @@ public class SprintBurnupServiceImpl implements SprintBurnupService {
                 })
                 .mapToInt(SprintIssueData::estimation)
                 .sum();
+    }
+
+    private int totalScopeAt(SprintAnalyticsData data, boolean scopeHistoryAvailable, ZonedDateTime moment) {
+
+        if (!scopeHistoryAvailable) {
+            return data.issues().stream()
+                    .mapToInt(SprintIssueData::estimation)
+                    .sum();
+        }
+
+        int scope = data.scopeEvents().stream()
+                .filter(event -> !event.getOccurredAt().isAfter(moment))
+                .mapToInt(this::scopeChange)
+                .sum();
+        return Math.max(0, scope);
+    }
+
+    private int scopeChange(SprintScopeEvent event) {
+
+        return event.getType() == SprintScopeEventType.REMOVED
+                ? -event.getEstimation()
+                : event.getEstimation();
     }
 }

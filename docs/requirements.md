@@ -234,21 +234,21 @@ Stan na 2026-12-08. Kolumna „Task” = issue w `ZPwJ/agile-project`.
 |---|---|---|---|---|
 | WF-1 | #229, #230, #231, #235, #338 | #232, #233, #234, #313, #340 | 🟡 | raport zmergowany (WF-1.1–1.8, 404); zakończony sprint liczony z event logu (#313); zadanie wchodzące do sprintu jako DONE w #340 (review) |
 | WF-2 | #230, #231, #248 | #233, #234 | 🟡 | obliczenie zmergowane i przetestowane (WF-2.A5); opis WF-2.A4, WF-2.A6 w #248 |
-| WF-3 | #225, #239 | #237, #257 | 🟡 | log zdarzeń zmergowany; endpoint w #257 (approved, konflikty z bazą) |
-| WF-4 | #225, #239 | #237, #257 | 🟡 | jak WF-3 |
-| WF-5 | #241, #336 | #256, #339 | 🟡 | zestawienie zmergowane (#256); zakończone sprinty z event logu jedną kwerendą w #339 (review) |
-| WF-6 | #242 | — | ⬜ | |
-| WF-7 | #243, #244 | #254 | 🟡 | `CsvWriter` z escapowaniem i ochroną przed formula injection zmergowany; endpoint #244 nie zaczęty |
+| WF-3 | #225, #239 | #237, #257 | ✅ | `GET /api/sprints/{id}/burndown`; reguły i brak danych opisane w README |
+| WF-4 | #225, #239 | #237, #257 | ✅ | `GET /api/sprints/{id}/burnup`; zmiany zakresu z event logu, opisane w README |
+| WF-5 | #241, #336 | #256, #339 | ✅ | zestawienie (#256); zakończone sprinty z event logu jedną kwerendą (#339) |
+| WF-6 | #242 | #342 | ✅ | `from`/`to` w zestawieniu, reguła nachodzenia na przedział, `from` > `to` → 400 |
+| WF-7 | #243, #244 | #254, #344 | 🟡 | `CsvWriter` z escapowaniem i ochroną przed formula injection zmergowany; endpoint w #344 (review) |
 | WNF-1 | #218, #223, #225 | #224, #226, #237 | ✅ | Flyway V1–V3; każda kolejna zmiana modelu = nowa migracja |
 | WNF-2 | #229 | #232 | 🟡 | pilnowane w review (`code-review`) |
 | WNF-3 | #246 | — | ⬜ | JaCoCo generuje raport, brak reguły `check` 75% i opisu wykluczeń |
 | WNF-4 | #222, #223, #235, #338 | #226, #313, #340 | 🟡 | #222 nie zaczęty |
-| WNF-5 | #241, #247, #336 | #256, #339 | 🟡 | zbiorcza kwerenda w #339; dane demo #247 nie zaczęte |
-| WNF-6 | #229, #236, #248 | #232, #337 | 🟡 | IDOR na endpointach sprintów w #337 (review); ❌ luka: endpointy zadań, komentarzy i projektów bez sprawdzania członkostwa, brak taska; format dat i jednostki w #248 |
+| WNF-5 | #241, #247, #336 | #256, #339 | 🟡 | zbiorcza kwerenda zmergowana (#339), liczba zapytań niezależna od liczby sprintów; dane demo #247 nie zaczęte |
+| WNF-6 | #229, #236, #248, #341 | #232, #337 | 🟡 | IDOR na endpointach sprintów i zestawienia w #337 (review); endpointy zadań, komentarzy i projektów w #341 (michal, po #337); format dat i jednostki w #248 |
 | WNF-7 | #245, #247, #248 | #251 | 🟡 | README ma uruchomienie; dokumentacja API analityki w #248 |
 | GH-1, GH-2 | #245 | #251 | 🟡 | tablica Project 13, etykiety WF/WNF |
 | GH-3, GH-4 | — | — | 🟡 | trzymane przez hooki i branch protection |
-| GH-5 | #249 | — | 🟡 | na bazie: piotr, czarek, kacper (#256); bartek (#254, konto `Lares121`); michal dopiero po merge #257 |
+| GH-5 | #249 | — | ✅ | na bazie: piotr, czarek, kacper (#256), bartek (#254, konto `Lares121`), michal (#257) |
 | GH-6, GH-7 | — | — | 🟡 | ciągłe |
 | ODD-1…ODD-5 | #249 | — | ⬜ | końcowy PR, bundle, Moodle |
 | DOC-1…DOC-7 | #248 | — | ⬜ | |

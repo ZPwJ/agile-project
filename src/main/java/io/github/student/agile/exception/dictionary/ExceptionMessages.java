@@ -30,4 +30,5 @@ public interface ExceptionMessages {
     String USERS_NUMBER_EXCEEDED = "The maximum number of users has been exceeded";
     String SPRINT_SNAPSHOT_NOT_FOUND = "Sprint snapshot not found for completed sprint";
     String SPRINT_NOT_STARTED = "Sprint has not been started yet";
+    String INVALID_DATE_RANGE = "Invalid date range: 'from' date must not be after 'to' date";
 }

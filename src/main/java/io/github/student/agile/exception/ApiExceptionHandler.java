@@ -1,8 +1,10 @@
 package io.github.student.agile.exception;
 
+import io.github.student.agile.exception.definition.InvalidDateRangeException;
 import io.github.student.agile.exception.definition.IssueProjectMismatchException;
 import io.github.student.agile.exception.definition.IssueSprintMismatchException;
 import io.github.student.agile.exception.definition.NullIdentifierException;
+import io.github.student.agile.exception.definition.ProjectNotFoundException;
 import io.github.student.agile.exception.definition.SprintAlreadyFinishedException;
 import io.github.student.agile.exception.definition.SprintNotFoundException;
 import io.github.student.agile.exception.definition.SprintNotStartedException;
@@ -11,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -25,11 +28,41 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
     }
 
+    @ExceptionHandler(ProjectNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleProjectNotFound(ProjectNotFoundException exception) {
+        ApiErrorResponse response = new ApiErrorResponse(
+                "PROJECT_NOT_FOUND",
+                exception.getMessage(),
+                HttpStatus.NOT_FOUND.value()
+        );
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
+    }
+
     @ExceptionHandler(NullIdentifierException.class)
     public ResponseEntity<ApiErrorResponse> handleNullIdentifier(NullIdentifierException exception) {
         ApiErrorResponse response = new ApiErrorResponse(
                 "VALIDATION_ERROR",
                 exception.getMessage(),
+                HttpStatus.BAD_REQUEST.value()
+        );
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+    }
+
+    @ExceptionHandler(InvalidDateRangeException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidDateRange(InvalidDateRangeException exception) {
+        ApiErrorResponse response = new ApiErrorResponse(
+                "INVALID_DATE_RANGE",
+                exception.getMessage(),
+                HttpStatus.BAD_REQUEST.value()
+        );
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException exception) {
+        ApiErrorResponse response = new ApiErrorResponse(
+                "VALIDATION_ERROR",
+                "Invalid value for parameter '" + exception.getName() + "'",
                 HttpStatus.BAD_REQUEST.value()
         );
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);

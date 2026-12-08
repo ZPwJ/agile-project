@@ -21,11 +21,9 @@
 - [Prerequisites](#prerequisites)
 - [Getting Started](#getting-started)
 - [Authentication](#authentication)
+- [Database Migrations](#database-migrations)
 - [Sprint Analytics](#sprint-analytics)
-- [API Documentation](#api-documentation)
-- [Useful URLs](#useful-urls)
-- [Project Structure](#project-structure)
-- [Security Notes](#security-notes)
+- [Testing and Coverage](#testing-and-coverage)
 
 ## Overview
 
@@ -112,7 +110,26 @@ cd agile-project
 
 Replace `<repository-url>` with the URL of your Git repository.
 
-### 2. Start the application
+### 2. Configure the environment
+
+`compose.yaml` reads passwords from a `.env` file in the repository root (ignored by Git). Create it with:
+
+```dotenv
+POSTGRES_PASSWORD=agile
+SPRING_DATASOURCE_PASSWORD=agile
+AUTH_DB_POSTGRES_PASSWORD=auth
+KC_DB_PASSWORD=auth
+KEYCLOAK_ADMIN_PASSWORD=admin
+AUTH_SERVER_CLIENT_SECRET=agile-project-secret
+SONAR_DB_PASSWORD=sonar
+```
+
+- `POSTGRES_PASSWORD` and `SPRING_DATASOURCE_PASSWORD` must be equal (application database).
+- `AUTH_DB_POSTGRES_PASSWORD` and `KC_DB_PASSWORD` must be equal (Keycloak database).
+- `AUTH_SERVER_CLIENT_SECRET` must match the client secret in `infrastructure/auth-server/realm-export.json` (`agile-project-secret`).
+- The values above are local development defaults only.
+
+### 3. Start the application
 
 Run the following command from the repository root:
 
@@ -128,7 +145,7 @@ To run the stack in the background:
 docker compose -f compose.yaml up --build -d
 ```
 
-### 3. Verify the services
+### 4. Verify the services
 
 Once the services have started, the main endpoints are:
 
@@ -141,7 +158,7 @@ Once the services have started, the main endpoints are:
 
 The API may require authentication for protected endpoints.
 
-### 4. Stop the application
+### 5. Stop the application
 
 ```bash
 docker compose -f compose.yaml down
@@ -177,7 +194,12 @@ The imported configuration defines the following realm and client:
 
 ### Sample accounts
 
-The realm
+The realm export creates two users:
+
+| Username | Password |
+|---|---|
+| `admin@agile.local` | `admin123` |
+| `developer@agile.local` | `dev123` |
 
 ## Database Migrations
 
@@ -366,3 +388,18 @@ Rules:
 - `format` defaults to `csv`; any other value returns `400`.
 - Values containing commas, quotes, or newlines are escaped according to RFC 4180.
 - Unknown sprint / project → `404`, `from > to` → `400`.
+
+## Testing and Coverage
+
+Tests run on in-memory H2 and need neither Docker nor the `.env` file:
+
+```bash
+./mvnw verify
+```
+
+`verify` runs all unit and integration tests, generates the JaCoCo report and enforces the coverage threshold. `./mvnw test` runs tests only and skips the coverage check.
+
+- **Report:** `target/site/jacoco/index.html` (also `jacoco.xml` and `jacoco.csv` in the same folder).
+- **Threshold:** `jacoco:check` in `pom.xml` fails the build when **instruction coverage** of the whole project (`BUNDLE`) drops below **75%**.
+- **Scope:** all production classes in `src/main/java`; no classes are excluded.
+- **Result:** 158 tests, 0 failures; instruction coverage **76.4%** (3452 / 4521 instructions).

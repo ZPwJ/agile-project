@@ -4,7 +4,7 @@ import io.github.student.agile.core.domain.Issue;
 import io.github.student.agile.core.dto.IssueDTO;
 import io.github.student.agile.core.service.CommentService;
 import io.github.student.agile.core.service.UserService;
-import io.github.student.agile.utils.collection.CollectionsUtils;
+import io.github.student.agile.common.util.CollectionsUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

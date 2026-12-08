@@ -1,6 +1,6 @@
 package io.github.student.agile.core.service;
 
-import io.github.student.agile.exception.definition.NullIdentifierException;
+import io.github.student.agile.common.exception.NullIdentifierException;
 import io.github.student.agile.core.domain.Backlog;
 import io.github.student.agile.core.domain.Issue;
 import io.github.student.agile.core.domain.IssuePriority;
@@ -29,17 +29,17 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_EMPTY;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_NOT_ACTIVE;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_PRIORITY_DOES_NOT_EXISTS;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_TYPE_DOES_NOT_EXISTS;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.NULL_IDENTIFIER;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_ID_EMPTY;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.STATUS_DOES_NOT_EXISTS;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.STATUS_FLOW_ORDER_VIOLATION;
+import static io.github.student.agile.common.exception.ExceptionMessages.IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_EMPTY;
+import static io.github.student.agile.common.exception.ExceptionMessages.IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_NOT_ACTIVE;
+import static io.github.student.agile.common.exception.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
+import static io.github.student.agile.common.exception.ExceptionMessages.ISSUE_PRIORITY_DOES_NOT_EXISTS;
+import static io.github.student.agile.common.exception.ExceptionMessages.ISSUE_TYPE_DOES_NOT_EXISTS;
+import static io.github.student.agile.common.exception.ExceptionMessages.NULL_IDENTIFIER;
+import static io.github.student.agile.common.exception.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
+import static io.github.student.agile.common.exception.ExceptionMessages.PROJECT_ID_EMPTY;
+import static io.github.student.agile.common.exception.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
+import static io.github.student.agile.common.exception.ExceptionMessages.STATUS_DOES_NOT_EXISTS;
+import static io.github.student.agile.common.exception.ExceptionMessages.STATUS_FLOW_ORDER_VIOLATION;
 import static io.github.student.agile.core.domain.dictionary.IssueStatusID.CODE_REVIEW;
 import static io.github.student.agile.core.domain.dictionary.IssueStatusID.DONE;
 import static io.github.student.agile.core.domain.dictionary.IssueStatusID.IN_PROGRESS;

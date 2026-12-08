@@ -2,7 +2,7 @@ package io.github.student.agile.core.service;
 
 import io.github.student.agile.core.builder.ProjectBuilder;
 import io.github.student.agile.core.builder.UserBuilder;
-import io.github.student.agile.config.TestConfiguration;
+import io.github.student.agile.common.config.TestConfiguration;
 import io.github.student.agile.core.domain.Backlog;
 import io.github.student.agile.core.domain.Issue;
 import io.github.student.agile.core.domain.Project;
@@ -32,9 +32,9 @@ import static io.github.student.agile.core.builder.ProjectBuilder.createProjectE
 import static io.github.student.agile.core.builder.UserBuilder.CURRENT_USER_UUID;
 import static io.github.student.agile.core.builder.UserBuilder.SECOND_USER_UUID;
 import static io.github.student.agile.core.builder.UserBuilder.prepareAnotherUserMock;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.ACTION_NOT_ALLOWED;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_NAME_NOT_UNIQUE;
+import static io.github.student.agile.common.exception.ExceptionMessages.ACTION_NOT_ALLOWED;
+import static io.github.student.agile.common.exception.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
+import static io.github.student.agile.common.exception.ExceptionMessages.PROJECT_NAME_NOT_UNIQUE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;

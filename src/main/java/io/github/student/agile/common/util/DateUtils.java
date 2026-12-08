@@ -1,4 +1,4 @@
-package io.github.student.agile.utils;
+package io.github.student.agile.common.util;
 
 import lombok.experimental.UtilityClass;
 

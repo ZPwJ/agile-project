@@ -1,4 +1,4 @@
-package io.github.student.agile.exception.dictionary;
+package io.github.student.agile.common.exception;
 
 public interface ExceptionMessages {
 

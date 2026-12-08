@@ -1,4 +1,4 @@
-package io.github.student.agile.config;
+package io.github.student.agile.common.config;
 
 import io.swagger.v3.oas.annotations.OpenAPIDefinition;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;

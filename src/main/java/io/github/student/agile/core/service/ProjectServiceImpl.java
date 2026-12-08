@@ -17,10 +17,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.ACTION_NOT_ALLOWED;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_NAME_NOT_UNIQUE;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.USERS_NUMBER_EXCEEDED;
+import static io.github.student.agile.common.exception.ExceptionMessages.ACTION_NOT_ALLOWED;
+import static io.github.student.agile.common.exception.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
+import static io.github.student.agile.common.exception.ExceptionMessages.PROJECT_NAME_NOT_UNIQUE;
+import static io.github.student.agile.common.exception.ExceptionMessages.USERS_NUMBER_EXCEEDED;
 
 @Service
 @Transactional

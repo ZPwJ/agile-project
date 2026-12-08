@@ -1,4 +1,4 @@
-package io.github.student.agile.utils.collection;
+package io.github.student.agile.common.util;
 
 import lombok.experimental.UtilityClass;
 import org.apache.commons.lang3.tuple.Pair;

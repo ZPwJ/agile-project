@@ -1,6 +1,6 @@
-package io.github.student.agile.exception.definition;
+package io.github.student.agile.common.exception;
 
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.NULL_IDENTIFIER;
+import static io.github.student.agile.common.exception.ExceptionMessages.NULL_IDENTIFIER;
 
 public class NullIdentifierException extends IllegalArgumentException {
 

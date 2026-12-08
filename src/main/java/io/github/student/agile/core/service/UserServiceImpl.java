@@ -12,7 +12,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.Set;
 
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
+import static io.github.student.agile.common.exception.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static java.util.Objects.isNull;
 
 @Service

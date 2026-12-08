@@ -26,4 +26,5 @@ public interface ExceptionMessages {
     String COMMENT_DOES_NOT_EXISTS = "Comment with given ID does not exists";
     String FORBIDDEN_COMMENT_ACCESS = "It is not allowed to modify or delete comment of another user";
     String USERS_NUMBER_EXCEEDED = "The maximum number of users has been exceeded";
+    String CSV_ROW_SIZE_MISMATCH = "CSV row must have the same number of cells as headers";
 }

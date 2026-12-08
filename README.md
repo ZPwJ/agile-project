@@ -205,9 +205,28 @@ docker compose -f compose.yaml up --build
 
 ```text
 GET /api/projects/{id}/sprints/summary
+GET /api/projects/{id}/sprints/summary?from=2026-02-01T00:00:00Z&to=2026-02-28T23:59:59Z
 ```
 
 Returns the project's sprints from the oldest: sorted by `startDate` ascending, sprints without a `startDate` last, ties broken by `id`.
+
+Optional query parameters (WF-6):
+
+| Parameter | Description |
+|---|---|
+| `from` | Start of the date range, ISO-8601 date-time with offset, e.g. `2026-02-01T00:00:00Z` or `2026-02-01T00:00:00%2B01:00` |
+| `to` | End of the date range, same format as `from` |
+
+Date range filtering:
+
+- The period of a sprint lasts from `startedAt` (or the planned `startDate` if the sprint has not started yet) to `endedAt`; a `null` `endedAt` means the sprint has not ended and its period is open.
+- A sprint is returned when its period overlaps `[from, to]`. Both bounds are inclusive: a sprint ending exactly at `from` or starting exactly at `to` is returned.
+- Each parameter can be given alone; a missing parameter means no limit on that side. Without both parameters all sprints of the project are returned, as before.
+- A sprint without any date (`startedAt` and `startDate` are `null`) is returned only when neither `from` nor `to` is given.
+- The `+` sign of an offset must be URL-encoded as `%2B` (e.g. `2026-02-01T00:00:00%2B01:00`); an unencoded `+` is decoded as a space and the date is rejected.
+- `from` later than `to` returns `400 Bad Request` with a `ProblemDetail` whose `detail` is `The 'from' date must not be later than the 'to' date` (`INVALID_DATE_RANGE`). The range is validated before the project is looked up, so this error is returned even for a non-existent project.
+- A date that is not a valid ISO-8601 date-time returns Spring's default `400 Bad Request`.
+- The sort order is the same with and without the range.
 
 | Field | Description |
 |---|---|
@@ -226,4 +245,4 @@ Rules:
 - A finished sprint (`isDone = true`, set by `stopSprint` together with `endedAt`) is calculated from the sprint event log (`sprint_issue_event`), the same way as `GET /api/sprints/{id}/report`: the last event of each issue counts, `REMOVED` issues are skipped, `COMPLETED` issues are completed and story points come from the event's `estimation`. This is needed because `stopSprint` detaches the issues from the sprint.
 - Sprints finished before the event log was introduced have no events and are listed with zeros.
 - A non-existent project returns `404 Not Found` with a `ProblemDetail` whose `detail` is `Project with given ID does not exists` (`PROJECT_DOES_NOT_EXISTS`).
-- Performance (WNF-5.4): the sprints are loaded by a single query with `fetch join` (sprint, issues, issue statuses, comments). It multiplies the result rows (sprint × issue × comment), but there is no N+1 problem. The events of all finished sprints are loaded by one more query (`sprint_id in (...)`, index `sprint_issue_event_sprint_idx`), skipped when no sprint is finished. The number of queries does not depend on the number of sprints.
+- Performance (WNF-5.4): the sprints are loaded by a single query with `fetch join` (sprint, issues, issue statuses, comments); the date range is applied in the same query, in the database. It multiplies the result rows (sprint × issue × comment), but there is no N+1 problem. The events of all finished sprints that passed the range are loaded by one more query (`sprint_id in (...)`, index `sprint_issue_event_sprint_idx`), skipped when no sprint is finished. The number of queries does not depend on the number of sprints.

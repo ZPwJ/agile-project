@@ -1,11 +1,11 @@
 package io.github.student.agile.analytics;
 
-import io.github.student.agile.resource.domain.Issue;
-import io.github.student.agile.resource.domain.Project;
-import io.github.student.agile.resource.domain.Sprint;
-import io.github.student.agile.resource.repository.IssueRepository;
-import io.github.student.agile.resource.repository.ProjectRepository;
-import io.github.student.agile.resource.repository.SprintRepository;
+import io.github.student.agile.core.domain.Issue;
+import io.github.student.agile.core.domain.Project;
+import io.github.student.agile.core.domain.Sprint;
+import io.github.student.agile.core.repository.IssueRepository;
+import io.github.student.agile.core.repository.ProjectRepository;
+import io.github.student.agile.core.repository.SprintRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

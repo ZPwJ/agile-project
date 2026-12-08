@@ -1,8 +1,8 @@
 package io.github.student.agile.analytics;
 
-import io.github.student.agile.resource.domain.Issue;
-import io.github.student.agile.resource.domain.IssueStatus;
-import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.core.domain.Issue;
+import io.github.student.agile.core.domain.IssueStatus;
+import io.github.student.agile.core.domain.Sprint;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
@@ -13,7 +13,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 
-import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
+import static io.github.student.agile.core.domain.dictionary.IssueStatusID.DONE;
 
 /**
  * Shared rules for sprint metrics. The sprint report (WF-1), burndown (WF-3), burnup (WF-4)

@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -276,7 +277,7 @@ public class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
     }
 
     private String formatDate(ZonedDateTime dateTime) {
-        return dateTime != null ? dateTime.toString() : "";
+        return dateTime != null ? DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(dateTime) : "";
     }
 
     private BurnupDTO burnup(List<BurnupPointDTO> points) {

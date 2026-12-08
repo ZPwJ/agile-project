@@ -27,4 +27,5 @@ public interface ExceptionMessages {
     String FORBIDDEN_COMMENT_ACCESS = "It is not allowed to modify or delete comment of another user";
     String USERS_NUMBER_EXCEEDED = "The maximum number of users has been exceeded";
     String CSV_ROW_SIZE_MISMATCH = "CSV row must have the same number of cells as headers";
+    String INVALID_DATE_RANGE = "The 'from' date must not be later than the 'to' date";
 }

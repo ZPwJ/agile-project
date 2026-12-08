@@ -1,5 +1,6 @@
 package io.github.student.agile.service;
 
+import io.github.student.agile.exception.definition.InvalidDateRangeException;
 import io.github.student.agile.exception.definition.ProjectNotFoundException;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.SprintIssueEvent;
@@ -19,6 +20,7 @@ import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Set;
 
@@ -37,6 +39,7 @@ import static io.github.student.agile.resource.domain.dictionary.SprintIssueEven
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
 
 @ExtendWith(MockitoExtension.class)
@@ -49,6 +52,9 @@ class SprintSummaryServiceTest {
     private static final Integer NO_ESTIMATION = null;
     private static final Integer FIRST_ISSUE_ID = 101;
     private static final Integer SECOND_ISSUE_ID = 102;
+    private static final ZonedDateTime RANGE_FROM = ZonedDateTime.parse("2026-02-01T00:00:00Z");
+    private static final ZonedDateTime RANGE_TO = ZonedDateTime.parse("2026-02-28T00:00:00Z");
+    private static final ZonedDateTime NO_DATE = null;
 
     @Mock
     private ProjectRepository projectRepository;
@@ -151,6 +157,63 @@ class SprintSummaryServiceTest {
                 new SprintSummaryDTO(SECOND_SPRINT_ID, SPRINT_NAME, SPRINT_START_TIME, null, null, 1, 1, 2));
     }
 
+    @Test
+    @DisplayName("given from date later than to date, when getting sprints summary, then invalid date range exception is thrown before any repository is queried")
+    void shouldThrowInvalidDateRangeExceptionWhenFromIsLaterThanTo() {
+
+        Throwable thrown = catchThrowable(() -> sprintSummaryService.getProjectSprintsSummary(PROJECT_ID, RANGE_TO, RANGE_FROM));
+
+        assertThat(thrown).isInstanceOf(InvalidDateRangeException.class);
+        then(projectRepository).shouldHaveNoInteractions();
+        then(sprintRepository).shouldHaveNoInteractions();
+    }
+
+    @Test
+    @DisplayName("given from date equal to to date, when getting sprints summary, then sprints overlapping that moment are returned")
+    void shouldReturnSprintsWhenFromIsEqualToTo() {
+        givenProjectSprintsInRange(RANGE_FROM, RANGE_FROM, createSprintEntityWithIssues(FIRST_SPRINT_ID, Set.of()));
+
+        List<SprintSummaryDTO> summary = sprintSummaryService.getProjectSprintsSummary(PROJECT_ID, RANGE_FROM, RANGE_FROM);
+
+        assertThat(summary).extracting(SprintSummaryDTO::id).containsExactly(FIRST_SPRINT_ID);
+    }
+
+    @Test
+    @DisplayName("given date range, when getting sprints summary, then sprints returned by repository for that range are listed in repository order")
+    void shouldListSprintsOfRangeInRepositoryOrderWhenRangeIsGiven() {
+        givenProjectSprintsInRange(RANGE_FROM, RANGE_TO,
+                createSprintEntityWithIssues(FIRST_SPRINT_ID, Set.of()),
+                createSprintEntityWithIssues(SECOND_SPRINT_ID, Set.of()));
+
+        List<SprintSummaryDTO> summary = sprintSummaryService.getProjectSprintsSummary(PROJECT_ID, RANGE_FROM, RANGE_TO);
+
+        assertThat(summary).extracting(SprintSummaryDTO::id).containsExactly(FIRST_SPRINT_ID, SECOND_SPRINT_ID);
+    }
+
+    @Test
+    @DisplayName("given project that does not exist and valid date range, when getting sprints summary, then project not found exception is thrown")
+    void shouldThrowProjectNotFoundExceptionWhenProjectDoesNotExistAndRangeIsValid() {
+        given(projectRepository.existsById(PROJECT_ID)).willReturn(false);
+
+        Throwable thrown = catchThrowable(() -> sprintSummaryService.getProjectSprintsSummary(PROJECT_ID, RANGE_FROM, RANGE_TO));
+
+        assertThat(thrown).isInstanceOf(ProjectNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("given finished sprint inside date range, when getting sprints summary, then its metrics come from sprint events")
+    void shouldListFinishedSprintWithMetricsFromEventsWhenItIsInsideRange() {
+        givenProjectSprintsInRange(SPRINT_STARTED_AT, SPRINT_ENDED_AT, finishedSprint(FIRST_SPRINT_ID));
+        givenEventsOfFinishedSprints(List.of(FIRST_SPRINT_ID),
+                createSprintIssueEvent(FIRST_SPRINT_ID, FIRST_ISSUE_ID, SCOPE_AT_START, 5),
+                createSprintIssueEvent(FIRST_SPRINT_ID, FIRST_ISSUE_ID, COMPLETED, 5));
+
+        List<SprintSummaryDTO> summary = sprintSummaryService.getProjectSprintsSummary(PROJECT_ID, SPRINT_STARTED_AT, SPRINT_ENDED_AT);
+
+        assertThat(summary).containsExactly(new SprintSummaryDTO(
+                FIRST_SPRINT_ID, SPRINT_NAME, SPRINT_START_TIME, SPRINT_STARTED_AT, SPRINT_ENDED_AT, 1, 0, 5));
+    }
+
     private static Sprint finishedSprint(Integer id) {
         Sprint sprint = createFinishedSprintEntity(null);
         sprint.setId(id);
@@ -162,7 +225,11 @@ class SprintSummaryServiceTest {
     }
 
     private void givenProjectSprints(Sprint... sprints) {
+        givenProjectSprintsInRange(NO_DATE, NO_DATE, sprints);
+    }
+
+    private void givenProjectSprintsInRange(ZonedDateTime from, ZonedDateTime to, Sprint... sprints) {
         given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
-        given(sprintRepository.findAllWithIssuesByProjectId(PROJECT_ID)).willReturn(List.of(sprints));
+        given(sprintRepository.findAllWithIssuesByProjectIdOverlapping(PROJECT_ID, from, to)).willReturn(List.of(sprints));
     }
 }

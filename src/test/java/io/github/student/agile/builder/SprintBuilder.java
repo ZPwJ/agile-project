@@ -46,6 +46,13 @@ public class SprintBuilder {
         return sprint;
     }
 
+    public static Sprint createSprintEntityWithPeriod(Project project, ZonedDateTime startDate, ZonedDateTime startedAt, ZonedDateTime endedAt) {
+        Sprint sprint = createSprintEntityStartingAt(project, startDate);
+        sprint.setStartedAt(startedAt);
+        sprint.setEndedAt(endedAt);
+        return sprint;
+    }
+
     public static Sprint createSprintEntityWithIssues(Integer id, Set<Issue> issues) {
         Sprint sprint = createSprintEntity(null, FALSE);
         sprint.setId(id);

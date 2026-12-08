@@ -8,10 +8,10 @@ import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 
 @SpringBootConfiguration
-@EnableJpaRepositories({"io.github.student.agile.resource.repository"})
-@ComponentScan(value = {"io.github.student.agile.resource", "io.github.student.agile.analytics"})
+@EnableJpaRepositories({"io.github.student.agile.core.repository"})
+@ComponentScan(value = {"io.github.student.agile.core", "io.github.student.agile.analytics"})
 @AutoConfigureDataJpa
-@EntityScan({"io.github.student.agile.resource.domain"})
+@EntityScan({"io.github.student.agile.core.domain"})
 @EnableJpaAuditing
 public class TestConfiguration {
 }

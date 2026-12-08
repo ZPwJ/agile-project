@@ -1,12 +1,12 @@
 package io.github.student.agile.analytics;
 
-import io.github.student.agile.resource.domain.Issue;
-import io.github.student.agile.resource.domain.IssueStatus;
-import io.github.student.agile.resource.domain.Project;
-import io.github.student.agile.resource.domain.Sprint;
-import io.github.student.agile.resource.repository.IssueRepository;
-import io.github.student.agile.resource.repository.ProjectRepository;
-import io.github.student.agile.resource.repository.SprintRepository;
+import io.github.student.agile.core.domain.Issue;
+import io.github.student.agile.core.domain.IssueStatus;
+import io.github.student.agile.core.domain.Project;
+import io.github.student.agile.core.domain.Sprint;
+import io.github.student.agile.core.repository.IssueRepository;
+import io.github.student.agile.core.repository.ProjectRepository;
+import io.github.student.agile.core.repository.SprintRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,8 +21,8 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 
-import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
-import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
+import static io.github.student.agile.core.domain.dictionary.IssueStatusID.DONE;
+import static io.github.student.agile.core.domain.dictionary.IssueStatusID.TO_DO;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;

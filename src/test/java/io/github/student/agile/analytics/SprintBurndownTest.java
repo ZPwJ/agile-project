@@ -1,9 +1,9 @@
 package io.github.student.agile.analytics;
 
-import io.github.student.agile.resource.domain.Issue;
-import io.github.student.agile.resource.domain.IssueStatus;
-import io.github.student.agile.resource.domain.Sprint;
-import io.github.student.agile.resource.domain.dictionary.IssueStatusID;
+import io.github.student.agile.core.domain.Issue;
+import io.github.student.agile.core.domain.IssueStatus;
+import io.github.student.agile.core.domain.Sprint;
+import io.github.student.agile.core.domain.dictionary.IssueStatusID;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -12,9 +12,9 @@ import java.time.ZonedDateTime;
 import java.util.Date;
 import java.util.List;
 
-import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
-import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_PROGRESS;
-import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
+import static io.github.student.agile.core.domain.dictionary.IssueStatusID.DONE;
+import static io.github.student.agile.core.domain.dictionary.IssueStatusID.IN_PROGRESS;
+import static io.github.student.agile.core.domain.dictionary.IssueStatusID.TO_DO;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 

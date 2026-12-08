@@ -10,6 +10,8 @@ import io.github.student.agile.resource.repository.IssueStatusRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.repository.SprintIssueEventRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
+import io.github.student.agile.resource.service.IssueService;
+import io.github.student.agile.resource.service.SprintService;
 import io.github.student.agile.resource.service.UserService;
 import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.DisplayName;
@@ -35,9 +37,11 @@ import static io.github.student.agile.builder.SprintBuilder.createSprintEntity;
 import static io.github.student.agile.builder.SprintIssueEventBuilder.createSprintIssueEvent;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
+import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_TESTS;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.ADDED;
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.SCOPE_AT_START;
+import static java.lang.Boolean.FALSE;
 import static java.lang.Boolean.TRUE;
 import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -79,6 +83,12 @@ class SprintReportRestControllerIntegrationTest {
     @Autowired
     private SprintIssueEventRepository sprintIssueEventRepository;
 
+    @Autowired
+    private SprintService sprintService;
+
+    @Autowired
+    private IssueService issueService;
+
     @Test
     @DisplayName("given sprint with done and unfinished issues, when requesting sprint report, then report with velocity is returned")
     void shouldReturnSprintReportWhenSprintExists() throws Exception {
@@ -110,6 +120,21 @@ class SprintReportRestControllerIntegrationTest {
     }
 
     @Test
+    @DisplayName("given sprint finished with done and unfinished issues, when requesting sprint report, then report shows state from the moment of finishing")
+    void shouldReturnMetricsFromMomentOfFinishingWhenSprintIsFinished() throws Exception {
+        Sprint sprint = givenSprintFinishedWithOneDoneAndOneUnfinishedIssue();
+
+        var response = mvc.perform(get(SPRINT_REPORT_URL, sprint.getId()));
+
+        response.andExpect(status().isOk())
+                .andExpect(jsonPath("$.completedIssues", is(1)))
+                .andExpect(jsonPath("$.uncompletedIssues", is(1)))
+                .andExpect(jsonPath("$.totalStoryPoints", is(26)))
+                .andExpect(jsonPath("$.velocity", is(13)))
+                .andExpect(jsonPath("$.uncompletedStoryPoints", is(13)));
+    }
+
+    @Test
     @DisplayName("given no sprint with given id, when requesting sprint report, then 404 with readable error is returned")
     void shouldReturnNotFoundWithErrorMessageWhenSprintDoesNotExist() throws Exception {
 
@@ -127,6 +152,18 @@ class SprintReportRestControllerIntegrationTest {
                 issueInSprint(sprint, DONE.getStatusID()),
                 issueInSprint(sprint, TO_DO.getStatusID()));
         sprint.setSprintIssues(new HashSet<>(issueRepository.saveAll(issues)));
+        return sprint;
+    }
+
+    private Sprint givenSprintFinishedWithOneDoneAndOneUnfinishedIssue() {
+        Project project = projectRepository.save(createProjectEntity());
+        Sprint sprint = sprintRepository.save(createSprintEntity(project, FALSE));
+        Issue issueToComplete = issueInSprint(sprint, IN_TESTS.getStatusID());
+        Set<Issue> issues = Set.of(issueToComplete, issueInSprint(sprint, TO_DO.getStatusID()));
+        sprint.setSprintIssues(new HashSet<>(issueRepository.saveAll(issues)));
+        sprintService.startSprint(sprint.getId());
+        issueService.changeIssueStatus(issueToComplete.getId(), DONE.getStatusID());
+        sprintService.stopSprint(project.getId());
         return sprint;
     }
 

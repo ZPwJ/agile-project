@@ -3,6 +3,7 @@ package io.github.student.agile.resource.service;
 import io.github.student.agile.exception.definition.SprintNotFoundException;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.resource.domain.SprintIssueEvent;
 import io.github.student.agile.resource.domain.SprintMetrics;
 import io.github.student.agile.resource.dto.SprintReportDTO;
 import io.github.student.agile.resource.mapper.SprintReportDTOMapper;
@@ -17,8 +18,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.COMPLETED;
+import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.REMOVED;
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.SCOPE_AT_START;
+import static java.util.function.Function.identity;
+import static java.util.stream.Collectors.mapping;
 import static java.util.stream.Collectors.partitioningBy;
+import static java.util.stream.Collectors.toList;
+import static java.util.stream.Collectors.toMap;
 
 @Service
 @Transactional
@@ -31,16 +38,16 @@ public class SprintMetricsServiceImpl implements SprintMetricsService {
 
     @Override
     public SprintMetrics calculate(Collection<Issue> issues) {
-        Map<Boolean, List<Issue>> issuesByCompletion = issues.stream()
-                .collect(partitioningBy(Issue::isDone));
-        List<Issue> completed = issuesByCompletion.get(true);
-        List<Issue> uncompleted = issuesByCompletion.get(false);
-        return new SprintMetrics(
-                completed.size(),
-                uncompleted.size(),
-                sumStoryPoints(issues),
-                sumStoryPoints(completed),
-                sumStoryPoints(uncompleted));
+        Map<Boolean, List<Integer>> storyPointsByCompletion = issues.stream()
+                .collect(partitioningBy(Issue::isDone, mapping(Issue::storyPoints, toList())));
+        return metricsOf(storyPointsByCompletion);
+    }
+
+    @Override
+    public SprintMetrics calculate(Sprint sprint) {
+        return sprint.isFinished()
+                ? calculateFromEvents(sprintIssueEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(sprint.getId()))
+                : calculate(sprint.getSprintIssues());
     }
 
     @Override
@@ -49,7 +56,7 @@ public class SprintMetricsServiceImpl implements SprintMetricsService {
                 .orElseThrow(SprintNotFoundException::new);
         return sprintReportDTOMapper.map(
                 sprint,
-                calculate(sprint.getSprintIssues()),
+                calculate(sprint),
                 initialIssueCount(sprint).orElse(null));
     }
 
@@ -60,9 +67,41 @@ public class SprintMetricsServiceImpl implements SprintMetricsService {
                 .filter(count -> count > 0);
     }
 
-    private static int sumStoryPoints(Collection<Issue> issues) {
-        return issues.stream()
-                .mapToInt(Issue::storyPoints)
+    private static SprintMetrics calculateFromEvents(List<SprintIssueEvent> eventsInOrder) {
+        Map<Boolean, List<Integer>> storyPointsByCompletion = lastEventPerIssue(eventsInOrder).stream()
+                .filter(event -> event.getType() != REMOVED)
+                .collect(partitioningBy(
+                        event -> event.getType() == COMPLETED,
+                        mapping(SprintMetricsServiceImpl::storyPoints, toList())));
+        return metricsOf(storyPointsByCompletion);
+    }
+
+    private static Collection<SprintIssueEvent> lastEventPerIssue(List<SprintIssueEvent> eventsInOrder) {
+        return eventsInOrder.stream()
+                .collect(toMap(SprintIssueEvent::getIssueId, identity(), (earlier, later) -> later))
+                .values();
+    }
+
+    private static int storyPoints(SprintIssueEvent event) {
+        return Optional.ofNullable(event.getEstimation()).orElse(0);
+    }
+
+    private static SprintMetrics metricsOf(Map<Boolean, List<Integer>> storyPointsByCompletion) {
+        List<Integer> completed = storyPointsByCompletion.get(true);
+        List<Integer> uncompleted = storyPointsByCompletion.get(false);
+        int velocity = sum(completed);
+        int uncompletedStoryPoints = sum(uncompleted);
+        return new SprintMetrics(
+                completed.size(),
+                uncompleted.size(),
+                velocity + uncompletedStoryPoints,
+                velocity,
+                uncompletedStoryPoints);
+    }
+
+    private static int sum(List<Integer> storyPoints) {
+        return storyPoints.stream()
+                .mapToInt(Integer::intValue)
                 .sum();
     }
 }

@@ -11,11 +11,16 @@ public class SprintIssueEventBuilder {
     public static final ZonedDateTime EVENT_OCCURRED_AT = ZonedDateTime.parse("2026-01-02T12:00:00Z");
 
     public static SprintIssueEvent createSprintIssueEvent(Integer sprintId, Integer issueId, SprintIssueEventType type) {
+        return createSprintIssueEvent(sprintId, issueId, type, EVENT_ESTIMATION);
+    }
+
+    public static SprintIssueEvent createSprintIssueEvent(Integer sprintId, Integer issueId, SprintIssueEventType type,
+                                                          Integer estimation) {
         return SprintIssueEvent.builder()
                 .sprintId(sprintId)
                 .issueId(issueId)
                 .type(type)
-                .estimation(EVENT_ESTIMATION)
+                .estimation(estimation)
                 .occurredAt(EVENT_OCCURRED_AT)
                 .build();
     }

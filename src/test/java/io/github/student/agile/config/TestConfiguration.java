@@ -14,7 +14,7 @@ import java.time.ZoneOffset;
 
 @SpringBootConfiguration
 @EnableJpaRepositories({"io.github.student.agile.resource.repository"})
-@ComponentScan(value = {"io.github.student.agile.resource"})
+@ComponentScan(value = {"io.github.student.agile.resource", "io.github.student.agile.export"})
 @AutoConfigureDataJpa
 @EntityScan({"io.github.student.agile.resource.domain"})
 @EnableJpaAuditing

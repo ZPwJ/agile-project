@@ -1,5 +1,6 @@
 package io.github.student.agile.service;
 
+import io.github.student.agile.exception.definition.IssueSprintMismatchException;
 import io.github.student.agile.builder.SprintBuilder;
 import io.github.student.agile.config.TestConfiguration;
 import io.github.student.agile.resource.domain.Backlog;
@@ -237,7 +238,9 @@ public class SprintServiceTest {
 
         //given
         Integer sprintID = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE)).getId();
-        Integer issueID = issueRepository.save(createIssueEntity()).getId();
+        Issue issue = createIssueEntity();
+        issue.setProjectID(defaultScrumProject.getId());
+        Integer issueID = issueRepository.save(issue).getId();
 
         //when
         sprintService.addIssueToSprint(issueID, sprintID);
@@ -555,6 +558,7 @@ public class SprintServiceTest {
         Integer sprintID = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.TRUE)).getId();
         Issue issue = createIssueEntity();
         issue.setEstimation(8);
+        issue.setProjectID(defaultScrumProject.getId());
         Integer issueID = issueRepository.save(issue).getId();
 
         //when
@@ -575,7 +579,9 @@ public class SprintServiceTest {
 
         //given
         Integer sprintID = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE)).getId();
-        Integer issueID = issueRepository.save(createIssueEntity()).getId();
+        Issue issue = createIssueEntity();
+        issue.setProjectID(defaultScrumProject.getId());
+        Integer issueID = issueRepository.save(issue).getId();
 
         //when
         sprintService.addIssueToSprint(issueID, sprintID);
@@ -625,7 +631,7 @@ public class SprintServiceTest {
     }
 
     @Test
-    public void deleteIssueFromSprint_doesNotRecordScopeEventWhenIssueIsNotInSprintTest() {
+    public void deleteIssueFromSprint_rejectsUnassignedIssueTest() {
 
         //given
         Sprint sprint = createSprintEntity(defaultScrumProject, Boolean.TRUE);
@@ -634,7 +640,7 @@ public class SprintServiceTest {
         Integer issueID = issueRepository.save(createIssueEntity()).getId();
 
         //when
-        sprintService.deleteIssueFromSprint(sprintID, issueID);
+        assertThrows(IssueSprintMismatchException.class, () -> sprintService.deleteIssueFromSprint(sprintID, issueID));
 
         //then
         assertTrue(sprintScopeEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(sprintID).isEmpty());

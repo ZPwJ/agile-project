@@ -1,6 +1,9 @@
 package io.github.student.agile.exception;
 
+import io.github.student.agile.exception.definition.IssueProjectMismatchException;
+import io.github.student.agile.exception.definition.IssueSprintMismatchException;
 import io.github.student.agile.exception.definition.NullIdentifierException;
+import io.github.student.agile.exception.definition.SprintAlreadyFinishedException;
 import io.github.student.agile.exception.definition.SprintNotFoundException;
 import io.github.student.agile.exception.definition.SprintSnapshotNotFoundException;
 import org.springframework.http.HttpStatus;
@@ -29,6 +32,36 @@ public class ApiExceptionHandler {
                 HttpStatus.BAD_REQUEST.value()
         );
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+    }
+
+    @ExceptionHandler(IssueProjectMismatchException.class)
+    public ResponseEntity<ApiErrorResponse> handleIssueProjectMismatch(IssueProjectMismatchException exception) {
+        ApiErrorResponse response = new ApiErrorResponse(
+                "ISSUE_PROJECT_MISMATCH",
+                exception.getMessage(),
+                HttpStatus.CONFLICT.value()
+        );
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
+    }
+
+    @ExceptionHandler(IssueSprintMismatchException.class)
+    public ResponseEntity<ApiErrorResponse> handleIssueSprintMismatch(IssueSprintMismatchException exception) {
+        ApiErrorResponse response = new ApiErrorResponse(
+                "ISSUE_SPRINT_MISMATCH",
+                exception.getMessage(),
+                HttpStatus.CONFLICT.value()
+        );
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
+    }
+
+    @ExceptionHandler(SprintAlreadyFinishedException.class)
+    public ResponseEntity<ApiErrorResponse> handleSprintAlreadyFinished(SprintAlreadyFinishedException exception) {
+        ApiErrorResponse response = new ApiErrorResponse(
+                "SPRINT_ALREADY_FINISHED",
+                exception.getMessage(),
+                HttpStatus.CONFLICT.value()
+        );
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
     }
 
     @ExceptionHandler(SprintSnapshotNotFoundException.class)

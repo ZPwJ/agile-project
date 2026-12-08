@@ -42,8 +42,12 @@ import static io.github.student.agile.resource.domain.dictionary.SprintScopeEven
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -201,9 +205,99 @@ class SprintAnalyticsRestControllerIntegrationTest {
     }
 
     @Test
+    void rejectsIssueFromAnotherProjectWithoutChangingSprintScope() throws Exception {
+        Project anotherProject = projectRepository.save(Project.builder()
+                .name("Another analytics project")
+                .build());
+        Issue issue = issueRepository.save(Issue.builder()
+                .name("Another project's task")
+                .projectID(anotherProject.getId())
+                .build());
+        sprint.setActive(true);
+
+        mvc.perform(post("/api/sprint/{sprintId}/issue/{issueId}", sprint.getId(), issue.getId()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error", is("ISSUE_PROJECT_MISMATCH")));
+
+        assertNull(issueRepository.findById(issue.getId()).orElseThrow().getSprint());
+        assertTrue(sprintScopeEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(sprint.getId()).isEmpty());
+    }
+
+    @Test
+    void rejectsRemovingIssueFromAnotherSprint() throws Exception {
+        sprint.setActive(true);
+        Sprint otherSprint = sprintRepository.save(Sprint.builder()
+                .name("Other sprint")
+                .project(sprint.getProject())
+                .active(true)
+                .isDone(false)
+                .build());
+        Issue issue = issueRepository.save(Issue.builder()
+                .name("Assigned task")
+                .projectID(sprint.getProject().getId())
+                .sprint(sprint)
+                .build());
+
+        mvc.perform(delete("/api/sprint/{sprintId}/issue/delete/{issueId}", otherSprint.getId(), issue.getId()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error", is("ISSUE_SPRINT_MISMATCH")));
+
+        entityManager.flush();
+        entityManager.clear();
+        Issue savedIssue = issueRepository.findById(issue.getId()).orElseThrow();
+        assertEquals(sprint.getId(), savedIssue.getSprint().getId());
+        assertTrue(sprintScopeEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(sprint.getId()).isEmpty());
+        assertTrue(sprintScopeEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(otherSprint.getId()).isEmpty());
+    }
+
+    @Test
+    void rejectsAddingIssueToFinishedSprint() throws Exception {
+        sprint.setIsDone(true);
+        Issue issue = issueRepository.save(Issue.builder()
+                .name("Unassigned task")
+                .projectID(sprint.getProject().getId())
+                .build());
+
+        mvc.perform(post("/api/sprint/{sprintId}/issue/{issueId}", sprint.getId(), issue.getId()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error", is("SPRINT_ALREADY_FINISHED")));
+
+        entityManager.flush();
+        entityManager.clear();
+        assertNull(issueRepository.findById(issue.getId()).orElseThrow().getSprint());
+        assertTrue(sprintScopeEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(sprint.getId()).isEmpty());
+    }
+
+    @Test
+    void rejectsRestartingFinishedSprintEvenIfItHasAnAssignedIssue() throws Exception {
+        sprint.setIsDone(true);
+        sprint.setStartDate(null);
+        issueRepository.save(Issue.builder()
+                .name("Previously assigned task")
+                .projectID(sprint.getProject().getId())
+                .sprint(sprint)
+                .build());
+        entityManager.flush();
+        entityManager.clear();
+
+        mvc.perform(patch("/api/sprint/start/{sprintId}", sprint.getId()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error", is("SPRINT_ALREADY_FINISHED")));
+
+        entityManager.flush();
+        entityManager.clear();
+        Sprint savedSprint = sprintRepository.findById(sprint.getId()).orElseThrow();
+        assertEquals(false, savedSprint.getActive());
+        assertEquals(true, savedSprint.getIsDone());
+        assertNull(savedSprint.getStartDate());
+        assertTrue(sprintScopeEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(sprint.getId()).isEmpty());
+    }
+
+    @Test
     void getSprintSummaryReturnsZeroFinalMetricsAfterLastIssueIsRemoved() throws Exception {
         Issue issue = issueRepository.save(Issue.builder()
                 .name("Removed task")
+                .projectID(sprint.getProject().getId())
                 .estimation(5)
                 .build());
         Integer sprintId = sprint.getId();

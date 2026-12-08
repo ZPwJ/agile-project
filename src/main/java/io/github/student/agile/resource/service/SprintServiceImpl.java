@@ -1,6 +1,9 @@
 package io.github.student.agile.resource.service;
 
+import io.github.student.agile.exception.definition.IssueProjectMismatchException;
+import io.github.student.agile.exception.definition.IssueSprintMismatchException;
 import io.github.student.agile.exception.definition.NullIdentifierException;
+import io.github.student.agile.exception.definition.SprintAlreadyFinishedException;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
@@ -169,8 +172,14 @@ public class SprintServiceImpl implements SprintService {
                 .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
         Sprint sprint = sprintRepository.findById(sprintID)
                 .orElseThrow(() -> new RuntimeException(SPRINT_DOES_NOT_EXISTS));
+        requireUnfinishedSprint(sprint);
         if (!isNull(issue.getSprint())) {
             throw new RuntimeException(ISSUE_ALREADY_HAS_SPRINT);
+        }
+
+        Integer issueProjectId = issue.getProjectID();
+        if (issueProjectId == null || !issueProjectId.equals(sprint.getProject().getId())) {
+            throw new IssueProjectMismatchException();
         }
 
         Set<Issue> sprintIssues;
@@ -198,7 +207,10 @@ public class SprintServiceImpl implements SprintService {
                 .orElseThrow(() -> new RuntimeException(SPRINT_DOES_NOT_EXISTS));
         Issue issue = issueRepository.findById(issueID)
                 .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
-        boolean issueBelongsToSprint = issue.getSprint() != null && sprint.getId().equals(issue.getSprint().getId());
+        Sprint assignedSprint = issue.getSprint();
+        if (assignedSprint == null || !sprint.getId().equals(assignedSprint.getId())) {
+            throw new IssueSprintMismatchException();
+        }
 
         Set<Issue> sprintIssues = sprint.getSprintIssues();
         sprintIssues.remove(issue);
@@ -208,7 +220,7 @@ public class SprintServiceImpl implements SprintService {
         issue.setSprint(null);
         issueRepository.save(issue);
 
-        if (issueBelongsToSprint && TRUE.equals(sprint.getActive())) {
+        if (TRUE.equals(sprint.getActive())) {
             sprintScopeEventRepository.save(createScopeEvent(sprint, issue, REMOVED, ZonedDateTime.now(clock)));
         }
     }
@@ -219,6 +231,7 @@ public class SprintServiceImpl implements SprintService {
         Sprint updated = sprintRepository.findById(ofNullable(sprintID).orElseThrow(NullIdentifierException::new))
                 .orElseThrow(() -> new IllegalArgumentException(SPRINT_DOES_NOT_EXISTS));
 
+        requireUnfinishedSprint(updated);
         if(sprintRepository.findByActiveAndProject(TRUE, updated.getProject()).isPresent()) {
             throw new RuntimeException(ACTIVE_SPRINT_EXISTS);
         }
@@ -244,6 +257,12 @@ public class SprintServiceImpl implements SprintService {
                 .map(issue -> createScopeEvent(updated, issue, START, startedAt))
                 .toList();
         sprintScopeEventRepository.saveAll(startEvents);
+    }
+
+    private void requireUnfinishedSprint(Sprint sprint) {
+        if (TRUE.equals(sprint.getIsDone())) {
+            throw new SprintAlreadyFinishedException();
+        }
     }
 
     private SprintScopeEvent createScopeEvent(Sprint sprint, Issue issue, SprintScopeEventType type, ZonedDateTime occurredAt) {

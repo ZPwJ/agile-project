@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 public class SprintSummaryDTOMapper {
 
     public SprintSummaryDTO map(Sprint sprint,
+                                Integer initialIssueCount,
                                 int totalIssues,
                                 int completedIssues,
                                 int uncompletedIssues,
@@ -19,6 +20,7 @@ public class SprintSummaryDTOMapper {
                 .projectId(sprint.getProject().getId())
                 .startDate(sprint.getStartDate())
                 .endDate(sprint.getEndDate())
+                .initialIssueCount(initialIssueCount)
                 .totalIssues(totalIssues)
                 .completedIssues(completedIssues)
                 .uncompletedIssues(uncompletedIssues)

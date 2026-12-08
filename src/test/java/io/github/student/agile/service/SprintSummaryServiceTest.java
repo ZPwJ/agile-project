@@ -9,7 +9,9 @@ import io.github.student.agile.resource.mapper.SprintSummaryDTOMapper;
 import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.SprintIssueSnapshotRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
+import io.github.student.agile.resource.repository.SprintScopeEventRepository;
 import io.github.student.agile.resource.service.SprintSummaryServiceImpl;
+import io.github.student.agile.resource.service.SprintFinalSnapshotReader;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -38,6 +40,9 @@ class SprintSummaryServiceTest {
     @Mock
     private SprintIssueSnapshotRepository sprintIssueSnapshotRepository;
 
+    @Mock
+    private SprintScopeEventRepository sprintScopeEventRepository;
+
     private SprintSummaryServiceImpl sprintSummaryService;
 
     private Sprint sprint;
@@ -48,7 +53,8 @@ class SprintSummaryServiceTest {
         sprintSummaryService = new SprintSummaryServiceImpl(
                 sprintRepository,
                 issueRepository,
-                sprintIssueSnapshotRepository,
+                new SprintFinalSnapshotReader(sprintIssueSnapshotRepository),
+                sprintScopeEventRepository,
                 sprintSummaryDTOMapper
         );
 

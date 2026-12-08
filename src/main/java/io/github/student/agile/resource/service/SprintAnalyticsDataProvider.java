@@ -2,13 +2,11 @@ package io.github.student.agile.resource.service;
 
 import io.github.student.agile.exception.definition.NullIdentifierException;
 import io.github.student.agile.exception.definition.SprintNotFoundException;
-import io.github.student.agile.exception.definition.SprintSnapshotNotFoundException;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.SprintIssueSnapshot;
 import io.github.student.agile.resource.domain.SprintScopeEvent;
 import io.github.student.agile.resource.repository.IssueRepository;
-import io.github.student.agile.resource.repository.SprintIssueSnapshotRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
 import io.github.student.agile.resource.repository.SprintScopeEventRepository;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +23,7 @@ public class SprintAnalyticsDataProvider {
 
     private final SprintRepository sprintRepository;
     private final IssueRepository issueRepository;
-    private final SprintIssueSnapshotRepository sprintIssueSnapshotRepository;
+    private final SprintFinalSnapshotReader finalSnapshotReader;
     private final SprintScopeEventRepository sprintScopeEventRepository;
 
     public SprintAnalyticsData getSprintAnalyticsData(Integer sprintId) {
@@ -45,10 +43,7 @@ public class SprintAnalyticsDataProvider {
 
     private List<SprintIssueData> getFinishedSprintIssues(Sprint sprint) {
 
-        List<SprintIssueSnapshot> snapshots = sprintIssueSnapshotRepository.findAllBySprintIdOrderByIssueIdAsc(sprint.getId());
-        if (snapshots.isEmpty()) {
-            throw new SprintSnapshotNotFoundException();
-        }
+        List<SprintIssueSnapshot> snapshots = finalSnapshotReader.read(sprint);
 
         return snapshots.stream()
                 .map(snapshot -> new SprintIssueData(

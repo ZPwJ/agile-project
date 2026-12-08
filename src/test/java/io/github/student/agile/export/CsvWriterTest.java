@@ -129,6 +129,26 @@ class CsvWriterTest {
     }
 
     @Test
+    @DisplayName("given a text cell starting with tab, when writing csv, then prefixes the cell with an apostrophe")
+    void shouldNeutralizeFormulaWhenTextStartsWithTab() {
+        List<List<Object>> rows = List.of(List.of("\t=1+2", 8));
+
+        String csv = csvWriter.write(HEADERS, rows);
+
+        assertThat(csv).isEqualTo("Name,Points\r\n'\t=1+2,8\r\n");
+    }
+
+    @Test
+    @DisplayName("given a text cell starting with carriage return, when writing csv, then prefixes the cell with an apostrophe and quotes it")
+    void shouldNeutralizeAndQuoteFormulaWhenTextStartsWithCarriageReturn() {
+        List<List<Object>> rows = List.of(List.of("\r=1+2", 8));
+
+        String csv = csvWriter.write(HEADERS, rows);
+
+        assertThat(csv).isEqualTo("Name,Points\r\n\"'\r=1+2\",8\r\n");
+    }
+
+    @Test
     @DisplayName("given a negative number cell, when writing csv, then writes the number without formula neutralization")
     void shouldKeepNegativeNumberWhenCellIsNumeric() {
         List<List<Object>> rows = List.of(List.of("Scope change", -3));

@@ -22,7 +22,7 @@ public class CsvWriter {
     private static final String ESCAPED_QUOTE = QUOTE + QUOTE;
     private static final String EMPTY_CELL = "";
     private static final String FORMULA_NEUTRALIZING_PREFIX = "'";
-    private static final Set<Character> FORMULA_PREFIXES = Set.of('=', '+', '-', '@');
+    private static final Set<Character> FORMULA_PREFIXES = Set.of('=', '+', '-', '@', '\t', '\r');
     private static final Pattern CHARACTERS_REQUIRING_QUOTES = Pattern.compile("[,\"\r\n]");
 
     public String write(List<String> headers, List<? extends List<?>> rows) {

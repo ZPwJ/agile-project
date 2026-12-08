@@ -111,7 +111,28 @@ cd agile-project
 
 Replace `<repository-url>` with the URL of your Git repository.
 
-### 2. Start the application
+### 2. Configure local environment
+
+Create a local `.env` file from the example. In PowerShell, run:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+The example values are intended only for local development. The application
+database password must be the same in `POSTGRES_PASSWORD` and
+`SPRING_DATASOURCE_PASSWORD`. The authentication database password must be the
+same in `AUTH_DB_POSTGRES_PASSWORD` and `KC_DB_PASSWORD`. Keep
+`AUTH_SERVER_CLIENT_SECRET` in sync with the client secret in
+`infrastructure/auth-server/realm-export.json`.
+
+The root `.env` file is ignored by Git. Do not use the example passwords outside
+local development. Docker Compose reads `.env` automatically; running Spring
+Boot directly from an IDE does not load this file automatically. For an IDE
+launch, set `SPRING_DATASOURCE_PASSWORD` in the run configuration to the same
+value as `POSTGRES_PASSWORD` in `.env`.
+
+### 3. Start the application
 
 Run the following command from the repository root:
 
@@ -127,7 +148,7 @@ To run the stack in the background:
 docker compose -f compose.yaml up --build -d
 ```
 
-### 3. Verify the services
+### 4. Verify the services
 
 Once the services have started, the main endpoints are:
 
@@ -140,7 +161,7 @@ Once the services have started, the main endpoints are:
 
 The API may require authentication for protected endpoints.
 
-### 4. Stop the application
+### 5. Stop the application
 
 ```bash
 docker compose -f compose.yaml down
@@ -176,4 +197,46 @@ The imported configuration defines the following realm and client:
 
 ### Sample accounts
 
-The realm
+Use these local-only accounts to request tokens from Keycloak:
+
+| Username | Password |
+|---|---|
+| `admin@agile.local` | `admin123` |
+| `developer@agile.local` | `dev123` |
+
+These credentials are defined in the development realm export and must not be
+used in a deployed environment.
+
+## Sprint charts
+
+`GET /api/analytics/burnup/sprint/{sprintId}` returns chronologically ordered
+burnup points. `unit` is `estimationPoints`; each point's `timestamp` is an ISO
+8601 timestamp, `completed` is the cumulative estimated work completed by that
+time, and `totalScope` is the total estimated work in the sprint. Both numeric
+values use the unit declared by `unit`.
+
+The chart uses the sprint scope snapshot recorded when the sprint starts
+(`scopePolicy: "snapshotAtSprintStart"`). Issues added to or removed from the
+sprint later, and later estimate changes, are not represented as historical
+scope changes. Completion history is available only for sprints with recorded
+burndown history (`historyAvailable`); an unstarted sprint returns no points.
+
+`GET /api/analytics/project/{projectId}/sprints` returns reports for every sprint
+belonging to the specified project. Results are ordered by start date from
+oldest to newest; sprints without a start date are listed last, with sprint ID
+breaking ties. Each item includes the sprint ID and name, optional start and end
+dates, completed and incomplete issue counts, and `sumVelocityDone` (the sum of
+estimates for completed issues). Empty sprints are included with zero counts and
+zero velocity. A project that does not exist returns HTTP `404` (`Project not
+found`).
+
+The endpoint accepts optional `startDateFrom` and `startDateTo` query parameters
+in `YYYY-MM-DD` format, for example
+`GET /api/analytics/project/1/sprints?startDateFrom=2025-01-01&startDateTo=2025-01-31`.
+These bounds are inclusive and filter by the sprint's **start date** (calendar
+dates interpreted in UTC), not by its end date or by whether the sprint overlaps
+the requested range. Sprints without a start date are excluded when either bound
+is supplied. Either bound may be used on its own; when both are supplied,
+`startDateFrom` must not be later than `startDateTo`, otherwise the API returns
+HTTP `400` with a clear error message. A non-positive project ID or malformed
+date is also rejected with HTTP `400`.

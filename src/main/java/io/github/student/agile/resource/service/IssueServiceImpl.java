@@ -2,6 +2,7 @@ package io.github.student.agile.resource.service;
 
 import io.github.student.agile.exception.definition.NullIdentifierException;
 import io.github.student.agile.resource.domain.Backlog;
+import io.github.student.agile.resource.domain.BurndownPoint;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.IssuePriority;
 import io.github.student.agile.resource.domain.IssueStatus;
@@ -14,6 +15,8 @@ import io.github.student.agile.resource.dto.request.IssueMRO;
 import io.github.student.agile.resource.mapper.IssueDTOMapper;
 import io.github.student.agile.resource.mapper.IssueGeneralDTOMapper;
 import io.github.student.agile.resource.repository.BacklogRepository;
+import io.github.student.agile.resource.repository.BurndownPointRepository;
+import io.github.student.agile.resource.repository.BurndownScopeRepository;
 import io.github.student.agile.resource.repository.IssuePriorityRepository;
 import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.IssueStatusRepository;
@@ -24,6 +27,7 @@ import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -60,6 +64,8 @@ public class IssueServiceImpl implements IssueService{
     private final IssueTypeRepository issueTypeRepository;
     private final SprintRepository sprintRepository;
     private final BacklogRepository backlogRepository;
+    private final BurndownScopeRepository burndownScopeRepository;
+    private final BurndownPointRepository burndownPointRepository;
     private final UserService userService;
     private final IssueDTOMapper issueDTOMapper;
     private final IssueGeneralDTOMapper issueGeneralDTOMapper;
@@ -110,6 +116,7 @@ public class IssueServiceImpl implements IssueService{
     @Override
     public IssueDTO updateIssue(IssueMRO issueDTO) {
 
+        lockIssueProject(ofNullable(issueDTO.getIssueID()).orElseThrow(() -> new IllegalArgumentException(NULL_IDENTIFIER)));
         Issue updated = issueRepository.findById(
                 ofNullable(issueDTO.getIssueID()).orElseThrow(
                         () -> new IllegalArgumentException(NULL_IDENTIFIER))
@@ -135,8 +142,13 @@ public class IssueServiceImpl implements IssueService{
     @Override
     public void deleteIssue(Integer issueID) {
 
+        lockIssueProject(issueID);
         Issue issue = issueRepository.findById(issueID)
                 .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
+
+        if (burndownScopeRepository.existsInActiveSprint(issueID)) {
+            throw new IllegalStateException("Cannot delete an issue from the initial scope of an active sprint");
+        }
 
         Integer projectID = issue.getProjectID();
         if (isNull(projectID)) {
@@ -227,6 +239,7 @@ public class IssueServiceImpl implements IssueService{
     @Override
     public void assignCurrentUserToIssue(Integer issueID) {
 
+        lockIssueProject(issueID);
         Issue updated = issueRepository.findById(issueID)
                 .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
         updated.setAssigneeID(userService.getCurrentLoggedUser().getUuid());
@@ -236,6 +249,7 @@ public class IssueServiceImpl implements IssueService{
     @Override
     public void deleteUserToIssueAssignment(Integer issueID) {
 
+        lockIssueProject(issueID);
         Issue updated = issueRepository.findById(issueID)
                 .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
         updated.setAssigneeID(null);
@@ -245,6 +259,7 @@ public class IssueServiceImpl implements IssueService{
     @Override
     public void changeIssueStatus(Integer issueID, Integer statusID) {
 
+        lockIssueProject(ofNullable(issueID).orElseThrow(NullIdentifierException::new));
         Issue updated = issueRepository
                 .findById(ofNullable(issueID).orElseThrow(NullIdentifierException::new))
                 .orElseThrow(() -> new IllegalArgumentException(ISSUE_DOES_NOT_EXISTS));
@@ -254,7 +269,9 @@ public class IssueServiceImpl implements IssueService{
             throw new RuntimeException(IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_EMPTY);
         }
 
-        if (!issueSprint.get().getActive()) {
+        Sprint sprint = sprintRepository.lockById(issueSprint.get().getId())
+                .orElseThrow(() -> new IllegalArgumentException(SPRINT_DOES_NOT_EXISTS));
+        if (!sprint.getActive()) {
             throw new RuntimeException(IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_NOT_ACTIVE);
         }
 
@@ -265,8 +282,32 @@ public class IssueServiceImpl implements IssueService{
         if (!isStatusChangeFlowCorrect(currentStatus, newStatus)) {
             throw new RuntimeException(STATUS_FLOW_ORDER_VIOLATION);
         }
+        if (DONE.getStatusID().equals(newStatus.getId())) {
+            burndownScopeRepository.findBySprintIdAndIssueId(sprint.getId(), issueID).ifPresent(scope -> {
+                BurndownPoint last = burndownPointRepository.findFirstBySprintIdOrderByTimestampDescIdDesc(sprint.getId())
+                        .orElseThrow(() -> new IllegalStateException("Burndown scope has no initial point"));
+                long remaining = Math.subtractExact(last.getRemaining(), scope.getEstimation());
+                if (remaining < 0 || scope.isDoneAtStart()) {
+                    throw new IllegalStateException("Inconsistent burndown scope or remaining work");
+                }
+                ZonedDateTime now = ZonedDateTime.now();
+                burndownPointRepository.save(BurndownPoint.builder().sprint(sprint)
+                        .timestamp(now.isBefore(last.getTimestamp()) ? last.getTimestamp() : now)
+                        .remaining(remaining).build());
+            });
+        }
         updated.setIssueStatus(newStatus);
         issueRepository.save(updated);
+    }
+
+    private void lockIssueProject(Integer issueID) {
+        Optional<Integer> projectID = issueRepository.findProjectIdById(issueID);
+        if (projectID.isPresent()) {
+            projectRepository.lockById(projectID.get())
+                    .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
+        } else if (!issueRepository.existsById(issueID)) {
+            throw new IllegalArgumentException(ISSUE_DOES_NOT_EXISTS);
+        }
     }
 
     private boolean isStatusChangeFlowCorrect(IssueStatus current, IssueStatus changeRequested) {

@@ -13,8 +13,17 @@ import java.time.Clock;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
+/**
+ * Burnup scope policy:
+ * - total scope comes from SprintScopeEvent: START and ADDED increase it, REMOVED decreases it, from the moment of the event;
+ * - estimations are frozen at event time, later estimation edits are not reconstructed;
+ * - an issue counts as completed no earlier than the moment it entered the scope;
+ * - without any scope events the scope is constant and scopeHistoryAvailable is false.
+ */
 @Service
 @Transactional
 @RequiredArgsConstructor
@@ -31,13 +40,14 @@ public class SprintBurnupServiceImpl implements SprintBurnupService {
         SprintAnalyticsData data = sprintAnalyticsDataProvider.getSprintAnalyticsData(sprintId);
 
         boolean scopeHistoryAvailable = !data.scopeEvents().isEmpty();
+        Map<Integer, ZonedDateTime> scopeEntryTimes = scopeEntryTimes(data.scopeEvents());
         List<ZonedDateTime> timeline = buildTimeline(data);
         ZonedDateTime sprintEnd = timeline.isEmpty() ? null : timeline.getLast();
 
         List<BurnupPointDTO> points = timeline.stream()
                 .map(moment -> BurnupPointDTO.builder()
                         .timestamp(moment)
-                        .completedWork(completedWorkAt(data.issues(), moment, sprintEnd))
+                        .completedWork(completedWorkAt(data.issues(), scopeEntryTimes, moment, sprintEnd))
                         .totalScope(totalScopeAt(data, scopeHistoryAvailable, moment))
                         .build())
                 .toList();
@@ -90,16 +100,35 @@ public class SprintBurnupServiceImpl implements SprintBurnupService {
         return end.isBefore(start) ? start : end;
     }
 
-    private int completedWorkAt(List<SprintIssueData> issues, ZonedDateTime moment, ZonedDateTime sprintEnd) {
+    private Map<Integer, ZonedDateTime> scopeEntryTimes(List<SprintScopeEvent> events) {
+
+        Map<Integer, ZonedDateTime> entryTimes = new HashMap<>();
+        events.stream()
+                .filter(event -> event.getType() != SprintScopeEventType.REMOVED)
+                .forEach(event -> entryTimes.merge(event.getIssueId(), event.getOccurredAt(),
+                        (current, candidate) -> candidate.isAfter(current) ? candidate : current));
+        return entryTimes;
+    }
+
+    private int completedWorkAt(List<SprintIssueData> issues,
+                                Map<Integer, ZonedDateTime> scopeEntryTimes,
+                                ZonedDateTime moment,
+                                ZonedDateTime sprintEnd) {
 
         return issues.stream()
                 .filter(SprintIssueData::completed)
-                .filter(issue -> {
-                    ZonedDateTime completionTime = issue.completedAt() != null ? issue.completedAt() : sprintEnd;
-                    return !completionTime.isAfter(moment);
-                })
+                .filter(issue -> !effectiveCompletionTime(issue, scopeEntryTimes, sprintEnd).isAfter(moment))
                 .mapToInt(SprintIssueData::estimation)
                 .sum();
+    }
+
+    private ZonedDateTime effectiveCompletionTime(SprintIssueData issue,
+                                                  Map<Integer, ZonedDateTime> scopeEntryTimes,
+                                                  ZonedDateTime sprintEnd) {
+
+        ZonedDateTime completionTime = issue.completedAt() != null ? issue.completedAt() : sprintEnd;
+        ZonedDateTime entryTime = scopeEntryTimes.get(issue.issueId());
+        return entryTime != null && entryTime.isAfter(completionTime) ? entryTime : completionTime;
     }
 
     private int totalScopeAt(SprintAnalyticsData data, boolean scopeHistoryAvailable, ZonedDateTime moment) {

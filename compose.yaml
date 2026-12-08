@@ -11,7 +11,8 @@ services:
       timeout: 5s
       retries: 5
     ports:
-      - '5432:5432'
+      # Host port; change APP_DB_PORT in .env when 5432 is already used (e.g. by a local PostgreSQL)
+      - '${APP_DB_PORT:-5432}:5432'
     volumes:
       - app-db-data:/var/lib/postgresql/data
 
@@ -37,7 +38,7 @@ services:
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://auth-db:5432/auth
       KC_DB_USERNAME: auth
-      KC_DB_PASSWORD: ${KC_DB_PASSWORD}
+      KC_DB_PASSWORD: ${AUTH_DB_POSTGRES_PASSWORD}
       KC_HTTP_PORT: 8080
       KC_HEALTH_ENABLED: "true"
       KEYCLOAK_ADMIN: admin
@@ -57,10 +58,11 @@ services:
       auth-server:
         condition: service_started
     environment:
-      SPRING_PROFILES_ACTIVE: prod
+      # "prod" by default; set SPRING_PROFILES_ACTIVE=demo in .env to start with demo data
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
       SPRING_DATASOURCE_URL: jdbc:postgresql://app-db:5432/agiledb
       SPRING_DATASOURCE_USERNAME: appuser
-      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       SECURITY_JWT_ISSUER_URI: http://localhost:8080/realms/agile-project
       SECURITY_JWT_JWK_SET_URI: http://auth-server:8080/realms/agile-project/protocol/openid-connect/certs
       JWT_AUTH_CONVERTER_RESOURCE_ID: agile-project-server

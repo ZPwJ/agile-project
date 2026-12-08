@@ -4,6 +4,7 @@ import io.github.student.agile.resource.dto.IssueDTO;
 import io.github.student.agile.resource.dto.IssueGeneralDTO;
 import io.github.student.agile.resource.dto.request.IssueMRO;
 import io.github.student.agile.resource.service.IssueService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -58,12 +59,12 @@ public class IssueRestController {
     }
 
     @PostMapping
-    public ResponseEntity<IssueDTO> createIssue(@RequestBody IssueMRO issueDTO) {
+    public ResponseEntity<IssueDTO> createIssue(@Valid @RequestBody IssueMRO issueDTO) {
         return ResponseEntity.status(HttpStatus.CREATED).body(issueService.createIssue(issueDTO));
     }
 
     @PutMapping
-    public ResponseEntity<IssueDTO> updateIssue(@RequestBody IssueMRO issueDTO) {
+    public ResponseEntity<IssueDTO> updateIssue(@Valid @RequestBody IssueMRO issueDTO) {
         return ResponseEntity.ok(issueService.updateIssue(issueDTO));
     }
 

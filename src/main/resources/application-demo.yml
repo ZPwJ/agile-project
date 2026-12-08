@@ -1,0 +1,12 @@
+# Profile "demo": the regular configuration plus demo data for the sprint analytics module,
+# see docs/sprint-analytics.md, section "Demo data".
+#
+# A profile replaces the whole list from application.yml, so the dictionaries (data-prod.sql) are listed again
+# and loaded before the demo data.
+spring:
+    sql:
+        init:
+            mode: always
+            data-locations:
+                - classpath:data-prod.sql
+                - classpath:data-demo.sql

@@ -1,5 +1,8 @@
 package io.github.student.agile.resource.service;
 
+import io.github.student.agile.exception.definition.ForbiddenOperationException;
+import io.github.student.agile.exception.definition.NullIdentifierException;
+import io.github.student.agile.exception.definition.ResourceNotFoundException;
 import io.github.student.agile.resource.domain.Comment;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.dto.CommentDTO;
@@ -18,6 +21,7 @@ import java.util.stream.Collectors;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.COMMENT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.FORBIDDEN_COMMENT_ACCESS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
+import static java.util.Optional.ofNullable;
 
 @Service
 @RequiredArgsConstructor
@@ -32,7 +36,7 @@ public class CommentServiceImpl implements CommentService {
     public List<CommentDTO> getAllCommentsForIssueID(Integer issueID) {
 
         Issue issue = issueRepository.findById(issueID)
-                .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(ISSUE_DOES_NOT_EXISTS));
 
         return issue.getComments()
                 .stream()
@@ -44,8 +48,8 @@ public class CommentServiceImpl implements CommentService {
     public CommentDTO addCommentToIssue(CommentMRO comment) {
 
         UserDTO currentLoggedInUser = userService.getCurrentLoggedUser();
-        Issue commentedIssue = issueRepository.findById(comment.getIssueID())
-                .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
+        Issue commentedIssue = issueRepository.findById(ofNullable(comment.getIssueID()).orElseThrow(NullIdentifierException::new))
+                .orElseThrow(() -> new ResourceNotFoundException(ISSUE_DOES_NOT_EXISTS));
 
         Comment createdComment = Comment.builder()
                 .body(comment.getBody())
@@ -64,14 +68,14 @@ public class CommentServiceImpl implements CommentService {
 
         UserDTO currentLoggedInUser = userService.getCurrentLoggedUser();
 
-        Comment updatedComment = commentRepository.findById(comment.getCommentID())
-                .orElseThrow(() -> new RuntimeException(COMMENT_DOES_NOT_EXISTS));
+        Comment updatedComment = commentRepository.findById(ofNullable(comment.getCommentID()).orElseThrow(NullIdentifierException::new))
+                .orElseThrow(() -> new ResourceNotFoundException(COMMENT_DOES_NOT_EXISTS));
 
         if (updatedComment.getCreatedBy().equals(currentLoggedInUser.getUuid())) {
             updatedComment.setBody(comment.getBody());
             commentRepository.save(updatedComment);
         } else {
-            throw new RuntimeException(FORBIDDEN_COMMENT_ACCESS);
+            throw new ForbiddenOperationException(FORBIDDEN_COMMENT_ACCESS);
         }
 
         return commentDTOMapper.map(updatedComment, currentLoggedInUser);
@@ -83,7 +87,7 @@ public class CommentServiceImpl implements CommentService {
         UserDTO currentLoggedInUser = userService.getCurrentLoggedUser();
 
         Comment comment = commentRepository.findById(commentID)
-                .orElseThrow(() -> new RuntimeException(COMMENT_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(COMMENT_DOES_NOT_EXISTS));
 
         if (comment.getCreatedBy().equals(currentLoggedInUser.getUuid())) {
 
@@ -94,7 +98,7 @@ public class CommentServiceImpl implements CommentService {
 
             commentRepository.deleteById(commentID);
         } else {
-            throw new RuntimeException(FORBIDDEN_COMMENT_ACCESS);
+            throw new ForbiddenOperationException(FORBIDDEN_COMMENT_ACCESS);
         }
     }
 }

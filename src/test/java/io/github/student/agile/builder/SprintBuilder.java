@@ -8,6 +8,7 @@ import java.time.ZonedDateTime;
 import java.util.HashSet;
 
 import static java.lang.Boolean.FALSE;
+import static java.lang.Boolean.TRUE;
 
 public class SprintBuilder {
 
@@ -33,5 +34,20 @@ public class SprintBuilder {
                 .sprintIssues(new HashSet<>())
                 .active(active)
                 .build();
+    }
+
+    public static Sprint createSprintEntity(Project project, String name, Boolean active) {
+        Sprint sprint = createSprintEntity(project, active);
+        sprint.setName(name);
+        return sprint;
+    }
+
+    /** A sprint in the state left by {@code stopSprint}: not active, done, with an end date and no issues. */
+    public static Sprint createFinishedSprintEntity(Project project) {
+        Sprint sprint = createSprintEntity(project, FALSE);
+        sprint.setIsDone(TRUE);
+        sprint.setStartedAt(SPRINT_START_TIME);
+        sprint.setEndDate(SPRINT_START_TIME.plusDays(14));
+        return sprint;
     }
 }

@@ -23,7 +23,17 @@ import static org.springframework.security.config.http.SessionCreationPolicy.STA
 @RequiredArgsConstructor
 public class SecurityConfig {
 
+    /**
+     * Scrum team roles of the {@code agile-project-server} client (Keycloak) allowed to use sprint analytics.
+     * {@code client_user} alone (every account) and {@code client_admin} are not enough.
+     * See docs/sprint-analytics.md, section "Access".
+     */
+    static final String[] ANALYTICS_ROLES = {"sm", "po", "dev"};
+    static final String ANALYTICS_PATH = "/api/analytics/**";
+
     private final JwtAuthConverter authConverter;
+    private final JsonAuthenticationEntryPoint authenticationEntryPoint;
+    private final JsonAccessDeniedHandler accessDeniedHandler;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -31,11 +41,19 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/swagger-ui/**", "/api-docs/**", "/docs.html", "/api-docs.yml", "/v3/api-docs/**")
                         .permitAll()
+                        .requestMatchers(ANALYTICS_PATH)
+                        .hasAnyRole(ANALYTICS_ROLES)
                         .anyRequest()
                         .authenticated()
                 );
 
-        http.oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(authConverter)));
+        http.oauth2ResourceServer(oauth2 -> oauth2
+                .authenticationEntryPoint(authenticationEntryPoint)
+                .accessDeniedHandler(accessDeniedHandler)
+                .jwt(jwt -> jwt.jwtAuthenticationConverter(authConverter)));
+        http.exceptionHandling(exceptions -> exceptions
+                .authenticationEntryPoint(authenticationEntryPoint)
+                .accessDeniedHandler(accessDeniedHandler));
         http.sessionManagement(session -> session.sessionCreationPolicy(STATELESS));
         http.cors(cors -> cors.configurationSource(corsConfigurationSource()));
 

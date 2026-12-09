@@ -353,4 +353,32 @@ class ProjectAnalyticsRestControllerIntegrationTest {
                 .andExpect(jsonPath("$.error", is("SPRINT_SNAPSHOT_NOT_FOUND")))
                 .andExpect(jsonPath("$.status", is(409)));
     }
+
+    @Test
+    void compareProjectSprintsReturnsZeroMetricsWhenCompletedSprintWasFinalizedWithEmptyScope() throws Exception {
+        Sprint emptyClosedSprint = sprintRepository.save(Sprint.builder()
+                .name("Closed With Empty Scope")
+                .startDate(ZonedDateTime.parse("2026-11-01T09:00:00Z"))
+                .endDate(ZonedDateTime.parse("2026-11-05T18:00:00Z"))
+                .finalSnapshotRecordedAt(ZonedDateTime.parse("2026-11-05T18:00:00Z"))
+                .project(project)
+                .sprintIssues(new HashSet<>())
+                .active(false)
+                .isDone(true)
+                .build());
+
+        mvc.perform(get(BASE_URL + "/{projectId}/sprints/comparison", project.getId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sprints", hasSize(1)))
+                .andExpect(jsonPath("$.sprints[0].sprintId", is(emptyClosedSprint.getId())))
+                .andExpect(jsonPath("$.sprints[0].sprintName", is("Closed With Empty Scope")))
+                .andExpect(jsonPath("$.sprints[0].isDone", is(true)))
+                .andExpect(jsonPath("$.sprints[0].totalIssues", is(0)))
+                .andExpect(jsonPath("$.sprints[0].completedIssues", is(0)))
+                .andExpect(jsonPath("$.sprints[0].uncompletedIssues", is(0)))
+                .andExpect(jsonPath("$.sprints[0].velocity", is(0)))
+                .andExpect(jsonPath("$.sprints[0].uncompletedEstimateSum", is(0)))
+                .andExpect(jsonPath("$.sprints[0].estimationUnit", is("STORY_POINTS")));
+    }
 }

@@ -67,13 +67,13 @@ Returned using the shared `ApiErrorResponse` structure (`error`, `message`, `sta
 - `404` (`PROJECT_NOT_FOUND`) — no project exists for the given `projectId`
 - `400` (`INVALID_DATE_RANGE`) — `from` is later than `to`
 - `400` (`VALIDATION_ERROR`) — malformed date parameter or non-numeric `projectId`
-- `409` (`SPRINT_SNAPSHOT_NOT_FOUND`) — a closed sprint has no saved snapshot data
+- `409` (`SPRINT_SNAPSHOT_NOT_FOUND`) — a closed sprint has no saved snapshot data and no recorded finalization timestamp (`finalSnapshotRecordedAt == null`)
 
 ## Notes & Constraints
 
 - Date comparisons use full UTC calendar days rather than client time zones.
 - Open sprints use current issue estimations; historical estimation changes are not tracked.
-- Legacy closed sprints created without snapshots cannot be reconstructed and return `409`.
+- Closed sprints finalized with an empty scope (`finalSnapshotRecordedAt != null`) remain in the comparison with zero metrics; legacy closed sprints created without recorded snapshot data (`finalSnapshotRecordedAt == null`) cannot be reconstructed and return `409`.
 
 ## Key Classes
 

@@ -219,6 +219,42 @@ class SprintComparisonServiceTest {
     }
 
     @Test
+    void returnsZeroMetricsWhenCompletedSprintWasFinalizedWithEmptyScope() {
+        Sprint emptyClosedSprint = Sprint.builder()
+                .id(10)
+                .name("Closed with empty scope")
+                .startDate(ZonedDateTime.parse("2026-11-01T09:00:00Z"))
+                .endDate(ZonedDateTime.parse("2026-11-05T18:00:00Z"))
+                .finalSnapshotRecordedAt(ZonedDateTime.parse("2026-11-05T18:00:00Z"))
+                .active(false)
+                .isDone(true)
+                .project(project)
+                .build();
+
+        when(projectRepository.findById(1)).thenReturn(Optional.of(project));
+        when(sprintRepository.findAllByProjectId(1)).thenReturn(List.of(emptyClosedSprint));
+        when(sprintIssueSnapshotRepository.findAllBySprintIdIn(List.of(10))).thenReturn(List.of());
+
+        ProjectSprintComparisonDTO result = sprintComparisonService.compareProjectSprints(1, null, null);
+
+        assertEquals(1, result.getSprints().size());
+
+        SprintComparisonItemDTO item = result.getSprints().get(0);
+        assertEquals(10, item.getSprintId());
+        assertEquals("Closed with empty scope", item.getSprintName());
+        assertEquals(true, item.getIsDone());
+        assertEquals(0, item.getTotalIssues());
+        assertEquals(0, item.getCompletedIssues());
+        assertEquals(0, item.getUncompletedIssues());
+        assertEquals(0, item.getVelocity());
+        assertEquals(0, item.getUncompletedEstimateSum());
+        assertEquals("STORY_POINTS", item.getEstimationUnit());
+
+        verify(sprintIssueSnapshotRepository, times(1)).findAllBySprintIdIn(List.of(10));
+        verify(issueRepository, never()).findAllBySprintIdInWithStatus(anyCollection());
+    }
+
+    @Test
     void sortsSprintsStablyByStartDateAscNullsLastThenSprintIdAsc() {
         ZonedDateTime sameStart = ZonedDateTime.parse("2026-12-01T09:00:00Z");
 

@@ -114,7 +114,7 @@ public class SprintComparisonServiceImpl implements SprintComparisonService {
     ) {
         if (Boolean.TRUE.equals(sprint.getIsDone())) {
             List<SprintIssueSnapshot> snapshots = snapshotsBySprintId.getOrDefault(sprint.getId(), List.of());
-            if (snapshots.isEmpty()) {
+            if (snapshots.isEmpty() && sprint.getFinalSnapshotRecordedAt() == null) {
                 throw new SprintSnapshotNotFoundException();
             }
 

@@ -1,8 +1,11 @@
 package io.github.student.agile.builder;
 
+import io.github.student.agile.resource.domain.Comment;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.IssueStatus;
+import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.resource.domain.dictionary.IssueStatusEnum;
 import io.github.student.agile.resource.dto.request.IssueMRO;
 import org.apache.commons.lang3.RandomStringUtils;
 
@@ -10,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static io.github.student.agile.resource.domain.dictionary.IssuePriorityID.CRITICAL;
 import static io.github.student.agile.resource.domain.dictionary.IssueTypeID.BUG;
@@ -70,12 +74,25 @@ public class IssueBuilder {
         return issue;
     }
 
+    public static Issue createIssueEntityWithStatusAndEstimation(IssueStatusEnum status, Integer estimation) {
+        Issue issue = createIssueEntityWithIssueStatus(new IssueStatus(null, status));
+        issue.setEstimation(estimation);
+        return issue;
+    }
+
     public static Issue createIssueEntityWithSprint(Sprint sprint) {
         return Issue.builder()
                 .name(DEFAULT_ISSUE_NAME)
                 .description(DEFAULT_ISSUE_DESCRIPTION)
+                .projectID(sprint.getProject().getId())
                 .sprint(sprint)
                 .build();
+    }
+
+    public static Issue createIssueEntityInProject(Project project) {
+        Issue issue = createIssueEntity();
+        issue.setProjectID(project.getId());
+        return issue;
     }
 
     public static Issue createIssueEntityWithAssignee(String uuid) {
@@ -85,5 +102,12 @@ public class IssueBuilder {
                 .estimation(DEFAULT_ISSUE_ESTIMATION)
                 .assigneeID(uuid)
                 .build();
+    }
+
+    public static Issue createIssueEntityInSprintWithComments(Sprint sprint, IssueStatus status, Set<Comment> comments) {
+        Issue issue = createIssueEntityWithIssueStatus(status);
+        issue.setSprint(sprint);
+        issue.setComments(comments);
+        return issue;
     }
 }

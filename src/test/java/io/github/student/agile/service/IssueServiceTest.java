@@ -4,12 +4,16 @@ import io.github.student.agile.builder.IssueBuilder;
 import io.github.student.agile.builder.SprintBuilder;
 import io.github.student.agile.builder.UserBuilder;
 import io.github.student.agile.config.TestConfiguration;
+import io.github.student.agile.exception.definition.IssueNotFoundException;
+import io.github.student.agile.exception.definition.ProjectNotFoundException;
+import io.github.student.agile.exception.definition.SprintNotFoundException;
 import io.github.student.agile.resource.domain.Backlog;
 import io.github.student.agile.resource.domain.Comment;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.IssueStatus;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.resource.domain.SprintIssueEvent;
 import io.github.student.agile.resource.domain.dictionary.IssuePriorityID;
 import io.github.student.agile.resource.domain.dictionary.IssueStatusID;
 import io.github.student.agile.resource.dto.CommentDTO;
@@ -21,18 +25,22 @@ import io.github.student.agile.resource.repository.CommentRepository;
 import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.IssueStatusRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
+import io.github.student.agile.resource.repository.SprintIssueEventRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
 import io.github.student.agile.resource.service.IssueService;
+import io.github.student.agile.resource.service.SprintEventRecorder;
 import io.github.student.agile.resource.service.UserService;
 import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Set;
@@ -52,6 +60,7 @@ import static io.github.student.agile.builder.IssueBuilder.createIssueWithFakeIs
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
 import static io.github.student.agile.builder.UserBuilder.CURRENT_USER_UUID;
 import static io.github.student.agile.builder.UserBuilder.createCurrentLoggedInUser;
+import static io.github.student.agile.builder.UserBuilder.prepareAnotherUserMock;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_EMPTY;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_NOT_ACTIVE;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
@@ -62,6 +71,12 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.PRO
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.STATUS_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.STATUS_FLOW_ORDER_VIOLATION;
+import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.ADDED;
+import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.COMPLETED;
+import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.REMOVED;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -94,6 +109,12 @@ public class IssueServiceTest {
 
     @Autowired
     private CommentRepository commentRepository;
+
+    @Autowired
+    private SprintIssueEventRepository sprintIssueEventRepository;
+
+    @Autowired
+    private SprintEventRecorder sprintEventRecorder;
 
     @MockBean
     private UserService userService;
@@ -296,6 +317,7 @@ public class IssueServiceTest {
 
         //given
         Issue issueToUpdate = createIssueEntity();
+        issueToUpdate.setProjectID(defaultScrumProject.getId());
         issueRepository.save(issueToUpdate);
 
         IssueMRO updatedIssue = IssueMRO.builder()
@@ -334,6 +356,7 @@ public class IssueServiceTest {
 
         //given
         Issue issueToUpdate = createIssueEntity();
+        issueToUpdate.setProjectID(defaultScrumProject.getId());
         issueRepository.save(issueToUpdate);
 
         Integer fakeIssueID = issueToUpdate.getId() + 1;
@@ -354,6 +377,7 @@ public class IssueServiceTest {
 
         //given
         Issue issueToUpdate = createIssueEntity();
+        issueToUpdate.setProjectID(defaultScrumProject.getId());
         issueRepository.save(issueToUpdate);
 
         Integer fakeIssuePriorityID = 6;
@@ -392,9 +416,11 @@ public class IssueServiceTest {
 
         //given
         Issue issue = createIssueEntity();
+        issue.setProjectID(defaultScrumProject.getId());
         issueRepository.save(issue);
         Integer issueID = issue.getId();
         String uuid = UUID.randomUUID().toString();
+        addProjectMember(uuid);
         when(userService.getCurrentLoggedUser()).thenReturn(UserBuilder.createAnotherCurrentLoggedInUser(uuid));
 
         //when
@@ -424,9 +450,11 @@ public class IssueServiceTest {
 
         //given
         Issue issue = createIssueEntity();
+        issue.setProjectID(defaultScrumProject.getId());
         issueRepository.save(issue);
         Integer issueID = issue.getId();
         String uuid = UUID.randomUUID().toString();
+        addProjectMember(uuid);
         when(userService.getCurrentLoggedUser()).thenReturn(UserBuilder.createAnotherCurrentLoggedInUser(uuid));
         issueService.assignCurrentUserToIssue(issueID);
 
@@ -524,6 +552,7 @@ public class IssueServiceTest {
 
         //given
         Issue issue = createIssueEntity();
+        issue.setProjectID(defaultScrumProject.getId());
         issueRepository.save(issue);
 
         //when
@@ -703,11 +732,173 @@ public class IssueServiceTest {
         commentRepository.save(comment);
 
         Issue issueWithComment = createIssueEntity();
+        issueWithComment.setProjectID(defaultScrumProject.getId());
         Set<Comment> issueComments = issueWithComment.getComments();
         issueComments.add(comment);
         issueWithComment.setComments(issueComments);
         issueRepository.save(issueWithComment);
 
         return issueWithComment;
+    }
+
+    @Test
+    @DisplayName("given an issue in tests added to the active sprint and re-estimated later, when its status changes to done, then a completed event with the estimation from entering the scope is recorded")
+    void shouldRecordCompletedEventWithEstimationAtEntryWhenIssueIsDone() {
+        Issue issue = prepareIssueInActiveSprint(IssueStatusID.IN_TESTS);
+        Integer estimationAtEntry = issue.getEstimation();
+        sprintEventRecorder.recordAdded(issue);
+        issue.setEstimation(estimationAtEntry + 5);
+
+        issueService.changeIssueStatus(issue.getId(), IssueStatusID.DONE.getStatusID());
+
+        assertThat(eventsOf(issue.getSprint()))
+                .extracting(SprintIssueEvent::getType, SprintIssueEvent::getEstimation)
+                .containsExactly(tuple(ADDED, estimationAtEntry), tuple(COMPLETED, estimationAtEntry));
+    }
+
+    @Test
+    @DisplayName("given an issue in the active sprint without an entry event, when its status changes to done, then a completed event with its current estimation is recorded")
+    void shouldRecordCompletedEventWithCurrentEstimationWhenIssueHasNoEntryEvent() {
+        Issue issue = prepareIssueInActiveSprint(IssueStatusID.IN_TESTS);
+
+        issueService.changeIssueStatus(issue.getId(), IssueStatusID.DONE.getStatusID());
+
+        assertThat(eventsOf(issue.getSprint()))
+                .extracting(SprintIssueEvent::getIssueId, SprintIssueEvent::getType, SprintIssueEvent::getEstimation)
+                .containsExactly(tuple(issue.getId(), COMPLETED, issue.getEstimation()));
+    }
+
+    @Test
+    @DisplayName("given an issue to do in the active sprint, when its status changes to in progress, then no event is recorded")
+    void shouldNotRecordEventWhenIssueStatusChangesToOtherThanDone() {
+        Issue issue = prepareIssueInActiveSprint(IssueStatusID.TO_DO);
+
+        issueService.changeIssueStatus(issue.getId(), IssueStatusID.IN_PROGRESS.getStatusID());
+
+        assertThat(eventsOf(issue.getSprint())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("given an issue in the active sprint, when the issue is deleted, then a removed event for that sprint is recorded")
+    void shouldRecordRemovedEventWhenIssueInActiveSprintIsDeleted() {
+        Issue issue = prepareIssueInActiveSprint(IssueStatusID.TO_DO);
+        Integer issueId = issue.getId();
+        Sprint sprint = issue.getSprint();
+
+        issueService.deleteIssue(issueId);
+
+        assertThat(eventsOf(sprint))
+                .extracting(SprintIssueEvent::getIssueId, SprintIssueEvent::getType)
+                .containsExactly(tuple(issueId, REMOVED));
+    }
+
+    @Test
+    @DisplayName("given an issue without sprint, when the issue is deleted, then no event is recorded")
+    void shouldNotRecordEventWhenIssueWithoutSprintIsDeleted() {
+        Issue issue = createIssueEntity();
+        issue.setProjectID(defaultScrumProject.getId());
+        issueRepository.save(issue);
+
+        issueService.deleteIssue(issue.getId());
+
+        assertThat(sprintIssueEventRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("given user outside issue project, when requesting issue details, then issue not found exception is thrown")
+    void shouldThrowIssueNotFoundWhenUserOutsideProjectRequestsIssueDetails() {
+        Issue issue = saveIssueInDefaultProject();
+        givenUserOutsideDefaultProject();
+
+        Throwable thrown = catchThrowable(() -> issueService.getIssueDetails(issue.getId()));
+
+        assertThat(thrown).isInstanceOf(IssueNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("given user outside issue project, when changing issue status, then issue not found exception is thrown and status stays unchanged")
+    void shouldKeepIssueStatusWhenUserOutsideProjectChangesIt() {
+        Issue issue = prepareIssueInActiveSprint(IssueStatusID.TO_DO);
+        givenUserOutsideDefaultProject();
+
+        Throwable thrown = catchThrowable(() -> issueService.changeIssueStatus(issue.getId(), IssueStatusID.IN_PROGRESS.getStatusID()));
+
+        assertThat(thrown).isInstanceOf(IssueNotFoundException.class);
+        assertThat(issueRepository.findById(issue.getId()).orElseThrow().getIssueStatus().getId()).isEqualTo(IssueStatusID.TO_DO.getStatusID());
+    }
+
+    @Test
+    @DisplayName("given user outside project, when creating issue in that project, then project not found exception is thrown and no issue is created")
+    void shouldNotCreateIssueWhenUserOutsideProjectCreatesIt() {
+        long issuesBefore = issueRepository.count();
+        givenUserOutsideDefaultProject();
+
+        Throwable thrown = catchThrowable(() -> issueService.createIssue(createDefaultIssue(defaultScrumProject.getId())));
+
+        assertThat(thrown).isInstanceOf(ProjectNotFoundException.class);
+        assertThat(issueRepository.count()).isEqualTo(issuesBefore);
+    }
+
+    @Test
+    @DisplayName("given user outside issue project, when deleting issue, then issue not found exception is thrown and issue stays")
+    void shouldNotDeleteIssueWhenUserOutsideProjectDeletesIt() {
+        Issue issue = saveIssueInDefaultProject();
+        givenUserOutsideDefaultProject();
+
+        Throwable thrown = catchThrowable(() -> issueService.deleteIssue(issue.getId()));
+
+        assertThat(thrown).isInstanceOf(IssueNotFoundException.class);
+        assertThat(issueRepository.findById(issue.getId())).isPresent();
+    }
+
+    @Test
+    @DisplayName("given user outside sprint project, when requesting sprint issues, then sprint not found exception is thrown")
+    void shouldThrowSprintNotFoundWhenUserOutsideProjectRequestsSprintIssues() {
+        Sprint sprint = sprintRepository.save(SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.FALSE));
+        givenUserOutsideDefaultProject();
+
+        Throwable thrown = catchThrowable(() -> issueService.getGeneralIssuesInfoBySprintID(sprint.getId()));
+
+        assertThat(thrown).isInstanceOf(SprintNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("given user outside project, when requesting product backlog, then project not found exception is thrown")
+    void shouldThrowProjectNotFoundWhenUserOutsideProjectRequestsProductBacklog() {
+        givenUserOutsideDefaultProject();
+
+        Throwable thrown = catchThrowable(() -> issueService.getProductBacklog(defaultScrumProject.getId()));
+
+        assertThat(thrown).isInstanceOf(ProjectNotFoundException.class);
+    }
+
+    private Issue saveIssueInDefaultProject() {
+        Issue issue = createIssueEntity();
+        issue.setProjectID(defaultScrumProject.getId());
+        return issueRepository.save(issue);
+    }
+
+    private void givenUserOutsideDefaultProject() {
+        when(userService.getCurrentLoggedUser()).thenReturn(prepareAnotherUserMock());
+    }
+
+    private void addProjectMember(String uuid) {
+        defaultScrumProject.getUserIDs().add(uuid);
+        projectRepository.save(defaultScrumProject);
+    }
+
+    private Issue prepareIssueInActiveSprint(IssueStatusID status) {
+        Sprint sprint = sprintRepository.save(SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.TRUE));
+        Issue issue = createIssueEntityWithIssueStatus(issueStatusRepository.findById(status.getStatusID()).orElseThrow());
+        issue.setSprint(sprint);
+        issue.setProjectID(defaultScrumProject.getId());
+        return issueRepository.save(issue);
+    }
+
+    private List<SprintIssueEvent> eventsOf(Sprint sprint) {
+        return sprintIssueEventRepository.findAll().stream()
+                .filter(event -> event.getSprintId().equals(sprint.getId()))
+                .sorted(Comparator.comparing(SprintIssueEvent::getId))
+                .toList();
     }
 }

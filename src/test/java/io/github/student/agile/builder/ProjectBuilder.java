@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.List;
 
 import static io.github.student.agile.builder.UserBuilder.CURRENT_USER_UUID;
+import static io.github.student.agile.builder.UserBuilder.SECOND_USER_UUID;
 
 public class ProjectBuilder {
 
@@ -40,5 +41,12 @@ public class ProjectBuilder {
                 .userIDs(new HashSet<>(List.of(CURRENT_USER_UUID)))
                 .backlog(new Backlog())
                 .build();
+    }
+
+    public static Project createProjectEntityOfAnotherUser() {
+        Project project = createProjectEntity();
+        project.setProjectOwner(SECOND_USER_UUID);
+        project.setUserIDs(new HashSet<>(List.of(SECOND_USER_UUID)));
+        return project;
     }
 }

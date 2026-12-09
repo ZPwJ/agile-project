@@ -8,7 +8,7 @@ import io.github.student.agile.resource.domain.SprintMetrics;
 import io.github.student.agile.resource.dto.SprintReportDTO;
 import io.github.student.agile.resource.mapper.SprintReportDTOMapper;
 import io.github.student.agile.resource.repository.SprintIssueEventRepository;
-import io.github.student.agile.resource.repository.SprintRepository;
+import io.github.student.agile.resource.service.ProjectAccessService;
 import io.github.student.agile.resource.service.SprintMetricsServiceImpl;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -21,7 +21,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntity;
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithStatusAndEstimation;
@@ -58,7 +57,7 @@ class SprintMetricsServiceTest {
     private static final Integer THIRD_ISSUE_ID = 103;
 
     @Mock
-    private SprintRepository sprintRepository;
+    private ProjectAccessService projectAccessService;
 
     @Mock
     private SprintIssueEventRepository sprintIssueEventRepository;
@@ -253,7 +252,7 @@ class SprintMetricsServiceTest {
     @Test
     @DisplayName("given no sprint with given id, when getting sprint report, then sprint not found exception is thrown")
     void shouldThrowSprintNotFoundExceptionWhenSprintDoesNotExist() {
-        when(sprintRepository.findById(NOT_EXISTING_SPRINT_ID)).thenReturn(Optional.empty());
+        when(projectAccessService.findAccessibleSprint(NOT_EXISTING_SPRINT_ID)).thenThrow(new SprintNotFoundException());
 
         assertThrows(SprintNotFoundException.class, () -> sprintMetricsService.getSprintReport(NOT_EXISTING_SPRINT_ID));
     }
@@ -316,6 +315,6 @@ class SprintMetricsServiceTest {
 
     private void givenSprint(Sprint sprint) {
         sprint.setId(SPRINT_ID);
-        when(sprintRepository.findById(SPRINT_ID)).thenReturn(Optional.of(sprint));
+        when(projectAccessService.findAccessibleSprint(SPRINT_ID)).thenReturn(sprint);
     }
 }

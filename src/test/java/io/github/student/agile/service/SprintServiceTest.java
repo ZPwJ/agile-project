@@ -3,6 +3,9 @@ package io.github.student.agile.service;
 import io.github.student.agile.builder.SprintBuilder;
 import io.github.student.agile.config.TestConfiguration;
 import io.github.student.agile.exception.definition.FinishedSprintModificationException;
+import io.github.student.agile.exception.definition.IssueNotFoundException;
+import io.github.student.agile.exception.definition.ProjectNotFoundException;
+import io.github.student.agile.exception.definition.SprintNotFoundException;
 import io.github.student.agile.resource.domain.Backlog;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.IssueStatus;
@@ -40,9 +43,12 @@ import java.util.List;
 import java.util.Set;
 
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntity;
+import static io.github.student.agile.builder.IssueBuilder.createIssueEntityInProject;
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithIssueStatus;
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithSprint;
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
+import static io.github.student.agile.builder.ProjectBuilder.createProjectEntityOfAnotherUser;
+import static io.github.student.agile.builder.SprintBuilder.OTHER_SPRINT_NAME;
 import static io.github.student.agile.builder.SprintBuilder.SPRINT_NAME;
 import static io.github.student.agile.builder.SprintBuilder.SPRINT_START_TIME;
 import static io.github.student.agile.builder.SprintBuilder.createFinishedSprintEntity;
@@ -229,7 +235,7 @@ public class SprintServiceTest {
 
         //given
         Integer sprintID = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE)).getId();
-        Integer issueID = issueRepository.save(createIssueEntity()).getId();
+        Integer issueID = issueRepository.save(createIssueEntityInProject(defaultScrumProject)).getId();
 
         //when
         sprintService.addIssueToSprint(issueID, sprintID);
@@ -464,7 +470,7 @@ public class SprintServiceTest {
     @DisplayName("given a finished sprint and an issue without sprint, when adding the issue to it, then it is rejected and the issue stays without sprint")
     void shouldRejectAddingIssueWhenSprintIsFinished() {
         Sprint finished = sprintRepository.save(createFinishedSprintEntity(defaultScrumProject));
-        Issue issue = issueRepository.save(createIssueEntity());
+        Issue issue = issueRepository.save(createIssueEntityInProject(defaultScrumProject));
 
         Exception exception = assertThrows(FinishedSprintModificationException.class, () -> sprintService.addIssueToSprint(issue.getId(), finished.getId()));
 
@@ -501,7 +507,7 @@ public class SprintServiceTest {
     @DisplayName("given an active sprint and an issue without sprint, when the issue is added to the sprint, then an added event with its estimation is recorded")
     void shouldRecordAddedEventWhenIssueIsAddedToActiveSprint() {
         Sprint activeSprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.TRUE));
-        Issue issue = issueRepository.save(createIssueEntity());
+        Issue issue = issueRepository.save(createIssueEntityInProject(defaultScrumProject));
 
         sprintService.addIssueToSprint(issue.getId(), activeSprint.getId());
 
@@ -514,7 +520,7 @@ public class SprintServiceTest {
     @DisplayName("given a planned sprint and an issue without sprint, when the issue is added to the sprint, then no event is recorded")
     void shouldNotRecordEventWhenIssueIsAddedToPlannedSprint() {
         Sprint plannedSprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE));
-        Issue issue = issueRepository.save(createIssueEntity());
+        Issue issue = issueRepository.save(createIssueEntityInProject(defaultScrumProject));
 
         sprintService.addIssueToSprint(issue.getId(), plannedSprint.getId());
 
@@ -525,7 +531,7 @@ public class SprintServiceTest {
     @DisplayName("given an issue added to the active sprint and re-estimated later, when the issue is removed from the sprint, then the removed event carries the estimation from entering the scope")
     void shouldRecordRemovedEventWithEstimationAtEntryWhenIssueIsRemovedFromActiveSprint() {
         Sprint activeSprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.TRUE));
-        Issue issue = issueRepository.save(createIssueEntity());
+        Issue issue = issueRepository.save(createIssueEntityInProject(defaultScrumProject));
         Integer estimationAtEntry = issue.getEstimation();
         sprintService.addIssueToSprint(issue.getId(), activeSprint.getId());
         issue.setEstimation(estimationAtEntry + 5);
@@ -553,7 +559,7 @@ public class SprintServiceTest {
     void shouldRecordRemovedEventForIssueSprintWhenRemovedThroughAnotherSprintId() {
         Sprint activeSprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.TRUE));
         Sprint plannedSprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE));
-        Issue issue = issueRepository.save(createIssueEntity());
+        Issue issue = issueRepository.save(createIssueEntityInProject(defaultScrumProject));
         sprintService.addIssueToSprint(issue.getId(), activeSprint.getId());
 
         sprintService.deleteIssueFromSprint(plannedSprint.getId(), issue.getId());
@@ -571,6 +577,74 @@ public class SprintServiceTest {
         sprintService.stopSprint(defaultScrumProject.getId());
 
         assertThat(eventsOf(activeSprint)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("given a sprint ready to start in a project of another user, when starting it, then it is rejected as not found and stays inactive")
+    void shouldRejectStartingWhenUserIsNotProjectMember() {
+        Sprint sprint = prepareSprintReadyToStartInProjectOfAnotherUser();
+
+        assertThrows(SprintNotFoundException.class, () -> sprintService.startSprint(sprint.getId()));
+
+        assertFalse(sprint.getActive());
+    }
+
+    @Test
+    @DisplayName("given an active sprint in a project of another user, when stopping it, then it is rejected as not found and stays active")
+    void shouldRejectStoppingWhenUserIsNotProjectMember() {
+        Sprint sprint = prepareSprintReadyToStartInProjectOfAnotherUser();
+        sprint.setActive(Boolean.TRUE);
+
+        assertThrows(ProjectNotFoundException.class, () -> sprintService.stopSprint(sprint.getProject().getId()));
+
+        assertTrue(sprint.getActive());
+    }
+
+    @Test
+    @DisplayName("given a sprint of another user's project, when updating it through own project id, then it is rejected as not found and keeps its name")
+    void shouldRejectUpdatingWhenSprintBelongsToProjectOfAnotherUser() {
+        Sprint foreignSprint = prepareSprintReadyToStartInProjectOfAnotherUser();
+        SprintDTO update = createSprint(defaultScrumProject.getId());
+        update.setId(foreignSprint.getId());
+        update.setName(OTHER_SPRINT_NAME);
+
+        assertThrows(SprintNotFoundException.class, () -> sprintService.updateSprint(update));
+
+        assertEquals(SPRINT_NAME, foreignSprint.getName());
+    }
+
+    @Test
+    @DisplayName("given an issue of another user's project, when adding it to own sprint, then it is rejected as not found and the issue stays without sprint")
+    void shouldRejectAddingIssueWhenIssueBelongsToProjectOfAnotherUser() {
+        Sprint ownSprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE));
+        Project foreignProject = projectRepository.save(createProjectEntityOfAnotherUser());
+        Issue foreignIssue = issueRepository.save(createIssueEntityInProject(foreignProject));
+
+        Exception exception = assertThrows(IssueNotFoundException.class, () -> sprintService.addIssueToSprint(foreignIssue.getId(), ownSprint.getId()));
+
+        assertEquals(ISSUE_DOES_NOT_EXISTS, exception.getMessage());
+        assertNull(foreignIssue.getSprint());
+    }
+
+    @Test
+    @DisplayName("given an issue in a sprint of another user's project, when removing it through own sprint, then it is rejected as not found and the issue stays assigned")
+    void shouldRejectRemovingIssueWhenIssueBelongsToProjectOfAnotherUser() {
+        Sprint ownSprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE));
+        Sprint foreignSprint = prepareSprintReadyToStartInProjectOfAnotherUser();
+        Issue foreignIssue = foreignSprint.getSprintIssues().iterator().next();
+
+        Exception exception = assertThrows(IssueNotFoundException.class, () -> sprintService.deleteIssueFromSprint(ownSprint.getId(), foreignIssue.getId()));
+
+        assertEquals(ISSUE_DOES_NOT_EXISTS, exception.getMessage());
+        assertEquals(foreignSprint.getId(), foreignIssue.getSprint().getId());
+    }
+
+    private Sprint prepareSprintReadyToStartInProjectOfAnotherUser() {
+        Project project = projectRepository.save(createProjectEntityOfAnotherUser());
+        Sprint sprint = sprintRepository.save(createSprintEntity(project, Boolean.FALSE));
+        Issue issue = issueRepository.save(createIssueEntityWithSprint(sprint));
+        sprint.setSprintIssues(new HashSet<>(Set.of(issue)));
+        return sprintRepository.save(sprint);
     }
 
     @Test

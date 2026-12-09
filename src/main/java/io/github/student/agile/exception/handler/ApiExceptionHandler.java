@@ -1,6 +1,7 @@
 package io.github.student.agile.exception.handler;
 
 import io.github.student.agile.exception.definition.InvalidDateRangeException;
+import io.github.student.agile.exception.definition.IssueNotFoundException;
 import io.github.student.agile.exception.definition.ProjectNotFoundException;
 import io.github.student.agile.exception.definition.SprintNotFoundException;
 import org.springframework.http.ProblemDetail;
@@ -20,6 +21,11 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(ProjectNotFoundException.class)
     public ProblemDetail handleNotFound(ProjectNotFoundException exception) {
+        return ProblemDetail.forStatusAndDetail(NOT_FOUND, exception.getMessage());
+    }
+
+    @ExceptionHandler(IssueNotFoundException.class)
+    public ProblemDetail handleNotFound(IssueNotFoundException exception) {
         return ProblemDetail.forStatusAndDetail(NOT_FOUND, exception.getMessage());
     }
 

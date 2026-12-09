@@ -1,12 +1,11 @@
 package io.github.student.agile.resource.service;
 
 import io.github.student.agile.exception.definition.InvalidDateRangeException;
-import io.github.student.agile.exception.definition.ProjectNotFoundException;
+import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.SprintMetrics;
 import io.github.student.agile.resource.dto.SprintSummaryDTO;
 import io.github.student.agile.resource.mapper.SprintSummaryDTOMapper;
-import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -21,7 +20,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class SprintSummaryServiceImpl implements SprintSummaryService {
 
-    private final ProjectRepository projectRepository;
+    private final ProjectAccessService projectAccessService;
     private final SprintRepository sprintRepository;
     private final SprintMetricsService sprintMetricsService;
     private final SprintSummaryDTOMapper sprintSummaryDTOMapper;
@@ -34,10 +33,8 @@ public class SprintSummaryServiceImpl implements SprintSummaryService {
     @Override
     public List<SprintSummaryDTO> getProjectSprintsSummary(Integer projectID, ZonedDateTime from, ZonedDateTime to) {
         requireValidRange(from, to);
-        if (!projectRepository.existsById(projectID)) {
-            throw new ProjectNotFoundException();
-        }
-        List<Sprint> sprints = sprintRepository.findAllWithIssuesByProjectIdOverlapping(projectID, from, to);
+        Project project = projectAccessService.findAccessibleProject(projectID);
+        List<Sprint> sprints = sprintRepository.findAllWithIssuesByProjectIdOverlapping(project.getId(), from, to);
         Map<Integer, SprintMetrics> metricsBySprintId = sprintMetricsService.calculateAll(sprints);
         return sprints.stream()
                 .map(sprint -> sprintSummaryDTOMapper.map(sprint, metricsBySprintId.get(sprint.getId())))

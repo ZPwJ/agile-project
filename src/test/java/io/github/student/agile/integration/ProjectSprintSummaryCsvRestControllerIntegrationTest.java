@@ -8,6 +8,7 @@ import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
 import io.github.student.agile.resource.service.UserService;
 import jakarta.transaction.Transactional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,10 +26,13 @@ import java.time.ZonedDateTime;
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
 import static io.github.student.agile.builder.SprintBuilder.createFinishedSprintEntity;
 import static io.github.student.agile.builder.SprintBuilder.createSprintEntity;
+import static io.github.student.agile.builder.UserBuilder.createCurrentLoggedInUser;
+import static io.github.student.agile.builder.UserBuilder.prepareAnotherUserMock;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.INVALID_DATE_RANGE;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static java.lang.Boolean.TRUE;
 import static org.hamcrest.Matchers.is;
+import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpHeaders.ACCEPT;
 import static org.springframework.http.HttpHeaders.CONTENT_DISPOSITION;
 import static org.springframework.http.HttpHeaders.CONTENT_TYPE;
@@ -73,6 +77,11 @@ class ProjectSprintSummaryCsvRestControllerIntegrationTest {
 
     @Autowired
     private SprintRepository sprintRepository;
+
+    @BeforeEach
+    void setUp() {
+        when(userService.getCurrentLoggedUser()).thenReturn(createCurrentLoggedInUser());
+    }
 
     @Test
     @DisplayName("given project with finished and active sprint, when requesting sprints summary csv, then rows of both sprints are returned from the earliest")
@@ -192,6 +201,20 @@ class ProjectSprintSummaryCsvRestControllerIntegrationTest {
         response.andExpect(status().isNotFound())
                 .andExpect(content().contentType(APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.status", is(404)))
+                .andExpect(jsonPath("$.detail", is(PROJECT_DOES_NOT_EXISTS)));
+    }
+
+    @Test
+    @DisplayName("given user outside project, when requesting sprints summary csv, then 404 with readable json error is returned and no csv is exported")
+    void shouldReturnNotFoundWithJsonErrorWhenUserIsNotProjectMember() throws Exception {
+        Project project = projectRepository.save(createProjectEntity());
+        saveSprint(createSprintEntity(project, TRUE), EARLIER_START);
+        when(userService.getCurrentLoggedUser()).thenReturn(prepareAnotherUserMock());
+
+        var response = mvc.perform(get(PROJECT_SPRINTS_SUMMARY_CSV_URL, project.getId()).header(ACCEPT, TEXT_CSV));
+
+        response.andExpect(status().isNotFound())
+                .andExpect(content().contentType(APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.detail", is(PROJECT_DOES_NOT_EXISTS)));
     }
 

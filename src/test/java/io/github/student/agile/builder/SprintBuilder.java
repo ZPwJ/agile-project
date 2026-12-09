@@ -15,6 +15,7 @@ import static java.lang.Boolean.TRUE;
 public class SprintBuilder {
 
     public static final String SPRINT_NAME = "Test sprint name";
+    public static final String OTHER_SPRINT_NAME = "Other sprint name";
     public static final ZonedDateTime SPRINT_START_TIME = ZonedDateTime.now();
     public static final String SPRINT_GOAL = "Very important goal";
     public static final ZonedDateTime SPRINT_STARTED_AT = ZonedDateTime.parse("2026-01-01T09:00:00Z");

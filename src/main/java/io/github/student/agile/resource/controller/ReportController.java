@@ -1,8 +1,8 @@
 package io.github.student.agile.resource.controller;
 
 import io.github.student.agile.exception.definition.NotFoundException;
-import io.github.student.agile.resource.dto.SprintReportDTO;
-import io.github.student.agile.resource.service.ReportService;
+import io.github.student.agile.resource.dto.SingleSprintReportDTO;
+import io.github.student.agile.resource.service.SingleReportService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -17,7 +17,7 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPR
 @RequestMapping("/api/report")
 @RequiredArgsConstructor
 public class ReportController {
-    private final ReportService reportService;
+    private final SingleReportService reportService;
 
     @Operation(summary = "Summary report of 1 sprint")
     @ApiResponses(value={
@@ -26,7 +26,7 @@ public class ReportController {
             @ApiResponse(responseCode="404", description = SPRINT_DOES_NOT_EXISTS)
     })
     @GetMapping("/{sprintID}")
-    public ResponseEntity<SprintReportDTO> getReport(@PathVariable Integer sprintID) {
+    public ResponseEntity<SingleSprintReportDTO> getReport(@PathVariable Integer sprintID) {
         return ResponseEntity.ok(reportService.generateReport(sprintID));
     }
     @ExceptionHandler

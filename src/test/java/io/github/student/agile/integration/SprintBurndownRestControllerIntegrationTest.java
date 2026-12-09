@@ -2,6 +2,7 @@ package io.github.student.agile.integration;
 
 import io.github.student.agile.config.TestConfiguration;
 import io.github.student.agile.exception.ApiExceptionHandler;
+import io.github.student.agile.resource.domain.Backlog;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.IssueStatus;
 import io.github.student.agile.resource.domain.Project;
@@ -15,6 +16,7 @@ import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.repository.SprintIssueSnapshotRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
 import io.github.student.agile.resource.repository.SprintScopeEventRepository;
+import io.github.student.agile.resource.service.IssueService;
 import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -90,6 +92,9 @@ class SprintBurndownRestControllerIntegrationTest {
 
     @Autowired
     private SprintScopeEventRepository sprintScopeEventRepository;
+
+    @Autowired
+    private IssueService issueService;
 
     private Sprint sprint;
 
@@ -227,6 +232,63 @@ class SprintBurndownRestControllerIntegrationTest {
         mvc.perform(get(BASE_URL + "/{sprintId}/burndown", "invalid")
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void getSprintBurndownKeepsWorkOfCompletedIssueDeletedDuringSprint() throws Exception {
+        Issue completed = saveBacklogIssue("Completed task", 5, DONE.getStatusID(), ZonedDateTime.parse("2026-12-02T10:00:00Z"));
+        Issue uncompleted = saveBacklogIssue("Uncompleted task", 3, IN_PROGRESS.getStatusID(), null);
+        saveScopeEvent(completed, START, 5, SPRINT_START);
+        saveScopeEvent(uncompleted, START, 3, SPRINT_START);
+
+        issueService.deleteIssue(completed.getId());
+
+        mvc.perform(get(BASE_URL + "/{sprintId}/burndown", sprint.getId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.historyComplete", is(true)))
+                .andExpect(jsonPath("$.points[*].remainingWork", contains(8, 8, 3, 3)));
+    }
+
+    @Test
+    void getSprintBurndownRemovesWorkOfUncompletedIssueDeletedDuringSprint() throws Exception {
+        Issue completed = saveBacklogIssue("Completed task", 5, DONE.getStatusID(), ZonedDateTime.parse("2026-12-02T10:00:00Z"));
+        Issue uncompleted = saveBacklogIssue("Uncompleted task", 3, IN_PROGRESS.getStatusID(), null);
+        saveScopeEvent(completed, START, 5, SPRINT_START);
+        saveScopeEvent(uncompleted, START, 3, SPRINT_START);
+
+        issueService.deleteIssue(uncompleted.getId());
+
+        mvc.perform(get(BASE_URL + "/{sprintId}/burndown", sprint.getId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.historyComplete", is(true)))
+                .andExpect(jsonPath("$.points[*].remainingWork", contains(8, 8, 3, 0)));
+    }
+
+    @Test
+    void getSprintBurndownReturnsStartAndLastPointWhenSprintIssueHasNoScopeEntryEvent() throws Exception {
+        saveIssue("Task from before scope history", 5, IN_PROGRESS.getStatusID(), null);
+        Issue added = saveIssue("Added task", 2, IN_PROGRESS.getStatusID(), null);
+        saveScopeEvent(added, ADDED, 2, "2026-12-02T10:00:00Z");
+
+        mvc.perform(get(BASE_URL + "/{sprintId}/burndown", sprint.getId())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.historyComplete", is(false)))
+                .andExpect(jsonPath("$.points[*].type", contains("START", "CURRENT")))
+                .andExpect(jsonPath("$.points[*].remainingWork", contains(7, 7)));
+    }
+
+    private Issue saveBacklogIssue(String name, Integer estimation, Integer statusId, ZonedDateTime completedAt) {
+        Project project = sprint.getProject();
+        if (project.getBacklog() == null) {
+            project.setBacklog(new Backlog());
+            projectRepository.save(project);
+        }
+        Issue issue = saveIssue(name, estimation, statusId, completedAt);
+        issue.setProjectID(project.getId());
+        return issueRepository.save(issue);
     }
 
     private Issue saveIssue(String name, Integer estimation, Integer statusId, ZonedDateTime completedAt) {

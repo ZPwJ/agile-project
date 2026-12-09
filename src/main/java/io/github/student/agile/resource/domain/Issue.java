@@ -37,7 +37,6 @@ public class Issue extends Auditable implements Serializable {
     private Integer id;
 
     private String name;
-
     private String description;
 
     private Integer estimation;
@@ -47,6 +46,8 @@ public class Issue extends Auditable implements Serializable {
     private String assigneeID;
 
     private Integer projectID;
+
+
 
     @Builder.Default
     @OneToMany(cascade = CascadeType.ALL, fetch = FetchType.EAGER)
@@ -67,5 +68,6 @@ public class Issue extends Auditable implements Serializable {
     @ManyToOne
     @JoinColumn(name = "Issue_PriorityID")
     private IssuePriority issuePriority;
+
     private ZonedDateTime doneDate;
 }

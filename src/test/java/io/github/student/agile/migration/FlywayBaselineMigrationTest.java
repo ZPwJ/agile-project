@@ -53,6 +53,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Transactional
 class FlywayBaselineMigrationTest {
 
+    private static final int DEMO_PROJECT_ID = 900001;
+
     @Autowired
     private IssueStatusRepository issueStatusRepository;
 
@@ -113,6 +115,14 @@ class FlywayBaselineMigrationTest {
         IssueStatus done = issueStatusRepository.findById(DONE.getStatusID()).orElseThrow();
 
         assertThat(done.getStatusName()).isEqualTo(IssueStatusEnum.DONE);
+    }
+
+    @Test
+    @DisplayName("given migrations applied without the demo profile, when reading projects, then no demo project is loaded")
+    void shouldNotLoadDemoDataWhenDemoProfileIsInactive() {
+        boolean isDemoProjectLoaded = projectRepository.existsById(DEMO_PROJECT_ID);
+
+        assertThat(isDemoProjectLoaded).isFalse();
     }
 
     @Test

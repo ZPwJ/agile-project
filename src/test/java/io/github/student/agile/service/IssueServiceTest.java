@@ -420,10 +420,8 @@ public class IssueServiceTest {
         //given
         Sprint sprint = sprintRepository.save(SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.TRUE));
         Issue issue = createIssueEntityWithSprint(sprint);
-        ZonedDateTime completedAt = ZonedDateTime.parse("2026-11-19T08:00:00Z");
         issue.setProjectID(defaultScrumProject.getId());
         issue.setEstimation(5);
-        issue.setCompletedAt(completedAt);
         issueRepository.save(issue);
 
         //when
@@ -437,7 +435,6 @@ public class IssueServiceTest {
         assertEquals(issue.getId(), event.getIssueId());
         assertEquals(5, event.getEstimation());
         assertEquals(FIXED_NOW, event.getOccurredAt().toInstant());
-        assertEquals(completedAt.toInstant(), event.getCompletedAt().toInstant());
         assertTrue(issueRepository.findById(issue.getId()).isEmpty());
     }
 

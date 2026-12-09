@@ -163,7 +163,13 @@ public class IssueServiceImpl implements IssueService{
 
         Sprint sprint = issue.getSprint();
         if (sprint != null && Boolean.TRUE.equals(sprint.getActive())) {
-            sprintScopeEventRepository.save(SprintScopeEvent.of(sprint, issue, REMOVED, ZonedDateTime.now(clock)));
+            sprintScopeEventRepository.save(SprintScopeEvent.builder()
+                    .sprintId(sprint.getId())
+                    .issueId(issue.getId())
+                    .type(REMOVED)
+                    .estimation(ofNullable(issue.getEstimation()).orElse(0))
+                    .occurredAt(ZonedDateTime.now(clock))
+                    .build());
         }
         issueRepository.deleteById(issueID);
     }

@@ -18,7 +18,7 @@ Requires an authenticated user (same as other analytics endpoints).
 | `startDate` | string | `startDate` of the sprint, ISO-8601. |
 | `endDate` | string | `endDate` of the sprint, ISO-8601. `null` for a sprint in progress. |
 | `estimationUnit` | string | Unit of `remainingWork`. Currently always `STORY_POINTS`. |
-| `historyComplete` | boolean | `true` if the points were calculated from recorded scope events. `false` if the sprint has no scope events and only the first and the last point are returned. |
+| `historyComplete` | boolean | `true` if the points were calculated from recorded scope events. `false` if the scope history is missing or incomplete and only the first and the last point are returned (see Sprints without complete scope history). |
 | `points` | array | Data points in chronological order (oldest first). |
 | `points[].date` | string | Moment of the point, ISO-8601 in UTC, e.g. `2026-12-01T09:00:00Z`. |
 | `points[].type` | string | `START`, `END_OF_DAY` or `CURRENT` (see Time axis). |
@@ -60,7 +60,8 @@ Errors use the common format (`error`, `message`, `status`).
 - `SprintScopeEvent` records changes of the sprint scope:
   - `START` for every sprint issue in `startSprint()`,
   - `ADDED` in `addIssueToSprint()` when the sprint is active,
-  - `REMOVED` in `deleteIssueFromSprint()` when the sprint is active and the issue belongs to it.
+  - `REMOVED` in `deleteIssueFromSprint()` when the sprint is active and the issue belongs to it,
+  - `REMOVED` in `IssueServiceImpl.deleteIssue()` when the deleted issue belongs to an active sprint.
 
   Each event stores the issue estimation at the moment of the event (`null` is stored as `0`).
 - Time is taken from the `Clock` bean (`ClockConfiguration`, UTC).
@@ -75,12 +76,12 @@ The project does not use migration scripts. The schema is updated by Hibernate (
 | `sprint_issue_snapshot` | New nullable column `completed_at`. |
 | `sprint_scope_event` | New table: `sprint_scope_eventid` (primary key, sequence `sprint_scope_event_seq`), `sprint_id`, `issue_id`, `type` (`START`, `ADDED`, `REMOVED`, stored as text), `estimation`, `occurred_at`. All columns are `NOT NULL`. |
 
-Existing rows are not changed: `completed_at` stays `null` for issues completed earlier, and sprints started earlier have no scope events (see Sprints without scope history).
+Existing rows are not changed: `completed_at` stays `null` for issues completed earlier, and sprints started earlier have no scope events or only part of them (see Sprints without complete scope history).
 
 ## Calculation rules
 
 ### Time axis
-- The first point (`START`) is the start of the sprint: the earliest `START` scope event, or `startDate` of the sprint if there are no scope events.
+- The first point (`START`) is the start of the sprint: the earliest `START` scope event, or `startDate` of the sprint if there are no `START` events.
 - Next come `END_OF_DAY` points at every midnight (UTC) between the start and the end. A point at midnight shows the state at the end of the previous day.
 - The last point is the end of the sprint:
   - finished sprint: `endDate`, type `END_OF_DAY`,
@@ -107,9 +108,13 @@ Existing rows are not changed: `completed_at` stays `null` for issues completed 
 6. Completing an issue decreases the remaining work by the same estimation that it entered the scope with.
 7. Scope changes before the sprint start do not create events and do not change the initial scope.
 8. `DONE` is a final status, so reopening an issue is not supported.
+9. Deleting an issue that belongs to an active sprint (`DELETE /api/issue/{id}`) is treated like removing it from the sprint: a `REMOVED` event is recorded, so rule 2 applies. Rule 3 does not apply, because the deleted issue has no `completedAt` any more (see Limitations).
 
-## Sprints without scope history
-- Sprints started before scope events were introduced have no `SprintScopeEvent` records.
+## Sprints without complete scope history
+- The scope history is complete when the sprint has a `START` scope event (the same rule as in the burnup chart, WF-4).
+- The history is incomplete for:
+  - sprints started before scope events were introduced (no events),
+  - sprints that were in progress when scope events were introduced (`ADDED` or `REMOVED` events without the `START` events).
 - For such sprints only two points are returned and `historyComplete` is `false`:
   - `START`: the sum of the estimations of all sprint issues,
   - the last point: the sum of the estimations of uncompleted sprint issues.
@@ -121,6 +126,8 @@ Existing rows are not changed: `completed_at` stays `null` for issues completed 
 - Issues completed before `completedAt` was introduced have `completedAt = null`. They are counted as completed only at the last point.
 - The application does not store a planned end date of the sprint. The actual `endDate` (the moment `stopSprint()` was called) is used.
 - Day boundaries are calculated in UTC.
+- Scope events do not store the completion time of an issue. A completed issue deleted from an active sprint (`DELETE /api/issue/{id}`) loses its `completedAt`, so it is counted as remaining work until the moment it was deleted.
+- Only the presence of a `START` event is checked. An issue deleted from an active sprint before deleting issues recorded `REMOVED` events stays in the scope of that sprint, and `historyComplete` is still `true`.
 
 ## Implementation map
 | Element | File |

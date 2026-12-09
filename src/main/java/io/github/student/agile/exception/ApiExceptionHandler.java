@@ -76,7 +76,7 @@ public class ApiExceptionHandler {
                 exception.getMessage(),
                 HttpStatus.CONFLICT.value()
         );
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
+        return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON).body(response);
     }
 
     @ExceptionHandler(IssueSprintMismatchException.class)
@@ -86,7 +86,7 @@ public class ApiExceptionHandler {
                 exception.getMessage(),
                 HttpStatus.CONFLICT.value()
         );
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
+        return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON).body(response);
     }
 
     @ExceptionHandler(SprintAlreadyFinishedException.class)
@@ -96,7 +96,7 @@ public class ApiExceptionHandler {
                 exception.getMessage(),
                 HttpStatus.CONFLICT.value()
         );
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
+        return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON).body(response);
     }
 
     @ExceptionHandler(SprintSnapshotNotFoundException.class)
@@ -116,6 +116,6 @@ public class ApiExceptionHandler {
                 exception.getMessage(),
                 HttpStatus.CONFLICT.value()
         );
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
+        return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON).body(response);
     }
 }

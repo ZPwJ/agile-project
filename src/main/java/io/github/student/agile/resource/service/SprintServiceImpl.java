@@ -1,6 +1,9 @@
 package io.github.student.agile.resource.service;
 
+import io.github.student.agile.exception.definition.BusinessRuleViolationException;
+import io.github.student.agile.exception.definition.ConflictException;
 import io.github.student.agile.exception.definition.NullIdentifierException;
+import io.github.student.agile.exception.definition.ResourceNotFoundException;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
@@ -63,7 +66,7 @@ public class SprintServiceImpl implements SprintService {
     public SprintDTO getActiveSprint(Integer projectID) {
 
         Project project = projectRepository.findById(projectID)
-                .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS));
 
         return sprintRepository.findByActiveAndProject(TRUE, project)
                 .map(sprintDTOMapper::map)
@@ -74,7 +77,7 @@ public class SprintServiceImpl implements SprintService {
     public List<SprintDTO> getAllNonActivatedSprints(Integer projectID) {
 
         Project project = projectRepository.findById(projectID)
-                .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS));
 
         return sprintRepository.findAllByActiveAndIsDoneAndProject(FALSE, FALSE, project)
                 .orElseGet(ArrayList::new)
@@ -87,10 +90,10 @@ public class SprintServiceImpl implements SprintService {
     public SprintDTO createSprint(SprintDTO sprintDTO) {
 
         Project project = projectRepository.findById(sprintDTO.getProjectID())
-                .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS));
 
         if (sprintRepository.existsByNameAndProject(sprintDTO.getName(), project)) {
-            throw new RuntimeException(SPRINT_NAME_NOT_UNIQUE);
+            throw new ConflictException(SPRINT_NAME_NOT_UNIQUE);
         }
 
         Sprint sprint = Sprint.builder()
@@ -110,16 +113,16 @@ public class SprintServiceImpl implements SprintService {
     public SprintDTO updateSprint(SprintDTO sprintDTO) {
 
         Project project = projectRepository.findById(sprintDTO.getProjectID())
-                .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS));
 
         Sprint updated = sprintRepository.findById(sprintDTO.getId())
-                .orElseThrow(() -> new RuntimeException(SPRINT_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(SPRINT_DOES_NOT_EXISTS));
 
         ensureSprintNotFinished(updated);
 
         if (!updated.getName().equals(sprintDTO.getName())) {
             if (sprintRepository.existsByNameAndProject(sprintDTO.getName(), project)) {
-                throw new RuntimeException(SPRINT_NAME_NOT_UNIQUE);
+                throw new ConflictException(SPRINT_NAME_NOT_UNIQUE);
             }
         }
 
@@ -138,7 +141,7 @@ public class SprintServiceImpl implements SprintService {
     public void deleteSprint(Integer sprintID) {
 
         Sprint sprintToBeDeleted = sprintRepository.findById(sprintID)
-                .orElseThrow(() -> new RuntimeException(SPRINT_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(SPRINT_DOES_NOT_EXISTS));
 
         ensureSprintNotFinished(sprintToBeDeleted);
 
@@ -160,14 +163,14 @@ public class SprintServiceImpl implements SprintService {
     public void addIssueToSprint(Integer issueID, Integer sprintID) {
 
         Issue issue = issueRepository.findById(issueID)
-                .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(ISSUE_DOES_NOT_EXISTS));
         Sprint sprint = sprintRepository.findById(sprintID)
-                .orElseThrow(() -> new RuntimeException(SPRINT_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(SPRINT_DOES_NOT_EXISTS));
 
         ensureSprintNotFinished(sprint);
 
         if (!isNull(issue.getSprint())) {
-            throw new RuntimeException(ISSUE_ALREADY_HAS_SPRINT);
+            throw new ConflictException(ISSUE_ALREADY_HAS_SPRINT);
         }
 
         Set<Issue> sprintIssues;
@@ -190,14 +193,14 @@ public class SprintServiceImpl implements SprintService {
     public void deleteIssueFromSprint(Integer sprintID, Integer issueID) {
 
         Sprint sprint = sprintRepository.findById(sprintID)
-                .orElseThrow(() -> new RuntimeException(SPRINT_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(SPRINT_DOES_NOT_EXISTS));
         Issue issue = issueRepository.findById(issueID)
-                .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(ISSUE_DOES_NOT_EXISTS));
 
         ensureSprintNotFinished(sprint);
 
         if (isNull(issue.getSprint()) || !sprint.getId().equals(issue.getSprint().getId())) {
-            throw new RuntimeException(ISSUE_ALREADY_HAS_SPRINT);
+            throw new ConflictException(ISSUE_ALREADY_HAS_SPRINT);
         }
 
         Set<Issue> sprintIssues = sprint.getSprintIssues();
@@ -215,21 +218,21 @@ public class SprintServiceImpl implements SprintService {
     public void startSprint(Integer sprintID) {
 
         Sprint updated = sprintRepository.findById(ofNullable(sprintID).orElseThrow(NullIdentifierException::new))
-                .orElseThrow(() -> new IllegalArgumentException(SPRINT_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(SPRINT_DOES_NOT_EXISTS));
 
         ensureSprintNotFinished(updated);
 
         if (sprintRepository.findByActiveAndProject(TRUE, updated.getProject()).isPresent()) {
-            throw new RuntimeException(ACTIVE_SPRINT_EXISTS);
+            throw new ConflictException(ACTIVE_SPRINT_EXISTS);
         }
 
         if (updated.getSprintIssues().isEmpty()) {
-            throw new RuntimeException(EMPTY_SPRINT);
+            throw new BusinessRuleViolationException(EMPTY_SPRINT);
         }
 
         Pair<Boolean, String> validationResult = validateSprintDatesForStart(updated);
         if (!validationResult.getKey()) {
-            throw new RuntimeException(validationResult.getValue());
+            throw new BusinessRuleViolationException(validationResult.getValue());
         }
 
         updated.setStartDate(nowUtcMillis());
@@ -246,10 +249,10 @@ public class SprintServiceImpl implements SprintService {
     public void stopSprint(Integer projectID) {
 
         Project project = projectRepository.findById(projectID)
-                .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS));
 
         Sprint updated = sprintRepository.findByActiveAndProject(TRUE, project)
-                .orElseThrow(() -> new RuntimeException(NO_ACTIVE_SPRINT_IN_PROJECT));
+                .orElseThrow(() -> new ResourceNotFoundException(NO_ACTIVE_SPRINT_IN_PROJECT));
 
         Pair<Set<Issue>, Set<Issue>> dividedSet = splitSetIntoTwoSubSets(
                 updated.getSprintIssues(),
@@ -273,7 +276,7 @@ public class SprintServiceImpl implements SprintService {
 
     private void ensureSprintNotFinished(Sprint sprint) {
         if (TRUE.equals(sprint.getIsDone())) {
-            throw new RuntimeException(SPRINT_ALREADY_FINISHED);
+            throw new ConflictException(SPRINT_ALREADY_FINISHED);
         }
     }
 

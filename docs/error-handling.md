@@ -31,3 +31,10 @@ nazw klas wyjątków ani szczegółów wewnętrznych (te trafiają wyłącznie d
 | pozostałe | 500 | `INTERNAL_ERROR` (komunikat: `Unexpected error occurred`) |
 
 Obsługa: `exception/handler/GlobalExceptionHandler`. Testy: `GlobalExceptionHandlerTest`.
+
+## Moduł analytics
+
+Endpointy analityki mają własny `AnalyticsExceptionHandler` (`Ordered.HIGHEST_PRECEDENCE`) i format `ApiErrorDTO`
+z kodami z `docs/analytics.md`, sekcja 4.5. `GlobalExceptionHandler` ma `Ordered.LOWEST_PRECEDENCE`,
+więc obsługuje tylko to, czego nie obsłużył handler modułu.
+Test: `AnalyticsErrorHandlingIntegrationTest`.

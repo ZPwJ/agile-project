@@ -10,8 +10,10 @@ import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.IssueStatus;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.resource.domain.SprintScopeEvent;
 import io.github.student.agile.resource.domain.dictionary.IssuePriorityID;
 import io.github.student.agile.resource.domain.dictionary.IssueStatusID;
+import io.github.student.agile.resource.domain.dictionary.SprintScopeEventType;
 import io.github.student.agile.resource.dto.CommentDTO;
 import io.github.student.agile.resource.dto.IssueDTO;
 import io.github.student.agile.resource.dto.IssueGeneralDTO;
@@ -22,6 +24,7 @@ import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.IssueStatusRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
+import io.github.student.agile.resource.repository.SprintScopeEventRepository;
 import io.github.student.agile.resource.service.IssueService;
 import io.github.student.agile.resource.service.UserService;
 import jakarta.transaction.Transactional;
@@ -74,6 +77,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -102,6 +106,9 @@ public class IssueServiceTest {
 
     @Autowired
     private CommentRepository commentRepository;
+
+    @Autowired
+    private SprintScopeEventRepository sprintScopeEventRepository;
 
     @MockBean
     private UserService userService;
@@ -405,6 +412,49 @@ public class IssueServiceTest {
 
         //then
         assertEquals(expectedIssuesAmount, actualIssuesAmount);
+    }
+
+    @Test
+    public void deleteIssue_recordsRemovedScopeEventWhenIssueIsInActiveSprintTest() {
+
+        //given
+        Sprint sprint = sprintRepository.save(SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.TRUE));
+        Issue issue = createIssueEntityWithSprint(sprint);
+        ZonedDateTime completedAt = ZonedDateTime.parse("2026-11-19T08:00:00Z");
+        issue.setProjectID(defaultScrumProject.getId());
+        issue.setEstimation(5);
+        issue.setCompletedAt(completedAt);
+        issueRepository.save(issue);
+
+        //when
+        issueService.deleteIssue(issue.getId());
+        List<SprintScopeEvent> events = sprintScopeEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(sprint.getId());
+
+        //then
+        assertEquals(1, events.size());
+        SprintScopeEvent event = events.get(0);
+        assertEquals(SprintScopeEventType.REMOVED, event.getType());
+        assertEquals(issue.getId(), event.getIssueId());
+        assertEquals(5, event.getEstimation());
+        assertEquals(FIXED_NOW, event.getOccurredAt().toInstant());
+        assertEquals(completedAt.toInstant(), event.getCompletedAt().toInstant());
+        assertTrue(issueRepository.findById(issue.getId()).isEmpty());
+    }
+
+    @Test
+    public void deleteIssue_doesNotRecordScopeEventWhenSprintIsNotActiveTest() {
+
+        //given
+        Sprint sprint = sprintRepository.save(SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.FALSE));
+        Issue issue = createIssueEntityWithSprint(sprint);
+        issue.setProjectID(defaultScrumProject.getId());
+        issueRepository.save(issue);
+
+        //when
+        issueService.deleteIssue(issue.getId());
+
+        //then
+        assertTrue(sprintScopeEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(sprint.getId()).isEmpty());
     }
 
     @Test

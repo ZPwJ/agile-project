@@ -22,7 +22,7 @@ import java.util.Map;
  * - total scope comes from SprintScopeEvent: START and ADDED increase it, REMOVED decreases it, from the moment of the event;
  * - estimations are frozen at event time, later estimation edits are not reconstructed;
  * - an issue counts as completed no earlier than the moment it entered the scope;
- * - without any scope events the scope is constant and scopeHistoryAvailable is false.
+ * - without a START event of this sprint (no or partial history) the scope is constant and scopeHistoryAvailable is false.
  */
 @Service
 @Transactional
@@ -38,8 +38,10 @@ public class SprintBurnupServiceImpl implements SprintBurnupService {
     public SprintBurnupDTO getSprintBurnup(Integer sprintId) {
 
         SprintAnalyticsData data = onlyOwnScopeEvents(sprintAnalyticsDataProvider.getSprintAnalyticsData(sprintId));
-        boolean scopeHistoryAvailable = !data.scopeEvents().isEmpty();
-        Map<Integer, ZonedDateTime> scopeEntryTimes = scopeEntryTimes(data.scopeEvents());
+        boolean scopeHistoryAvailable = hasStartEvent(data.scopeEvents());
+        Map<Integer, ZonedDateTime> scopeEntryTimes = scopeHistoryAvailable
+                ? scopeEntryTimes(data.scopeEvents())
+                : Map.of();
         List<ZonedDateTime> timeline = buildTimeline(data);
         ZonedDateTime sprintEnd = timeline.isEmpty() ? null : timeline.getLast();
 
@@ -66,6 +68,11 @@ public class SprintBurnupServiceImpl implements SprintBurnupService {
                 .filter(event -> sprintId.equals(event.getSprintId()))
                 .toList();
         return new SprintAnalyticsData(data.sprint(), data.issues(), ownEvents);
+    }
+
+    private boolean hasStartEvent(List<SprintScopeEvent> events) {
+
+        return events.stream().anyMatch(event -> event.getType() == SprintScopeEventType.START);
     }
 
     private List<ZonedDateTime> buildTimeline(SprintAnalyticsData data) {

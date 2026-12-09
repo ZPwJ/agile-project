@@ -129,6 +129,30 @@ class SprintBurnupServiceTest {
     }
 
     @Test
+    void usesConstantScopeWhenHistoryHasNoStartEvent() {
+        SprintBurnupDTO result = burnup(
+                List.of(
+                        issue(1, 5, true, time("2026-12-02T10:00:00Z")),
+                        issue(2, 3, false, null),
+                        issue(3, 8, false, null)),
+                List.of(scopeEvent(SPRINT_ID, 3, ADDED, 8, "2026-12-02T10:00:00Z")));
+
+        assertFalse(result.getScopeHistoryAvailable());
+        assertEquals(List.of(16, 16, 16, 16), totalScope(result));
+        assertEquals(List.of(0, 0, 5, 5), completedWork(result));
+    }
+
+    @Test
+    void doesNotShiftCompletionByAddedEventWhenHistoryIsPartial() {
+        SprintBurnupDTO result = burnup(
+                List.of(issue(1, 5, true, time("2026-12-01T10:00:00Z"))),
+                List.of(scopeEvent(SPRINT_ID, 1, ADDED, 5, "2026-12-02T10:00:00Z")));
+
+        assertFalse(result.getScopeHistoryAvailable());
+        assertEquals(List.of(0, 5, 5, 5), completedWork(result));
+    }
+
+    @Test
     void handlesIssuesWithoutEstimation() {
         SprintBurnupDTO result = burnup(
                 List.of(issue(1, 0, true, time("2026-12-02T10:00:00Z"))),

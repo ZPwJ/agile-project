@@ -242,7 +242,7 @@ Stan na 2026-12-08. Kolumna „Task” = issue w `ZPwJ/agile-project`.
 | WNF-1 | #218, #223, #225 | #224, #226, #237 | ✅ | Flyway V1–V3; każda kolejna zmiana modelu = nowa migracja |
 | WNF-2 | #229 | #232 | 🟡 | pilnowane w review (`code-review`) |
 | WNF-3 | #246 | #360 | ✅ | reguła `jacoco:check` 75% instruction podpięta pod `verify`; wykluczone `AgileServerApplication`, `config` i `security`; pokrycie 80,71%; kod generowany przez Lomboka wykluczony przez `lombok.config` (`@Generated`) |
-| WNF-4 | #222, #223, #235, #247, #338 | #226, #313, #340, #363 | 🟡 | #222 nie zaczęty; dane demo z pustym sprintem i zadaniami bez estymacji (WNF-4.2) w #363 (review) |
+| WNF-4 | #222, #223, #235, #247, #338 | #226, #313, #340, #363, #371 | 🟡 | dane demo z pustym sprintem i zadaniami bez estymacji (WNF-4.2) w #363; usuwanie zadania ze sprintu, do którego nie należy, odrzucane bez zmian i bez zdarzenia `REMOVED` w #371 (review) |
 | WNF-5 | #241, #247, #336 | #256, #339, #363 | 🟡 | zbiorcza kwerenda w #339; dane demo (profil `demo`, WNF-5.3) w #363 (review) |
 | WNF-6 | #229, #236, #248 | #232, #337 | 🟡 | IDOR na endpointach sprintów w #337 (review); ❌ luka: endpointy zadań, komentarzy i projektów bez sprawdzania członkostwa, brak taska; format dat i jednostki w #248 |
 | WNF-7 | #245, #247, #248 | #251 | 🟡 | README ma uruchomienie; dokumentacja API analityki w #248 |

@@ -4,6 +4,7 @@ import io.github.student.agile.builder.SprintBuilder;
 import io.github.student.agile.config.TestConfiguration;
 import io.github.student.agile.exception.definition.FinishedSprintModificationException;
 import io.github.student.agile.exception.definition.IssueNotFoundException;
+import io.github.student.agile.exception.definition.IssueNotInSprintException;
 import io.github.student.agile.exception.definition.ProjectNotFoundException;
 import io.github.student.agile.exception.definition.SprintNotFoundException;
 import io.github.student.agile.resource.domain.Backlog;
@@ -60,6 +61,7 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.EMP
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.FINISHED_SPRINT_IS_READ_ONLY;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_ALREADY_HAS_SPRINT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_NOT_IN_SPRINT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.NO_ACTIVE_SPRINT_IN_PROJECT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
@@ -555,21 +557,6 @@ public class SprintServiceTest {
     }
 
     @Test
-    @DisplayName("given an issue in the active sprint, when it is removed through the id of another sprint, then the removed event belongs to the sprint the issue was in")
-    void shouldRecordRemovedEventForIssueSprintWhenRemovedThroughAnotherSprintId() {
-        Sprint activeSprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.TRUE));
-        Sprint plannedSprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE));
-        Issue issue = issueRepository.save(createIssueEntityInProject(defaultScrumProject));
-        sprintService.addIssueToSprint(issue.getId(), activeSprint.getId());
-
-        sprintService.deleteIssueFromSprint(plannedSprint.getId(), issue.getId());
-
-        assertThat(eventsOf(activeSprint))
-                .extracting(SprintIssueEvent::getType)
-                .containsExactly(ADDED, REMOVED);
-    }
-
-    @Test
     @DisplayName("given an active sprint with issues, when the sprint is stopped, then no event is recorded")
     void shouldNotRecordEventWhenSprintIsStopped() {
         Sprint activeSprint = prepareSprintWithIssuesToStop().sprint();
@@ -577,6 +564,55 @@ public class SprintServiceTest {
         sprintService.stopSprint(defaultScrumProject.getId());
 
         assertThat(eventsOf(activeSprint)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("given an issue assigned to sprint A, when removing it from sprint B, then it is rejected and the issue stays assigned to sprint A")
+    void shouldRejectRemovingIssueWhenIssueBelongsToAnotherSprint() {
+        Sprint sprintA = prepareSprintReadyToStart();
+        Sprint sprintB = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE));
+        Issue issue = sprintA.getSprintIssues().iterator().next();
+
+        Exception exception = assertThrows(IssueNotInSprintException.class, () -> sprintService.deleteIssueFromSprint(sprintB.getId(), issue.getId()));
+
+        assertEquals(ISSUE_NOT_IN_SPRINT, exception.getMessage());
+        assertEquals(sprintA.getId(), issue.getSprint().getId());
+    }
+
+    @Test
+    @DisplayName("given an issue not assigned to any sprint, when removing it from sprint B, then it is rejected and the issue stays without sprint")
+    void shouldRejectRemovingIssueWhenIssueHasNoSprint() {
+        Sprint sprintB = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE));
+        Issue issue = issueRepository.save(createIssueEntityInProject(defaultScrumProject));
+
+        Exception exception = assertThrows(IssueNotInSprintException.class, () -> sprintService.deleteIssueFromSprint(sprintB.getId(), issue.getId()));
+
+        assertEquals(ISSUE_NOT_IN_SPRINT, exception.getMessage());
+        assertNull(issue.getSprint());
+    }
+
+    @Test
+    @DisplayName("given an issue assigned to sprint A, when removing it from sprint A, then the issue has no sprint")
+    void shouldRemoveIssueFromSprintWhenIssueBelongsToThatSprint() {
+        Sprint sprintA = prepareSprintReadyToStart();
+        Issue issue = sprintA.getSprintIssues().iterator().next();
+
+        sprintService.deleteIssueFromSprint(sprintA.getId(), issue.getId());
+
+        assertNull(issue.getSprint());
+        assertFalse(sprintA.getSprintIssues().contains(issue));
+    }
+
+    @Test
+    @DisplayName("given an issue assigned to the active sprint, when removing it from another sprint, then it is rejected and no event is recorded")
+    void shouldNotRecordEventWhenRemovingIssueFromSprintItDoesNotBelongTo() {
+        Sprint activeSprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.TRUE));
+        Sprint plannedSprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE));
+        Issue issue = issueRepository.save(createIssueEntityWithSprint(activeSprint));
+
+        assertThrows(IssueNotInSprintException.class, () -> sprintService.deleteIssueFromSprint(plannedSprint.getId(), issue.getId()));
+
+        assertThat(sprintIssueEventRepository.findAll()).isEmpty();
     }
 
     @Test

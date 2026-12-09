@@ -233,7 +233,7 @@ Stan na 2026-12-08. Kolumna „Task” = issue w `ZPwJ/agile-project`.
 | ID | Task | PR | Status | Uwagi |
 |---|---|---|---|---|
 | WF-1 | #229, #230, #231, #235, #338 | #232, #233, #234, #313, #340 | 🟡 | raport zmergowany (WF-1.1–1.8, 404); zakończony sprint liczony z event logu (#313); zadanie wchodzące do sprintu jako DONE w #340 (review) |
-| WF-2 | #230, #231, #248 | #233, #234 | 🟡 | obliczenie zmergowane i przetestowane (WF-2.A5); opis WF-2.A4, WF-2.A6 w #248 |
+| WF-2 | #230, #231, #248 | #233, #234 | ✅ | obliczenie zmergowane i przetestowane (WF-2.A5); status końcowy `DONE` (WF-2.A4) i źródło estymacji: aktualne dla aktywnego sprintu, z event logu dla zakończonego (WF-2.A6) opisane w README (#248) |
 | WF-3 | #225, #239 | #237, #257 | 🟡 | log zdarzeń zmergowany; endpoint w #257 (approved, konflikty z bazą) |
 | WF-4 | #225, #239 | #237, #257 | 🟡 | jak WF-3 |
 | WF-5 | #241, #336 | #256, #339 | 🟡 | zestawienie zmergowane (#256); zakończone sprinty z event logu jedną kwerendą w #339 (review) |
@@ -245,13 +245,13 @@ Stan na 2026-12-08. Kolumna „Task” = issue w `ZPwJ/agile-project`.
 | WNF-4 | #222, #223, #235, #338 | #226, #313, #340 | 🟡 | #222 nie zaczęty |
 | WNF-5 | #241, #247, #336 | #256, #339 | 🟡 | zbiorcza kwerenda w #339; dane demo #247 nie zaczęte |
 | WNF-6 | #229, #236, #248 | #232, #337 | 🟡 | IDOR na endpointach sprintów w #337 (review); ❌ luka: endpointy zadań, komentarzy i projektów bez sprawdzania członkostwa, brak taska; format dat i jednostki w #248 |
-| WNF-7 | #245, #247, #248 | #251 | 🟡 | README ma uruchomienie; dokumentacja API analityki w #248 |
+| WNF-7 | #245, #247, #248 | #251 | 🟡 | README: uruchomienie aplikacji, testów (JDK 21, Maven Wrapper) i dokumentacja API analityki (#248); dane demo w #247 |
 | GH-1, GH-2 | #245 | #251 | 🟡 | tablica Project 13, etykiety WF/WNF |
 | GH-3, GH-4 | — | — | 🟡 | trzymane przez hooki i branch protection |
 | GH-5 | #249 | — | 🟡 | na bazie: piotr, czarek, kacper (#256); bartek (#254, konto `Lares121`); michal dopiero po merge #257 |
 | GH-6, GH-7 | — | — | 🟡 | ciągłe |
 | ODD-1…ODD-5 | #249 | — | ⬜ | końcowy PR, bundle, Moodle |
-| DOC-1…DOC-7 | #248 | — | ⬜ | |
+| DOC-1…DOC-7 | #248 | — | 🟡 | README (#248): zmiany istniejącego kodu i nowe elementy (DOC-1, DOC-2), reguły obliczeń, brak estymacji, zmiany zakresu i brak historii (DOC-3, DOC-4), uruchomienie i testy (DOC-5); wynik pokrycia i wykluczenia (DOC-6, 80,71% instrukcji); lista zrealizowanych issue (DOC-7) przy oddaniu (#249) |
 
 Issue nie zamykają się automatycznie (`Closes #x` działa tylko przy merge do domyślnego brancha), więc po merge do `feature/I1S-7.7-g2` task zamykamy i ustawiamy `Done` ręcznie.
 

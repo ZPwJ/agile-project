@@ -21,10 +21,15 @@
 - [Prerequisites](#prerequisites)
 - [Getting Started](#getting-started)
 - [Authentication](#authentication)
-- [API Documentation](#api-documentation)
-- [Useful URLs](#useful-urls)
-- [Project Structure](#project-structure)
-- [Security Notes](#security-notes)
+- [Database Migrations](#database-migrations)
+- [Analytics Module](#analytics-module)
+  - [Sprint Report](#sprint-report)
+  - [Sprint Charts (Burndown / Burnup)](#sprint-charts-burndown--burnup)
+  - [Project Sprints Summary](#project-sprints-summary)
+  - [Project Sprints Summary CSV Export](#project-sprints-summary-csv-export)
+- [Running Tests and Coverage Report](#running-tests-and-coverage-report)
+  - [Test Coverage](#test-coverage)
+- [Changes to the Existing Application](#changes-to-the-existing-application)
 
 ## Overview
 
@@ -98,7 +103,7 @@ Before starting, ensure you have:
 - [Docker](https://docs.docker.com/get-docker/)
 - [Docker Compose](https://docs.docker.com/compose/)
 
-**Java 21 is only required if you want to run the Spring Boot module directly on your machine rather than inside Docker.**
+**Java 21 is only required if you want to run the Spring Boot module directly on your machine rather than inside Docker.** It is also required to run the tests (see [Running Tests and Coverage Report](#running-tests-and-coverage-report)); Maven itself is not needed, because the repository contains the Maven Wrapper (`mvnw`, `mvnw.cmd`).
 
 ## Getting Started
 
@@ -186,6 +191,7 @@ The database schema is managed by [Flyway](https://documentation.red-gate.com/fd
 |---|---|
 | `V1__baseline.sql` | Schema of the existing domain model and the dictionary data (`issue_status`, `issue_type`, `issue_priority`) |
 | `V2__sprint_actual_start_and_end.sql` | Columns `sprint.started_at` and `sprint.ended_at` with the actual start and end of a sprint. `sprint.start_date` remains the **planned** start date. No backfill: sprints started before V2 keep `started_at = NULL`. |
+| `V3__sprint_issue_event.sql` | Table `sprint_issue_event` (sequence `sprint_issue_event_seq`, index `sprint_issue_event_sprint_idx` on `sprint_id, occurred_at, id`): the event log of sprint scope changes and completed issues, used by the finished sprint report, the charts and the sprints summary. No backfill: sprints started before V3 have no events. |
 
 Rules:
 
@@ -200,6 +206,79 @@ To start from a clean database:
 docker compose -f compose.yaml down -v
 docker compose -f compose.yaml up --build
 ```
+
+## Analytics Module
+
+Sprint analytics (WF-1 – WF-7) is part of the existing resource server; it is not a separate application. Every endpoint is read-only (`GET`) and, like the rest of the API, requires a valid JWT bearer token (see [Authentication](#authentication)).
+
+| Endpoint | Returns | Requirement |
+|---|---|---|
+| `GET /api/sprints/{id}/report` | Summary report of one sprint, including velocity | WF-1, WF-2 |
+| `GET /api/sprints/{id}/burndown` | Burndown chart data points | WF-3 |
+| `GET /api/sprints/{id}/burnup` | Burnup chart data points | WF-4 |
+| `GET /api/projects/{id}/sprints/summary` | Sprints of a project with their metrics, optional `from` / `to` filter | WF-5, WF-6 |
+| `GET /api/projects/{id}/sprints/summary.csv` | The same summary as a CSV file | WF-7 |
+
+### Common rules
+
+- **Unit:** all story point values (`velocity`, `totalStoryPoints`, `remaining`, `completed`, `totalScope`, …) are sums of `Issue.estimation`. An issue without an estimation counts as **0 points**: it is still counted in the number of issues, it only does not increase the sums, and it never causes an error.
+- **Final status:** an issue is completed when its status is `DONE`. `DONE` is the only final status; an issue in `DONE` cannot change its status any more.
+- **Dates and times:** request parameters and response fields are ISO-8601 date-times with an offset, e.g. `2026-02-10T09:00:00Z`; the CSV export truncates them to seconds. Chart points are calendar days (`yyyy-MM-dd`) in UTC. A date that is not known yet (a sprint not started or not finished) is `null` in JSON and an empty cell in CSV.
+- **History:** sprint scope changes and completed issues are stored in the event log `sprint_issue_event` (migration V3): `SCOPE_AT_START` when a sprint starts, `ADDED` and `REMOVED` when an issue enters or leaves an active sprint (`REMOVED` also when such an issue is deleted), `COMPLETED` when an issue of an active sprint reaches `DONE`. Each event stores the issue's estimation at the moment the issue entered the sprint, so changing an estimation later does not rewrite history. Data from before the event log was introduced is not reconstructed; see the *Missing data* rules of each endpoint.
+- **Sorting:** lists of sprints are sorted by the planned `startDate` ascending, sprints without a `startDate` last, ties broken by `id`. Chart points are in chronological order.
+- **Errors:** errors are returned as `application/problem+json` (`ProblemDetail` with `status` and `detail`), without stack traces:
+
+| Status | When | `detail` |
+|---|---|---|
+| `404 Not Found` | Sprint does not exist (`/api/sprints/{id}/…`) | `Sprint with given ID does not exists` |
+| `404 Not Found` | Project does not exist (`/api/projects/{id}/sprints/…`) | `Project with given ID does not exists` |
+| `400 Bad Request` | `from` is later than `to` | `The 'from' date must not be later than the 'to' date` |
+| `400 Bad Request` | `from` or `to` is not a valid ISO-8601 date-time | Spring's default message |
+
+## Sprint Report
+
+```text
+GET /api/sprints/{id}/report
+```
+
+Example response:
+
+```json
+{
+  "sprintId": 7,
+  "sprintName": "Sprint 3",
+  "projectId": 2,
+  "startedAt": "2026-01-05T09:00:00Z",
+  "endedAt": "2026-01-19T17:00:00Z",
+  "initialIssues": 4,
+  "completedIssues": 3,
+  "uncompletedIssues": 2,
+  "totalStoryPoints": 21,
+  "velocity": 13,
+  "uncompletedStoryPoints": 8
+}
+```
+
+| Field | Description |
+|---|---|
+| `sprintId`, `sprintName` | Sprint ID and name |
+| `projectId` | ID of the sprint's project |
+| `startedAt` | Actual start; `null` if the sprint has not started or was started before migration V2 |
+| `endedAt` | Actual end; `null` until the sprint is finished |
+| `initialIssues` | Number of issues in the sprint when it was started (`SCOPE_AT_START` events); `null` when it is not known: the sprint has not started or was started before the event log was introduced |
+| `completedIssues` | Number of completed issues |
+| `uncompletedIssues` | Number of issues that are not completed |
+| `totalStoryPoints` | `velocity` + `uncompletedStoryPoints` |
+| `velocity` | Sum of story points of completed issues (WF-2) |
+| `uncompletedStoryPoints` | Sum of story points of uncompleted issues |
+
+Calculation rules:
+
+- **Active and planned sprint:** calculated from the issues currently assigned to the sprint and their **current** estimations.
+- **Finished sprint:** `stopSprint` detaches all issues from the sprint, so the report is calculated from the event log instead: the last event of each issue counts, issues whose last event is `REMOVED` are skipped, issues whose last event is `COMPLETED` are completed and the story points come from the estimation stored in the event (the estimation when the issue entered the sprint).
+- Only issues of the requested sprint are counted.
+- A finished sprint without events (finished before the event log was introduced) is reported with zeros and `initialIssues = null`.
+- A non-existent sprint returns `404`.
 
 ## Sprint Charts (Burndown / Burnup)
 
@@ -354,9 +433,21 @@ Format rules:
 - A text cell starting with `=`, `+`, `-`, `@`, a tab or a carriage return is prefixed with `'`, so spreadsheets do not run it as a formula (CSV injection). Numbers are written as they are.
 - Errors are returned as JSON `ProblemDetail`, also when the client sends `Accept: text/csv`: `400` for `from` later than `to`, `404` for a non-existent project.
 
-## Test Coverage
+## Running Tests and Coverage Report
+
+The tests use JDK 21, the Maven Wrapper and an in-memory H2 database, so they need neither Docker nor PostgreSQL:
+
+```bash
+./mvnw -B verify
+```
+
+On Windows use `.\mvnw.cmd -B verify`; `make verify` runs the same command. `verify` builds the application and runs the whole test suite: unit tests (JUnit 5, Mockito) and integration tests of the endpoints (Spring Boot, MockMvc).
+
+### Test Coverage
 
 Coverage is measured with JaCoCo during `make verify` (`./mvnw verify`).
+
+Result (2026-12-09, 257 tests, all passing): **80.71% instructions**, 78.49% branches, 79.78% lines, 74.91% methods.
 
 - Report: `target/site/jacoco/index.html` (also `jacoco.xml` and `jacoco.csv` in the same directory), generated by `make verify` or `./mvnw verify`.
 - Threshold: at least **75% instruction coverage** for the whole bundle. Below it the `jacoco:check` goal fails the build, so `make verify`, the `pre-push` hook and CI fail too.
@@ -366,3 +457,35 @@ Coverage is measured with JaCoCo during `make verify` (`./mvnw verify`).
   - `io.github.student.agile.security` package.
 
 The report and the check use the same exclusions. Code generated by Lombok is marked `@Generated` through `lombok.config`, so JaCoCo skips it. Nothing else is excluded.
+
+## Changes to the Existing Application
+
+Modified existing code (DOC-1):
+
+| Element | Change | Reason |
+|---|---|---|
+| `SprintServiceImpl.stopSprint` | The sprint is no longer deleted; it is marked as finished (`isDone = true`, `active = false`, `endedAt`) | Reports of finished sprints need the sprint to exist |
+| `SprintServiceImpl.startSprint` | Sets `startedAt` and records `SCOPE_AT_START` events | Actual start date and initial scope of the sprint |
+| `SprintServiceImpl` (update, delete, add / remove issue, start) | A finished sprint is read-only (`FinishedSprintModificationException`, `FINISHED_SPRINT_IS_READ_ONLY`) | A finished sprint's history must not change |
+| `SprintServiceImpl.addIssueToSprint`, `deleteIssueFromSprint` | Record `ADDED` / `REMOVED` events | Scope changes during a sprint |
+| `IssueServiceImpl` | Records `COMPLETED` when an issue of an active sprint reaches `DONE` and `REMOVED` when such an issue is deleted | Completed work over time |
+| `Sprint`, `SprintDTO` | Fields `startedAt`, `endedAt`; `Sprint.isFinished()` | Actual start and end of a sprint |
+| `Issue` | `isDone()`, `storyPoints()` (missing estimation = 0) | One definition of a completed issue and of story points |
+| `SprintRepository` | Query of a project's sprints with issues by `fetch join`, with the optional date range | Sprints summary without N+1 |
+| `ExceptionMessages` | `FINISHED_SPRINT_IS_READ_ONLY`, `CSV_ROW_SIZE_MISMATCH`, `INVALID_DATE_RANGE` | Messages of new exceptions |
+| `application.yml` | Flyway enabled, Hibernate `ddl-auto: validate` instead of `update`, SQL init scripts removed | Schema managed by migrations |
+
+New elements (DOC-2):
+
+| Kind | Elements |
+|---|---|
+| Endpoints (controllers) | `SprintReportRestController`, `SprintChartRestController`, `ProjectSprintSummaryRestController`, `ProjectSprintSummaryCsvRestController` |
+| Services | `SprintMetricsService`, `SprintChartService`, `SprintChartCalculator`, `SprintSummaryService`, `SprintSummaryCsvService`, `SprintEventRecorder`; `CsvWriter` (package `export`) |
+| Model | `SprintIssueEvent`, `SprintIssueEventType`, `SprintMetrics`, `SprintChart`, `SprintChartPoint`, `ChartUnit` |
+| DTOs and mappers | `SprintReportDTO`, `BurndownChartDTO`, `BurndownPointDTO`, `BurnupChartDTO`, `BurnupPointDTO`, `SprintSummaryDTO`; `SprintReportDTOMapper`, `SprintChartDTOMapper`, `SprintSummaryDTOMapper` |
+| Repositories | `SprintIssueEventRepository` |
+| Errors | `ApiExceptionHandler` (`ProblemDetail`), `SprintNotFoundException`, `ProjectNotFoundException`, `InvalidDateRangeException`, `FinishedSprintModificationException` |
+| Configuration | `ClockConfiguration` (`Clock` bean, testable time) |
+| Migrations | `V1__baseline.sql`, `V2__sprint_actual_start_and_end.sql`, `V3__sprint_issue_event.sql` (see [Database Migrations](#database-migrations)) |
+
+Requirements, tasks and their state are tracked in the coverage matrix in [`docs/requirements.md`](docs/requirements.md#macierz-pokrycia).

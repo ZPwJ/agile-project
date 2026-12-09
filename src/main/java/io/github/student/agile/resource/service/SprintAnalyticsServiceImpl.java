@@ -179,10 +179,11 @@ public class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
     public String exportProjectSprintsComparisonCsv(Integer projectId, LocalDate from, LocalDate to) {
         SprintComparisonDTO comparison = compareProjectSprints(projectId, from, to);
         StringBuilder sb = new StringBuilder();
-        sb.append("sprintId,sprintName,startDate,endDate,closedAt,active,isDone,initialIssueCount,doneCount,notDoneCount,velocity,remainingEstimation,completionRate\n");
+        sb.append("sprintId,sprintName,projectId,startDate,endDate,closedAt,active,isDone,initialIssueCount,doneCount,notDoneCount,velocity,remainingEstimation,completionRate\n");
         for (SprintComparisonItemDTO item : comparison.getSprints()) {
             sb.append(item.getSprintId()).append(',')
                     .append(escapeCsv(item.getSprintName())).append(',')
+                    .append(comparison.getProjectId()).append(',')
                     .append(formatDate(item.getStartDate())).append(',')
                     .append(formatDate(item.getEndDate())).append(',')
                     .append(formatDate(item.getClosedAt())).append(',')

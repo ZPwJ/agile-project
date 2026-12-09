@@ -58,6 +58,7 @@ services:
         condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: prod
+      SPRING_SQL_INIT_DATA_LOCATIONS: classpath:data-prod.sql,classpath:data-demo.sql
       SPRING_DATASOURCE_URL: jdbc:postgresql://app-db:5432/agiledb
       SPRING_DATASOURCE_USERNAME: appuser
       SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD}

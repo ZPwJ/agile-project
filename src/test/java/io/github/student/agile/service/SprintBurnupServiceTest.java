@@ -153,6 +153,27 @@ class SprintBurnupServiceTest {
     }
 
     @Test
+    void usesEstimationFromScopeEventForCompletedWork() {
+        SprintBurnupDTO result = burnup(
+                List.of(issue(1, 8, true, time("2026-12-02T10:00:00Z"))),
+                List.of(scopeEvent(SPRINT_ID, 1, START, 5, SPRINT_START)));
+
+        assertEquals(List.of(5, 5, 5, 5), totalScope(result));
+        assertEquals(List.of(0, 0, 5, 5), completedWork(result));
+    }
+
+    @Test
+    void usesIssueEstimationWhenIssueHasNoScopeEvent() {
+        SprintBurnupDTO result = burnup(
+                List.of(
+                        issue(1, 5, false, null),
+                        issue(2, 4, true, time("2026-12-02T10:00:00Z"))),
+                List.of(scopeEvent(SPRINT_ID, 1, START, 5, SPRINT_START)));
+
+        assertEquals(List.of(0, 0, 4, 4), completedWork(result));
+    }
+
+    @Test
     void handlesIssuesWithoutEstimation() {
         SprintBurnupDTO result = burnup(
                 List.of(issue(1, 0, true, time("2026-12-02T10:00:00Z"))),

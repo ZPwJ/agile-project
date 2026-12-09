@@ -3,10 +3,12 @@ package io.github.student.agile.service;
 import io.github.student.agile.builder.ProjectBuilder;
 import io.github.student.agile.builder.UserBuilder;
 import io.github.student.agile.config.TestConfiguration;
+import io.github.student.agile.exception.definition.ProjectNotFoundException;
 import io.github.student.agile.resource.domain.Backlog;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.dto.ProjectDTO;
+import io.github.student.agile.resource.dto.ProjectDetailsDTO;
 import io.github.student.agile.resource.dto.UserDTO;
 import io.github.student.agile.resource.repository.BacklogRepository;
 import io.github.student.agile.resource.repository.IssueRepository;
@@ -16,6 +18,7 @@ import io.github.student.agile.resource.service.UserService;
 import jakarta.transaction.Transactional;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -37,6 +40,8 @@ import static io.github.student.agile.builder.UserBuilder.prepareAnotherUserMock
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ACTION_NOT_ALLOWED;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_NAME_NOT_UNIQUE;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -304,6 +309,37 @@ public class ProjectServiceTest {
 
         //then
         assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
+    }
+
+    @Test
+    @DisplayName("given project member, when getting project details, then details of the project are returned")
+    void shouldReturnProjectDetailsWhenUserIsProjectMember() {
+        Project project = projectRepository.save(createProjectEntity());
+
+        ProjectDetailsDTO details = projectService.getProjectDetails(project.getId());
+
+        assertThat(details.getProjectID()).isEqualTo(project.getId());
+    }
+
+    @Test
+    @DisplayName("given user outside project, when getting project details, then project not found exception is thrown")
+    void shouldThrowProjectNotFoundWhenUserOutsideProjectGetsProjectDetails() {
+        Project project = projectRepository.save(createProjectEntity());
+        when(userService.getCurrentLoggedUser()).thenReturn(prepareAnotherUserMock());
+
+        Throwable thrown = catchThrowable(() -> projectService.getProjectDetails(project.getId()));
+
+        assertThat(thrown).isInstanceOf(ProjectNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("given no project with given id, when getting project details, then project not found exception is thrown")
+    void shouldThrowProjectNotFoundWhenProjectDoesNotExist() {
+        Integer fakeProjectID = -10;
+
+        Throwable thrown = catchThrowable(() -> projectService.getProjectDetails(fakeProjectID));
+
+        assertThat(thrown).isInstanceOf(ProjectNotFoundException.class);
     }
 
     private Project prepareProjectWithTwoCollaborators() {

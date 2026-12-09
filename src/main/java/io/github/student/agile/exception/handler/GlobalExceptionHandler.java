@@ -33,10 +33,11 @@ import java.util.List;
  * Translates exceptions into predictable JSON error responses ({@link ApiError}).
  * Standard Spring MVC exceptions (bad JSON, type mismatch, missing parameter, 405, 415, ...)
  * are handled by {@link ResponseEntityExceptionHandler} and rendered in the same format.
+ * Lowest precedence, so that module specific advices (e.g. analytics) are consulted first.
  */
 @Slf4j
 @RestControllerAdvice
-@Order(Ordered.HIGHEST_PRECEDENCE)
+@Order(Ordered.LOWEST_PRECEDENCE)
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     static final String INTERNAL_ERROR_MESSAGE = "Unexpected error occurred";

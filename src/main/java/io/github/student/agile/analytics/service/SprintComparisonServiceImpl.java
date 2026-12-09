@@ -1,18 +1,85 @@
+
 package io.github.student.agile.analytics.service;
 
+import io.github.student.agile.analytics.dto.EstimationUnit;
 import io.github.student.agile.analytics.dto.SprintComparisonDTO;
+import io.github.student.agile.analytics.dto.SprintComparisonItemDTO;
+import io.github.student.agile.analytics.dto.SprintState;
+import io.github.student.agile.analytics.exception.AnalyticsException;
+import io.github.student.agile.resource.domain.Project;
+import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.resource.repository.ProjectRepository;
+import io.github.student.agile.resource.repository.SprintRepository;
+import jakarta.transaction.Transactional;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZonedDateTime;
+import java.util.List;
+import java.util.Map;
 
 /**
- * Placeholder until #141 and #144 is implemented.
+ * Sprint comparison (WF-5).
+ * Uses shared sprint metrics and stable sprint ordering.
  */
 @Service
+@Transactional
+@RequiredArgsConstructor
 public class SprintComparisonServiceImpl implements SprintComparisonService {
 
+    private final ProjectRepository projectRepository;
+    private final SprintRepository sprintRepository;
+    private final ProjectAccessGuard projectAccessGuard;
+    private final SprintMetricsService sprintMetricsService;
+
     @Override
-    public SprintComparisonDTO compare(Integer projectId, LocalDate from, LocalDate to) {
-        throw NotImplemented.forIssue("#141");
+    public SprintComparisonDTO compare(
+            Integer projectId, LocalDate from, LocalDate to) {
+
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(AnalyticsException::projectNotFound);
+
+        projectAccessGuard.ensureMember(project);
+
+        List<Sprint> sprints =
+                sprintRepository.findAllByProjectIdOrdered(projectId);
+
+        Map<Integer, SprintMetrics> metricsBySprint =
+                sprintMetricsService.calculate(sprints);
+
+        List<SprintComparisonItemDTO> items = sprints.stream()
+                .map(sprint -> toComparisonItem(
+                        sprint, metricsBySprint.get(sprint.getId())))
+                .toList();
+
+        return SprintComparisonDTO.builder()
+                .projectId(projectId)
+                .unit(EstimationUnit.STORY_POINTS)
+                .from(from)
+                .to(to)
+                .sprints(items)
+                .build();
+    }
+
+    private SprintComparisonItemDTO toComparisonItem(
+            Sprint sprint, SprintMetrics metrics) {
+
+        return SprintComparisonItemDTO.builder()
+                .sprintId(sprint.getId())
+                .sprintName(sprint.getName())
+                .state(SprintState.of(sprint))
+                .startDate(toInstant(sprint.getStartDate()))
+                .endDate(toInstant(sprint.getEndDate()))
+                .historyAvailable(metrics.historyAvailable())
+                .completedIssueCount(metrics.completedIssueCount())
+                .incompleteIssueCount(metrics.incompleteIssueCount())
+                .velocity(metrics.velocity())
+                .build();
+    }
+
+    private Instant toInstant(ZonedDateTime date) {
+        return date == null ? null : date.toInstant();
     }
 }

@@ -1,3 +1,4 @@
+
 package io.github.student.agile.analytics.exception;
 
 import lombok.Getter;
@@ -23,6 +24,10 @@ public class AnalyticsException extends RuntimeException {
 
     public static AnalyticsException sprintNotFound() {
         return new AnalyticsException(HttpStatus.NOT_FOUND, "SPRINT_NOT_FOUND", SPRINT_DOES_NOT_EXISTS);
+    }
+
+    public static AnalyticsException projectNotFound() {
+        return new AnalyticsException(HttpStatus.NOT_FOUND, "PROJECT_NOT_FOUND", "Project does not exist");
     }
 
     public static AnalyticsException accessDenied() {

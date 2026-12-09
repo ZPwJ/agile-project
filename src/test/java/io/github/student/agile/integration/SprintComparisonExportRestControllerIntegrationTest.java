@@ -215,6 +215,25 @@ class SprintComparisonExportRestControllerIntegrationTest {
                 .andExpect(jsonPath("$.error", is("SPRINT_SNAPSHOT_NOT_FOUND")));
     }
 
+    @Test
+    void exportOfClosedSprintFinalizedWithEmptyScopeContainsRowWithZeros() throws Exception {
+        Sprint emptyClosedSprint = saveSprint(project, "Closed with empty scope", "2026-05-04T08:00:00Z", "2026-05-17T16:00:00Z", true);
+        emptyClosedSprint.setFinalSnapshotRecordedAt(ZonedDateTime.parse("2026-05-17T16:00:00Z"));
+        sprintRepository.save(emptyClosedSprint);
+
+        MvcResult result = mvc.perform(get(EXPORT_URL, project.getId())
+                        .param("from", "2026-05-01")
+                        .param("to", "2026-05-31")
+                        .accept(TEXT_CSV))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("text/csv;charset=UTF-8"))
+                .andReturn();
+
+        assertThat(body(result)).isEqualTo(BOM + HEADER_LINE
+                + project.getId() + "," + emptyClosedSprint.getId()
+                + ",Closed with empty scope,2026-05-04T08:00:00Z,2026-05-17T16:00:00Z,0,0,0\r\n");
+    }
+
     private Project saveProject(String name) {
         return projectRepository.save(Project.builder()
                 .name(name)

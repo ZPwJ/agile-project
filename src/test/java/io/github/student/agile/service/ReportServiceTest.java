@@ -7,12 +7,12 @@ import io.github.student.agile.resource.domain.IssueStatus;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.dictionary.IssueStatusID;
-import io.github.student.agile.resource.dto.SprintReportDTO;
+import io.github.student.agile.resource.dto.SingleSprintReportDTO;
 import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.IssueStatusRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
-import io.github.student.agile.resource.service.ReportService;
+import io.github.student.agile.resource.service.SingleReportService;
 import io.github.student.agile.resource.service.SprintHistoryService;
 import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringBootTest(classes = TestConfiguration.class)
 @Transactional
 public class ReportServiceTest {
-    @Autowired private ReportService reportService;
+    @Autowired private SingleReportService reportService;
 
     @Autowired private SprintRepository sprintRepo;
     @Autowired private IssueRepository issueRepo;
@@ -58,7 +58,7 @@ public class ReportServiceTest {
         createUnfinishedIssue(sprint,1,sprintStart.plusDays(1),null);
         createDoneIssue(sprint, 4, sprintStart, sprintStart.plusDays(1));
         //when
-        SprintReportDTO report = reportService.generateReport(sprint.getId());
+        SingleSprintReportDTO report = reportService.generateReport(sprint.getId());
         //then
         assertEquals(sprint.getId(),report.getSprintId());
         assertEquals(sprint.getName(),report.getName());
@@ -82,7 +82,7 @@ public class ReportServiceTest {
         createUnfinishedIssue(sprint,1,sprintStart.plusDays(1),sprintEnd);
         createDoneIssue(sprint, 4, sprintStart, sprintStart.plusDays(1));
         //when
-        SprintReportDTO report = reportService.generateReport(sprint.getId());
+        SingleSprintReportDTO report = reportService.generateReport(sprint.getId());
         //then
         assertEquals(sprint.getId(),report.getSprintId());
         assertEquals(sprint.getName(),report.getName());
@@ -119,7 +119,7 @@ public class ReportServiceTest {
         ZonedDateTime sprintStart = ZonedDateTime.now().minusDays(1);
         Sprint sprint = createActiveSprint(sprintStart);
         //when
-        SprintReportDTO report = reportService.generateReport(sprint.getId());
+        SingleSprintReportDTO report = reportService.generateReport(sprint.getId());
         //then
         assertEquals(0, report.getIssuesAtStart());
         assertEquals(0,report.getCurrentIssues());
@@ -137,7 +137,7 @@ public class ReportServiceTest {
         createDoneIssue(sprint, null, sprintStart, sprintStart.plusDays(1));
         createDoneIssue(sprint, 1, sprintStart, sprintStart.plusDays(1));
         //when
-        SprintReportDTO report = reportService.generateReport(sprint.getId());
+        SingleSprintReportDTO report = reportService.generateReport(sprint.getId());
         //then
         assertEquals(3, report.getIssuesAtStart());
         assertEquals(3,report.getCurrentIssues());
@@ -154,7 +154,7 @@ public class ReportServiceTest {
         createUnfinishedIssue(sprint,null,sprintStart,sprintEnd);
         createDoneIssue(sprint, 2, sprintStart, sprintStart.plusDays(1));
         //when
-        SprintReportDTO report = reportService.generateReport(sprint.getId());
+        SingleSprintReportDTO report = reportService.generateReport(sprint.getId());
         //then
         assertEquals(2, report.getIssuesAtStart());
         assertEquals(2,report.getCurrentIssues());
@@ -176,7 +176,7 @@ public class ReportServiceTest {
         Sprint sprint2 = createActiveSprint(sprintEnd);
         historyHelper.addIssueToSprint(doneLater,sprint2,sprintEnd);
         //when
-        SprintReportDTO report = reportService.generateReport(sprint.getId());
+        SingleSprintReportDTO report = reportService.generateReport(sprint.getId());
         //then
         assertEquals(3, report.getIssuesAtStart());
         assertEquals(3,report.getCurrentIssues());

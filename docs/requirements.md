@@ -241,7 +241,7 @@ Stan na 2026-12-08. Kolumna „Task” = issue w `ZPwJ/agile-project`.
 | WF-7 | #243, #244 | #254, #344 | ✅ | `CsvWriter` z escapowaniem i ochroną przed formula injection (#254); `GET /api/projects/{id}/sprints/summary.csv` z filtrami `from`/`to`, `text/csv` i nazwą pliku (#344) |
 | WNF-1 | #218, #223, #225 | #224, #226, #237 | ✅ | Flyway V1–V3; każda kolejna zmiana modelu = nowa migracja |
 | WNF-2 | #229 | #232 | 🟡 | pilnowane w review (`code-review`) |
-| WNF-3 | #246 | — | ⬜ | JaCoCo generuje raport, brak reguły `check` 75% i opisu wykluczeń |
+| WNF-3 | #246 | — | ✅ | reguła `jacoco:check` 75% instruction podpięta pod `verify`; wykluczone `AgileServerApplication`, `config` i `security`; pokrycie 80,71%; kodu generowanego nie wykluczamy, Lomboka JaCoCo i tak pomija |
 | WNF-4 | #222, #223, #235, #338 | #226, #313, #340 | 🟡 | #222 nie zaczęty |
 | WNF-5 | #241, #247, #336 | #256, #339 | 🟡 | zbiorcza kwerenda w #339; dane demo #247 nie zaczęte |
 | WNF-6 | #229, #236, #248 | #232, #337 | 🟡 | IDOR na endpointach sprintów w #337 (review); ❌ luka: endpointy zadań, komentarzy i projektów bez sprawdzania członkostwa, brak taska; format dat i jednostki w #248 |

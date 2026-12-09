@@ -7,14 +7,17 @@ import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.repository.SprintIssueEventRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
 import io.github.student.agile.resource.service.SprintSummaryService;
+import io.github.student.agile.resource.service.UserService;
 import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -24,10 +27,12 @@ import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity
 import static io.github.student.agile.builder.SprintBuilder.createFinishedSprintEntity;
 import static io.github.student.agile.builder.SprintIssueEventBuilder.createSprintIssueEvent;
 import static io.github.student.agile.builder.SprintIssueEventBuilder.createSprintIssueEventAt;
+import static io.github.student.agile.builder.UserBuilder.createCurrentLoggedInUser;
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.ADDED;
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.COMPLETED;
 import static io.github.student.agile.resource.domain.dictionary.SprintIssueEventType.SCOPE_AT_START;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 
 @SpringBootTest(
         classes = TestConfiguration.class,
@@ -60,6 +65,14 @@ class SprintIssueEventRepositoryTest {
 
     @Autowired
     private EntityManager entityManager;
+
+    @MockBean
+    private UserService userService;
+
+    @BeforeEach
+    void setUp() {
+        when(userService.getCurrentLoggedUser()).thenReturn(createCurrentLoggedInUser());
+    }
 
     @Test
     @DisplayName("given events of several sprints, when loading events of chosen sprints, then events of other sprints are not returned")

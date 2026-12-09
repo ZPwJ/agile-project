@@ -23,7 +23,7 @@ import java.util.Set;
 import java.time.ZonedDateTime;
 
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
-
+// Moja dodana zmiana
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)

@@ -33,6 +33,7 @@ import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWith
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
 import static io.github.student.agile.builder.SprintBuilder.createSprintEntity;
 import static io.github.student.agile.builder.UserBuilder.createCurrentLoggedInUser;
+import static io.github.student.agile.builder.UserBuilder.prepareAnotherUserMock;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.when;
@@ -193,6 +194,90 @@ class SprintComparisonIntegrationTest {
                 .andExpect(jsonPath("$.sprints", hasSize(1)))
                 .andExpect(jsonPath("$.sprints[0].sprintId").value(expected.getId()))
                 .andExpect(jsonPath("$.sprints[0].sprintName").value("Expected"));
+    }
+
+    @Test
+    void comparison_emptyProject_returnsEmptyList() throws Exception {
+
+        getComparison(project.getId())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.projectId").value(project.getId()))
+                .andExpect(jsonPath("$.unit").value("STORY_POINTS"))
+                .andExpect(jsonPath("$.sprints", hasSize(0)));
+    }
+
+    @Test
+    void comparison_missingProject_returns404() throws Exception {
+
+        getComparison(Integer.MAX_VALUE)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.code").value("PROJECT_NOT_FOUND"))
+                .andExpect(jsonPath("$.message").isString())
+                .andExpect(jsonPath("$.timestamp").isString())
+                .andExpect(jsonPath("$.path").value(
+                        "/api/scrum-project/" + Integer.MAX_VALUE
+                                + "/sprint-comparison"))
+                .andExpect(jsonPath("$.trace").doesNotExist());
+    }
+
+    @Test
+    void comparison_userOutsideProject_returns403() throws Exception {
+
+        saveSprint(project, "Secret sprint", null);
+
+        when(userService.getCurrentLoggedUser())
+                .thenReturn(prepareAnotherUserMock());
+
+        getComparison(project.getId())
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"))
+                .andExpect(jsonPath("$.sprints").doesNotExist());
+    }
+
+    @Test
+    void comparison_preservesMissingDates() throws Exception {
+
+        Sprint sprint = saveSprint(project, "Without dates", null);
+        sprint.setEndDate(null);
+        sprintRepository.save(sprint);
+
+        getComparison(project.getId())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sprints", hasSize(1)))
+                .andExpect(jsonPath("$.sprints[0].sprintId").value(sprint.getId()))
+                .andExpect(jsonPath("$.sprints[0].startDate").value(nullValue()))
+                .andExpect(jsonPath("$.sprints[0].endDate").value(nullValue()))
+                .andExpect(jsonPath("$.sprints[0].historyAvailable").value(false));
+    }
+
+    @Test
+    void comparison_finishedSprintWithoutHistory_preservesUnknownMetrics()
+            throws Exception {
+
+        Sprint sprint = saveSprint(
+                project,
+                "Legacy sprint",
+                ZonedDateTime.parse("2026-03-01T09:00:00Z"));
+
+        sprint.setEndDate(
+                ZonedDateTime.parse("2026-03-10T15:00:00Z"));
+
+        sprint.setActive(false);
+        sprint.setIsDone(true);
+
+        sprintRepository.save(sprint);
+
+        getComparison(project.getId())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sprints", hasSize(1)))
+                .andExpect(jsonPath("$.sprints[0].sprintId").value(sprint.getId()))
+                .andExpect(jsonPath("$.sprints[0].state").value("FINISHED"))
+                .andExpect(jsonPath("$.sprints[0].historyAvailable").value(false))
+                .andExpect(jsonPath("$.sprints[0].completedIssueCount").value(0))
+                .andExpect(jsonPath("$.sprints[0].incompleteIssueCount").value(nullValue()))
+                .andExpect(jsonPath("$.sprints[0].velocity").value(0));
     }
 
     private ResultActions getComparison(Integer projectId) throws Exception {

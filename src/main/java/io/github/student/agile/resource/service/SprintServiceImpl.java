@@ -1,6 +1,8 @@
 package io.github.student.agile.resource.service;
 
 import io.github.student.agile.exception.definition.FinishedSprintModificationException;
+import io.github.student.agile.exception.definition.IssueNotFoundException;
+import io.github.student.agile.exception.definition.IssueNotInSprintException;
 import io.github.student.agile.exception.definition.NullIdentifierException;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.Project;
@@ -9,7 +11,6 @@ import io.github.student.agile.resource.dto.SprintDTO;
 import io.github.student.agile.resource.mapper.SprintDTOMapper;
 import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.IssueStatusRepository;
-import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -28,11 +29,8 @@ import java.util.stream.Collectors;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ACTIVE_SPRINT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.EMPTY_SPRINT;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_ALREADY_HAS_SPRINT;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.NO_ACTIVE_SPRINT_IN_PROJECT;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_ALREADY_STARTED;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_NAME_NOT_UNIQUE;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_START_DATE_IN_THE_FUTURE;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
@@ -53,7 +51,7 @@ public class SprintServiceImpl implements SprintService {
 
     private final SprintRepository sprintRepository;
     private final IssueRepository issueRepository;
-    private final ProjectRepository projectRepository;
+    private final ProjectAccessService projectAccessService;
     private final IssueStatusRepository issueStatusRepository;
     private final SprintDTOMapper sprintDTOMapper;
     private final SprintEventRecorder sprintEventRecorder;
@@ -62,8 +60,7 @@ public class SprintServiceImpl implements SprintService {
     @Override
     public SprintDTO getActiveSprint(Integer projectID) {
 
-        Project project = projectRepository.findById(projectID)
-                .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
+        Project project = projectAccessService.findAccessibleProject(projectID);
 
         if (sprintRepository.findByActiveAndProject(TRUE, project).isPresent()) {
             return sprintDTOMapper.map(sprintRepository.findByActiveAndProject(TRUE, project).get());
@@ -74,8 +71,7 @@ public class SprintServiceImpl implements SprintService {
     @Override
     public List<SprintDTO> getAllNonActivatedSprints(Integer projectID) {
 
-        Project project = projectRepository.findById(projectID)
-                .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
+        Project project = projectAccessService.findAccessibleProject(projectID);
 
         if (sprintRepository.findAllByActiveAndIsDoneAndProject(FALSE, FALSE, project).isEmpty()) {
             return new ArrayList<>();
@@ -91,8 +87,7 @@ public class SprintServiceImpl implements SprintService {
     @Override
     public SprintDTO createSprint(SprintDTO sprintDTO) {
 
-        Project project = projectRepository.findById(sprintDTO.getProjectID())
-                .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
+        Project project = projectAccessService.findAccessibleProject(sprintDTO.getProjectID());
 
         if (sprintRepository.existsByNameAndProject(sprintDTO.getName(), project)) {
             throw new RuntimeException(SPRINT_NAME_NOT_UNIQUE);
@@ -114,11 +109,9 @@ public class SprintServiceImpl implements SprintService {
     @Override
     public SprintDTO updateSprint(SprintDTO sprintDTO) {
 
-        Project project = projectRepository.findById(sprintDTO.getProjectID())
-                .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
+        Project project = projectAccessService.findAccessibleProject(sprintDTO.getProjectID());
 
-        Sprint updated = sprintRepository.findById(sprintDTO.getId())
-                .orElseThrow(() -> new RuntimeException(SPRINT_DOES_NOT_EXISTS));
+        Sprint updated = projectAccessService.findAccessibleSprint(sprintDTO.getId());
         ensureNotFinished(updated);
 
         if (!updated.getName().equals(sprintDTO.getName())) {
@@ -138,8 +131,7 @@ public class SprintServiceImpl implements SprintService {
     @Override
     public void deleteSprint(Integer sprintID) {
 
-        Sprint sprintToBeDeleted = sprintRepository.findById(sprintID)
-                .orElseThrow(() -> new RuntimeException(SPRINT_DOES_NOT_EXISTS));
+        Sprint sprintToBeDeleted = projectAccessService.findAccessibleSprint(sprintID);
         ensureNotFinished(sprintToBeDeleted);
 
         if (!sprintToBeDeleted.getSprintIssues().isEmpty()) {
@@ -159,10 +151,10 @@ public class SprintServiceImpl implements SprintService {
     @Override
     public void addIssueToSprint(Integer issueID, Integer sprintID) {
 
-        Issue issue = issueRepository.findById(issueID)
-                .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
-        Sprint sprint = sprintRepository.findById(sprintID)
-                .orElseThrow(() -> new RuntimeException(SPRINT_DOES_NOT_EXISTS));
+        Issue existingIssue = issueRepository.findById(issueID)
+                .orElseThrow(IssueNotFoundException::new);
+        Sprint sprint = projectAccessService.findAccessibleSprint(sprintID);
+        Issue issue = ensureInProjectOf(sprint, existingIssue);
         ensureNotFinished(sprint);
         if (!isNull(issue.getSprint())) {
             throw new RuntimeException(ISSUE_ALREADY_HAS_SPRINT);
@@ -186,11 +178,12 @@ public class SprintServiceImpl implements SprintService {
     @Override
     public void deleteIssueFromSprint(Integer sprintID, Integer issueID) {
 
-        Sprint sprint = sprintRepository.findById(sprintID)
-                .orElseThrow(() -> new RuntimeException(SPRINT_DOES_NOT_EXISTS));
+        Sprint sprint = projectAccessService.findAccessibleSprint(sprintID);
         ensureNotFinished(sprint);
         Issue issue = issueRepository.findById(issueID)
-                .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
+                .map(existingIssue -> ensureInProjectOf(sprint, existingIssue))
+                .orElseThrow(IssueNotFoundException::new);
+        ensureBelongsTo(sprint, issue);
         sprintEventRecorder.recordRemoved(issue);
 
         Set<Issue> sprintIssues = sprint.getSprintIssues();
@@ -205,8 +198,7 @@ public class SprintServiceImpl implements SprintService {
     @Override
     public void startSprint(Integer sprintID) {
 
-        Sprint updated = sprintRepository.findById(ofNullable(sprintID).orElseThrow(NullIdentifierException::new))
-                .orElseThrow(() -> new IllegalArgumentException(SPRINT_DOES_NOT_EXISTS));
+        Sprint updated = projectAccessService.findAccessibleSprint(ofNullable(sprintID).orElseThrow(NullIdentifierException::new));
         ensureNotFinished(updated);
 
         if(sprintRepository.findByActiveAndProject(TRUE, updated.getProject()).isPresent()) {
@@ -235,8 +227,7 @@ public class SprintServiceImpl implements SprintService {
     @Override
     public void stopSprint(Integer projectID) {
 
-        Project project = projectRepository.findById(projectID)
-                .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
+        Project project = projectAccessService.findAccessibleProject(projectID);
 
         Sprint updated = sprintRepository.findByActiveAndProject(TRUE, project)
                 .orElseThrow(() -> new RuntimeException(NO_ACTIVE_SPRINT_IN_PROJECT));
@@ -265,9 +256,26 @@ public class SprintServiceImpl implements SprintService {
         sprintRepository.save(updated);
     }
 
+    private static Issue ensureInProjectOf(Sprint sprint, Issue issue) {
+        if (!sprint.getProject().getId().equals(issue.getProjectID())) {
+            throw new IssueNotFoundException();
+        }
+        return issue;
+    }
+
     private static void ensureNotFinished(Sprint sprint) {
         if (sprint.isFinished()) {
             throw new FinishedSprintModificationException();
+        }
+    }
+
+    private static void ensureBelongsTo(Sprint sprint, Issue issue) {
+        boolean belongsToSprint = Optional.ofNullable(issue.getSprint())
+                .map(Sprint::getId)
+                .filter(sprint.getId()::equals)
+                .isPresent();
+        if (!belongsToSprint) {
+            throw new IssueNotInSprintException();
         }
     }
 

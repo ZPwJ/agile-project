@@ -241,17 +241,17 @@ Stan na 2026-12-08. Kolumna „Task” = issue w `ZPwJ/agile-project`.
 | WF-7 | #243, #244 | #254, #344 | ✅ | `CsvWriter` z escapowaniem i ochroną przed formula injection (#254); `GET /api/projects/{id}/sprints/summary.csv` z filtrami `from`/`to`, `text/csv` i nazwą pliku (#344) |
 | WNF-1 | #218, #223, #225 | #224, #226, #237 | ✅ | Flyway V1–V3; każda kolejna zmiana modelu = nowa migracja |
 | WNF-2 | #229 | #232 | 🟡 | pilnowane w review (`code-review`) |
-| WNF-3 | #246 | — | ⬜ | JaCoCo generuje raport, brak reguły `check` 75% i opisu wykluczeń |
-| WNF-4 | #222, #223, #235, #338 | #226, #313, #340 | 🟡 | #222 nie zaczęty |
-| WNF-5 | #241, #247, #336 | #256, #339 | 🟡 | zbiorcza kwerenda zmergowana (#339), liczba zapytań niezależna od liczby sprintów; dane demo #247 nie zaczęte |
-| WNF-6 | #229, #236, #248, #341 | #232, #337 | 🟡 | IDOR na endpointach sprintów i zestawienia w #337 (review); endpointy zadań, komentarzy i projektów w #341 (michal, po #337); format dat i jednostki w #248 |
+| WNF-3 | #246 | #360 | ✅ | reguła `jacoco:check` 75% instruction podpięta pod `verify`; wykluczone `AgileServerApplication`, `config` i `security`; pokrycie 80,71%; kod generowany przez Lomboka wykluczony przez `lombok.config` (`@Generated`) |
+| WNF-4 | #222, #223, #235, #247, #338 | #226, #313, #340, #363, #371 | 🟡 | dane demo z pustym sprintem i zadaniami bez estymacji (WNF-4.2) w #363; usuwanie zadania ze sprintu, do którego nie należy, odrzucane bez zmian i bez zdarzenia `REMOVED` w #371 (review) |
+| WNF-5 | #241, #247, #336 | #256, #339, #363 | 🟡 | zbiorcza kwerenda w #339; dane demo (profil `demo`, WNF-5.3) w #363 (review) |
+| WNF-6 | #229, #236, #248, #370 | #232, #337, #376 | 🟡 | IDOR na endpointach sprintów w #337; `409 Conflict` z `ProblemDetail` dla zmiany zakończonego sprintu i usuwania zadania spoza sprintu (WNF-6.1, WNF-6.2) w #376 (review); ❌ luka: endpointy zadań, komentarzy i projektów bez sprawdzania członkostwa, brak taska; format dat i jednostki w #248 |
 | WNF-7 | #245, #247, #248 | #251 | 🟡 | README ma uruchomienie; dokumentacja API analityki w #248 |
 | GH-1, GH-2 | #245 | #251 | 🟡 | tablica Project 13, etykiety WF/WNF |
 | GH-3, GH-4 | — | — | 🟡 | trzymane przez hooki i branch protection |
 | GH-5 | #249 | — | ✅ | na bazie: piotr, czarek, kacper (#256), bartek (#254, konto `Lares121`), michal (#257) |
 | GH-6, GH-7 | — | — | 🟡 | ciągłe |
 | ODD-1…ODD-5 | #249 | — | ⬜ | końcowy PR, bundle, Moodle |
-| DOC-1…DOC-7 | #248 | — | ⬜ | |
+| DOC-1…DOC-7 | #248 | — | 🟡 | README (#248): zmiany istniejącego kodu i nowe elementy (DOC-1, DOC-2), reguły obliczeń, brak estymacji, zmiany zakresu i brak historii (DOC-3, DOC-4), uruchomienie i testy (DOC-5); wynik pokrycia i wykluczenia (DOC-6, 80,71% instrukcji); lista zrealizowanych issue (DOC-7) przy oddaniu (#249) |
 
 Issue nie zamykają się automatycznie (`Closes #x` działa tylko przy merge do domyślnego brancha), więc po merge do `feature/I1S-7.7-g2` task zamykamy i ustawiamy `Done` ręcznie.
 

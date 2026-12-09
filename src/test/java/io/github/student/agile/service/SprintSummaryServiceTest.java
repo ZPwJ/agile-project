@@ -2,14 +2,15 @@ package io.github.student.agile.service;
 
 import io.github.student.agile.exception.definition.InvalidDateRangeException;
 import io.github.student.agile.exception.definition.ProjectNotFoundException;
+import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.SprintIssueEvent;
 import io.github.student.agile.resource.dto.SprintSummaryDTO;
 import io.github.student.agile.resource.mapper.SprintReportDTOMapper;
 import io.github.student.agile.resource.mapper.SprintSummaryDTOMapper;
-import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.repository.SprintIssueEventRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
+import io.github.student.agile.resource.service.ProjectAccessService;
 import io.github.student.agile.resource.service.SprintMetricsServiceImpl;
 import io.github.student.agile.resource.service.SprintSummaryServiceImpl;
 import org.junit.jupiter.api.DisplayName;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Set;
 
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithStatusAndEstimation;
+import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
 import static io.github.student.agile.builder.SprintBuilder.SPRINT_ENDED_AT;
 import static io.github.student.agile.builder.SprintBuilder.SPRINT_NAME;
 import static io.github.student.agile.builder.SprintBuilder.SPRINT_STARTED_AT;
@@ -57,7 +59,7 @@ class SprintSummaryServiceTest {
     private static final ZonedDateTime NO_DATE = null;
 
     @Mock
-    private ProjectRepository projectRepository;
+    private ProjectAccessService projectAccessService;
 
     @Mock
     private SprintRepository sprintRepository;
@@ -66,7 +68,7 @@ class SprintSummaryServiceTest {
 
     @Spy
     private SprintMetricsServiceImpl sprintMetricsService = new SprintMetricsServiceImpl(
-            mock(SprintRepository.class),
+            mock(ProjectAccessService.class),
             sprintIssueEventRepository,
             mock(SprintReportDTOMapper.class));
 
@@ -79,7 +81,7 @@ class SprintSummaryServiceTest {
     @Test
     @DisplayName("given project that does not exist, when getting sprints summary, then project not found exception is thrown")
     void shouldThrowProjectNotFoundExceptionWhenProjectDoesNotExist() {
-        given(projectRepository.existsById(PROJECT_ID)).willReturn(false);
+        given(projectAccessService.findAccessibleProject(PROJECT_ID)).willThrow(new ProjectNotFoundException());
 
         Throwable thrown = catchThrowable(() -> sprintSummaryService.getProjectSprintsSummary(PROJECT_ID));
 
@@ -164,7 +166,7 @@ class SprintSummaryServiceTest {
         Throwable thrown = catchThrowable(() -> sprintSummaryService.getProjectSprintsSummary(PROJECT_ID, RANGE_TO, RANGE_FROM));
 
         assertThat(thrown).isInstanceOf(InvalidDateRangeException.class);
-        then(projectRepository).shouldHaveNoInteractions();
+        then(projectAccessService).shouldHaveNoInteractions();
         then(sprintRepository).shouldHaveNoInteractions();
     }
 
@@ -193,7 +195,7 @@ class SprintSummaryServiceTest {
     @Test
     @DisplayName("given project that does not exist and valid date range, when getting sprints summary, then project not found exception is thrown")
     void shouldThrowProjectNotFoundExceptionWhenProjectDoesNotExistAndRangeIsValid() {
-        given(projectRepository.existsById(PROJECT_ID)).willReturn(false);
+        given(projectAccessService.findAccessibleProject(PROJECT_ID)).willThrow(new ProjectNotFoundException());
 
         Throwable thrown = catchThrowable(() -> sprintSummaryService.getProjectSprintsSummary(PROJECT_ID, RANGE_FROM, RANGE_TO));
 
@@ -229,7 +231,9 @@ class SprintSummaryServiceTest {
     }
 
     private void givenProjectSprintsInRange(ZonedDateTime from, ZonedDateTime to, Sprint... sprints) {
-        given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
+        Project project = createProjectEntity();
+        project.setId(PROJECT_ID);
+        given(projectAccessService.findAccessibleProject(PROJECT_ID)).willReturn(project);
         given(sprintRepository.findAllWithIssuesByProjectIdOverlapping(PROJECT_ID, from, to)).willReturn(List.of(sprints));
     }
 }

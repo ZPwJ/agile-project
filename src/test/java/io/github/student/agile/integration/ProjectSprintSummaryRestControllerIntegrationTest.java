@@ -13,6 +13,7 @@ import io.github.student.agile.resource.service.IssueService;
 import io.github.student.agile.resource.service.SprintService;
 import io.github.student.agile.resource.service.UserService;
 import jakarta.transaction.Transactional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +34,8 @@ import java.util.Set;
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithIssueStatus;
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
 import static io.github.student.agile.builder.SprintBuilder.createSprintEntity;
+import static io.github.student.agile.builder.UserBuilder.createCurrentLoggedInUser;
+import static io.github.student.agile.builder.UserBuilder.prepareAnotherUserMock;
 import static io.github.student.agile.builder.SprintBuilder.createSprintEntityWithPeriod;
 import static io.github.student.agile.config.TestConfiguration.FIXED_NOW;
 import static java.time.ZoneOffset.UTC;
@@ -46,6 +49,7 @@ import static java.lang.Boolean.FALSE;
 import static java.lang.Boolean.TRUE;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -77,6 +81,11 @@ class ProjectSprintSummaryRestControllerIntegrationTest {
 
     @Autowired
     private SprintRepository sprintRepository;
+
+    @BeforeEach
+    void setUp() {
+        when(userService.getCurrentLoggedUser()).thenReturn(createCurrentLoggedInUser());
+    }
 
     @Autowired
     private IssueRepository issueRepository;
@@ -166,6 +175,19 @@ class ProjectSprintSummaryRestControllerIntegrationTest {
 
         response.andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status", is(404)))
+                .andExpect(jsonPath("$.detail", is(PROJECT_DOES_NOT_EXISTS)));
+    }
+
+    @Test
+    @DisplayName("given user outside project, when requesting sprints summary, then 404 without sprints is returned")
+    void shouldReturnNotFoundWhenUserIsNotProjectMember() throws Exception {
+        Project project = projectRepository.save(createProjectEntity());
+        saveActiveSprint(project, EARLIER_START);
+        when(userService.getCurrentLoggedUser()).thenReturn(prepareAnotherUserMock());
+
+        var response = mvc.perform(get(PROJECT_SPRINTS_SUMMARY_URL, project.getId()));
+
+        response.andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail", is(PROJECT_DOES_NOT_EXISTS)));
     }
 
@@ -325,6 +347,7 @@ class ProjectSprintSummaryRestControllerIntegrationTest {
     private Issue issueInSprint(Sprint sprint, Integer statusID) {
         Issue issue = createIssueEntityWithIssueStatus(issueStatusRepository.findById(statusID).orElseThrow());
         issue.setSprint(sprint);
+        issue.setProjectID(sprint.getProject().getId());
         return issue;
     }
 }

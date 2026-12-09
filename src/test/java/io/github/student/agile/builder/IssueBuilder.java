@@ -3,6 +3,7 @@ package io.github.student.agile.builder;
 import io.github.student.agile.resource.domain.Comment;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.IssueStatus;
+import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
 import io.github.student.agile.resource.domain.dictionary.IssueStatusEnum;
 import io.github.student.agile.resource.dto.request.IssueMRO;
@@ -83,8 +84,15 @@ public class IssueBuilder {
         return Issue.builder()
                 .name(DEFAULT_ISSUE_NAME)
                 .description(DEFAULT_ISSUE_DESCRIPTION)
+                .projectID(sprint.getProject().getId())
                 .sprint(sprint)
                 .build();
+    }
+
+    public static Issue createIssueEntityInProject(Project project) {
+        Issue issue = createIssueEntity();
+        issue.setProjectID(project.getId());
+        return issue;
     }
 
     public static Issue createIssueEntityWithAssignee(String uuid) {

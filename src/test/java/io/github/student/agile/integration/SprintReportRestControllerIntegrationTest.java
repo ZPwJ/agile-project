@@ -14,6 +14,7 @@ import io.github.student.agile.resource.service.IssueService;
 import io.github.student.agile.resource.service.SprintService;
 import io.github.student.agile.resource.service.UserService;
 import jakarta.transaction.Transactional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +36,8 @@ import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity
 import static io.github.student.agile.builder.SprintBuilder.createFinishedSprintEntity;
 import static io.github.student.agile.builder.SprintBuilder.createSprintEntity;
 import static io.github.student.agile.builder.SprintIssueEventBuilder.createSprintIssueEvent;
+import static io.github.student.agile.builder.UserBuilder.createCurrentLoggedInUser;
+import static io.github.student.agile.builder.UserBuilder.prepareAnotherUserMock;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_TESTS;
@@ -44,6 +47,7 @@ import static io.github.student.agile.resource.domain.dictionary.SprintIssueEven
 import static java.lang.Boolean.FALSE;
 import static java.lang.Boolean.TRUE;
 import static org.hamcrest.Matchers.is;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -88,6 +92,11 @@ class SprintReportRestControllerIntegrationTest {
 
     @Autowired
     private IssueService issueService;
+
+    @BeforeEach
+    void setUp() {
+        when(userService.getCurrentLoggedUser()).thenReturn(createCurrentLoggedInUser());
+    }
 
     @Test
     @DisplayName("given sprint with done and unfinished issues, when requesting sprint report, then report with velocity is returned")
@@ -135,6 +144,19 @@ class SprintReportRestControllerIntegrationTest {
     }
 
     @Test
+    @DisplayName("given issue already done added to active sprint, when sprint is finished and report requested, then the issue counts as completed")
+    void shouldCountIssueAsCompletedWhenItWasDoneBeforeEnteringActiveSprint() throws Exception {
+        Sprint sprint = givenSprintFinishedAfterAddingDoneIssue();
+
+        var response = mvc.perform(get(SPRINT_REPORT_URL, sprint.getId()));
+
+        response.andExpect(status().isOk())
+                .andExpect(jsonPath("$.completedIssues", is(1)))
+                .andExpect(jsonPath("$.uncompletedIssues", is(1)))
+                .andExpect(jsonPath("$.velocity", is(13)));
+    }
+
+    @Test
     @DisplayName("given no sprint with given id, when requesting sprint report, then 404 with readable error is returned")
     void shouldReturnNotFoundWithErrorMessageWhenSprintDoesNotExist() throws Exception {
 
@@ -143,6 +165,19 @@ class SprintReportRestControllerIntegrationTest {
         response.andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status", is(404)))
                 .andExpect(jsonPath("$.detail", is(SPRINT_DOES_NOT_EXISTS)));
+    }
+
+    @Test
+    @DisplayName("given user outside sprint project, when requesting sprint report, then 404 without sprint data is returned")
+    void shouldReturnNotFoundWhenUserIsNotMemberOfSprintProject() throws Exception {
+        Sprint sprint = givenSprintWithDoneAndUnfinishedIssue();
+        when(userService.getCurrentLoggedUser()).thenReturn(prepareAnotherUserMock());
+
+        var response = mvc.perform(get(SPRINT_REPORT_URL, sprint.getId()));
+
+        response.andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail", is(SPRINT_DOES_NOT_EXISTS)))
+                .andExpect(jsonPath("$.sprintId").doesNotExist());
     }
 
     private Sprint givenSprintWithDoneAndUnfinishedIssue() {
@@ -167,6 +202,19 @@ class SprintReportRestControllerIntegrationTest {
         return sprint;
     }
 
+    private Sprint givenSprintFinishedAfterAddingDoneIssue() {
+        Project project = projectRepository.save(createProjectEntity());
+        Sprint sprint = sprintRepository.save(createSprintEntity(project, FALSE));
+        sprint.setSprintIssues(new HashSet<>(Set.of(issueRepository.save(issueInSprint(sprint, TO_DO.getStatusID())))));
+        sprintService.startSprint(sprint.getId());
+        Issue doneIssue = createIssueEntityWithIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
+        doneIssue.setProjectID(project.getId());
+        issueRepository.save(doneIssue);
+        sprintService.addIssueToSprint(doneIssue.getId(), sprint.getId());
+        sprintService.stopSprint(project.getId());
+        return sprint;
+    }
+
     private Sprint givenFinishedSprintWithTwoIssuesInScopeAtStart() {
         Project project = projectRepository.save(createProjectEntity());
         Sprint sprint = sprintRepository.save(createFinishedSprintEntity(project));
@@ -180,6 +228,7 @@ class SprintReportRestControllerIntegrationTest {
     private Issue issueInSprint(Sprint sprint, Integer statusID) {
         Issue issue = createIssueEntityWithIssueStatus(issueStatusRepository.findById(statusID).orElseThrow());
         issue.setSprint(sprint);
+        issue.setProjectID(sprint.getProject().getId());
         return issue;
     }
 }

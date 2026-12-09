@@ -49,7 +49,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.print;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import io.github.student.agile.exception.handler.GlobalExceptionHandler;
+import org.springframework.context.annotation.Import;
 
+@Import(GlobalExceptionHandler.class)
 @Transactional
 @EnableJpaAuditing
 @AutoConfigureMockMvc
@@ -184,6 +187,31 @@ public class ProjectRestControllerIntegrationTest {
                 .andExpect(status().isOk());
 
         assertThat(project.getUserIDs()).hasSize(2).containsOnly(currentLoggedInUserUUID, anotherUser.getUuid());
+    }
+
+    @Test
+    @WithMockUser(username = "plain_user", roles = "dev")
+    public void getProjectDetails_whenProjectDoesNotExist_returns404WithUnifiedErrorBody() throws Exception {
+
+        mvc.perform(get(PROJECT_CONTROLLER_BASE_URL.concat("/999999"))
+                .contentType(MediaType.APPLICATION_JSON))
+                .andDo(print())
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status", is(404)))
+                .andExpect(jsonPath("$.code", is("RESOURCE_NOT_FOUND")))
+                .andExpect(jsonPath("$.message", is("Project with given ID does not exists")))
+                .andExpect(jsonPath("$.path", is(PROJECT_CONTROLLER_BASE_URL.concat("/999999"))))
+                .andExpect(jsonPath("$.trace").doesNotExist());
+    }
+
+    @Test
+    @WithMockUser(username = "plain_user", roles = "dev")
+    public void getProjectDetails_whenIdIsNotNumber_returns400() throws Exception {
+
+        mvc.perform(get(PROJECT_CONTROLLER_BASE_URL.concat("/abc"))
+                .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code", is("INVALID_REQUEST")));
     }
 
     private ProjectDTO createDefaultProjectCreationBody() {

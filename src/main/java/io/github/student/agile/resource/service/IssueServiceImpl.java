@@ -1,6 +1,9 @@
 package io.github.student.agile.resource.service;
 
+import io.github.student.agile.exception.definition.BusinessRuleViolationException;
+import io.github.student.agile.exception.definition.InvalidRequestException;
 import io.github.student.agile.exception.definition.NullIdentifierException;
+import io.github.student.agile.exception.definition.ResourceNotFoundException;
 import io.github.student.agile.resource.domain.Backlog;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.IssuePriority;
@@ -32,10 +35,11 @@ import java.util.stream.Collectors;
 
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_EMPTY;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_NOT_ACTIVE;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_DESCRIPTION_REQUIRED;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_NAME_REQUIRED;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_PRIORITY_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_TYPE_DOES_NOT_EXISTS;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.NULL_IDENTIFIER;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_ID_EMPTY;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
@@ -70,9 +74,9 @@ public class IssueServiceImpl implements IssueService{
     public IssueDTO createIssue(IssueMRO issueDTO) {
 
         Project project = projectRepository.findById(issueDTO.getProjectID())
-                .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS));
         IssueStatus status = issueStatusRepository.findById(TO_DO.getStatusID())
-                .orElseThrow(() -> new RuntimeException(STATUS_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(STATUS_DOES_NOT_EXISTS));
 
         Optional<Integer> issueType = ofNullable(issueDTO.getIssueTypeID());
         Optional<Integer> issuePriority = ofNullable(issueDTO.getIssuePriorityID());
@@ -81,12 +85,12 @@ public class IssueServiceImpl implements IssueService{
 
         if (issueType.isPresent()) {
             type = issueTypeRepository.findById(issueDTO.getIssueTypeID())
-                    .orElseThrow(() -> new RuntimeException(ISSUE_TYPE_DOES_NOT_EXISTS));
+                    .orElseThrow(() -> new ResourceNotFoundException(ISSUE_TYPE_DOES_NOT_EXISTS));
         }
 
         if (issuePriority.isPresent()) {
             priority = issuePriorityRepository.findById(issueDTO.getIssuePriorityID())
-                    .orElseThrow(() -> new RuntimeException(ISSUE_PRIORITY_DOES_NOT_EXISTS));
+                    .orElseThrow(() -> new ResourceNotFoundException(ISSUE_PRIORITY_DOES_NOT_EXISTS));
         }
 
         Issue issue = Issue.builder()
@@ -113,33 +117,34 @@ public class IssueServiceImpl implements IssueService{
     public IssueDTO updateIssue(IssueMRO issueDTO) {
 
         Issue updated = issueRepository.findById(
-                ofNullable(issueDTO.getIssueID()).orElseThrow(
-                        () -> new IllegalArgumentException(NULL_IDENTIFIER))
+                        ofNullable(issueDTO.getIssueID()).orElseThrow(NullIdentifierException::new)
                 )
-                .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(ISSUE_DOES_NOT_EXISTS));
 
         Optional<Integer> issuePriority = ofNullable(issueDTO.getIssuePriorityID());
         IssuePriority priority = null;
 
         if (issuePriority.isPresent()) {
             priority = issuePriorityRepository.findById(issueDTO.getIssuePriorityID())
-                    .orElseThrow(() -> new RuntimeException(ISSUE_PRIORITY_DOES_NOT_EXISTS));
+                    .orElseThrow(() -> new ResourceNotFoundException(ISSUE_PRIORITY_DOES_NOT_EXISTS));
         }
 
         Integer previousEstimation = updated.getEstimation();
-        
-        updated.setName(ofNullable(issueDTO.getName()).orElseThrow());
-        updated.setDescription(ofNullable(issueDTO.getDescription()).orElseThrow());
+
+        updated.setName(ofNullable(issueDTO.getName())
+                .orElseThrow(() -> new InvalidRequestException(ISSUE_NAME_REQUIRED)));
+        updated.setDescription(ofNullable(issueDTO.getDescription())
+                .orElseThrow(() -> new InvalidRequestException(ISSUE_DESCRIPTION_REQUIRED)));
         updated.setEstimation(issueDTO.getEstimation());
         updated.setIssuePriority(isNull(priority) ? null : priority);
         issueRepository.save(updated);
 
         sprintEventRecorder.recordEstimationChanged(
-        updated.getSprint(),
-        updated,
-        previousEstimation,
-        updated.getEstimation()
-);
+                updated.getSprint(),
+                updated,
+                previousEstimation,
+                updated.getEstimation()
+        );
 
         return issueDTOMapper.map(updated);
     }
@@ -148,15 +153,15 @@ public class IssueServiceImpl implements IssueService{
     public void deleteIssue(Integer issueID) {
 
         Issue issue = issueRepository.findById(issueID)
-                .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(ISSUE_DOES_NOT_EXISTS));
 
         Integer projectID = issue.getProjectID();
         if (isNull(projectID)) {
-            throw new RuntimeException(PROJECT_ID_EMPTY);
+            throw new InvalidRequestException(PROJECT_ID_EMPTY);
         }
 
         Project project = projectRepository.findById(projectID)
-                .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS));
 
 
         Backlog backlog = project.getBacklog();
@@ -173,7 +178,7 @@ public class IssueServiceImpl implements IssueService{
     public IssueDTO getIssueDetails(Integer issueID) {
 
         Issue issue = issueRepository.findById(issueID)
-                .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(ISSUE_DOES_NOT_EXISTS));
         return issueDTOMapper.map(issue);
     }
 
@@ -181,7 +186,7 @@ public class IssueServiceImpl implements IssueService{
     public List<IssueGeneralDTO> getIssuesGeneral(Integer projectID) {
 
         Project project = projectRepository.findById(projectID)
-                .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS));
         return project.getBacklog()
                 .getIssues()
                 .stream()
@@ -192,7 +197,7 @@ public class IssueServiceImpl implements IssueService{
     @Override
     public List<IssueGeneralDTO> getProductBacklog(Integer projectID) {
         Project project = projectRepository.findById(projectID)
-                .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS));
         return project.getBacklog()
                 .getIssues()
                 .stream()
@@ -206,7 +211,7 @@ public class IssueServiceImpl implements IssueService{
     public List<IssueGeneralDTO> getBacklogHistory(Integer projectID) {
 
         Project project = projectRepository.findById(projectID)
-                .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS));
 
         if (isNull(project.getBacklog()) || isNull(project.getBacklog().getIssues())) {
             return List.of();
@@ -235,7 +240,7 @@ public class IssueServiceImpl implements IssueService{
     public List<IssueGeneralDTO> getGeneralIssuesInfoBySprintID(Integer sprintID) {
 
         Sprint sprint = sprintRepository.findById(ofNullable(sprintID).orElseThrow(NullIdentifierException::new))
-                .orElseThrow(() -> new IllegalArgumentException(SPRINT_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(SPRINT_DOES_NOT_EXISTS));
 
         return issueRepository.findAllBySprint(sprint)
                 .stream()
@@ -247,7 +252,7 @@ public class IssueServiceImpl implements IssueService{
     public void assignCurrentUserToIssue(Integer issueID) {
 
         Issue updated = issueRepository.findById(issueID)
-                .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(ISSUE_DOES_NOT_EXISTS));
         updated.setAssigneeID(userService.getCurrentLoggedUser().getUuid());
         issueRepository.save(updated);
     }
@@ -256,7 +261,7 @@ public class IssueServiceImpl implements IssueService{
     public void deleteUserToIssueAssignment(Integer issueID) {
 
         Issue updated = issueRepository.findById(issueID)
-                .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(ISSUE_DOES_NOT_EXISTS));
         updated.setAssigneeID(null);
         issueRepository.save(updated);
     }
@@ -266,23 +271,23 @@ public class IssueServiceImpl implements IssueService{
 
         Issue updated = issueRepository
                 .findById(ofNullable(issueID).orElseThrow(NullIdentifierException::new))
-                .orElseThrow(() -> new IllegalArgumentException(ISSUE_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(ISSUE_DOES_NOT_EXISTS));
 
         Optional<Sprint> issueSprint = ofNullable(updated.getSprint());
         if (issueSprint.isEmpty()) {
-            throw new RuntimeException(IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_EMPTY);
+            throw new BusinessRuleViolationException(IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_EMPTY);
         }
 
         if (!Boolean.TRUE.equals(issueSprint.get().getActive())) {
-            throw new RuntimeException(IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_NOT_ACTIVE);
+            throw new BusinessRuleViolationException(IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_NOT_ACTIVE);
         }
 
         IssueStatus currentStatus = updated.getIssueStatus();
         IssueStatus newStatus = issueStatusRepository.findById(ofNullable(statusID).orElseThrow(NullIdentifierException::new))
-                .orElseThrow(() -> new IllegalArgumentException(STATUS_DOES_NOT_EXISTS));
+                .orElseThrow(() -> new ResourceNotFoundException(STATUS_DOES_NOT_EXISTS));
 
         if (!isStatusChangeFlowCorrect(currentStatus, newStatus)) {
-            throw new RuntimeException(STATUS_FLOW_ORDER_VIOLATION);
+            throw new BusinessRuleViolationException(STATUS_FLOW_ORDER_VIOLATION);
         }
 
         updated.setIssueStatus(newStatus);

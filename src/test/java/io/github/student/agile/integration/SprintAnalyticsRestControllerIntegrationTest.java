@@ -238,6 +238,7 @@ class SprintAnalyticsRestControllerIntegrationTest {
                 .andExpect(content().contentType("text/csv;charset=UTF-8"))
                 .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=\"project-" + project.getId() + "-sprint-comparison.csv\""))
-                .andExpect(content().string(containsString("sprintId,sprintName,startDate")));
+                .andExpect(content().string(containsString("sprintId,sprintName,projectId,startDate")))
+                .andExpect(content().string(containsString("," + project.getId() + ",")));
     }
 }

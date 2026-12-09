@@ -603,6 +603,17 @@ class SprintAnalyticsServiceTest {
         s2Done.setEstimation(4);
         issueRepository.save(s2Done);
 
+        // a sprint of another project in the same date range must not leak into the result
+        Sprint foreign = createSprintEntity(newProject(), Boolean.FALSE);
+        foreign.setName("Foreign");
+        foreign.setStartDate(base.plusDays(1));
+        foreign.setEndDate(base.plusDays(6));
+        foreign = sprintRepository.save(foreign);
+        Issue foreignDone = createIssueEntityWithSprint(foreign);
+        foreignDone.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
+        foreignDone.setEstimation(100);
+        issueRepository.save(foreignDone);
+
         SprintComparisonDTO comparison = sprintAnalyticsService.compareProjectSprints(project.getId(), null, null);
 
         assertEquals(project.getId(), comparison.getProjectId());
@@ -736,8 +747,41 @@ class SprintAnalyticsServiceTest {
         String[] lines = csv.split("\n");
 
         assertEquals(2, lines.length);
-        assertTrue(lines[0].startsWith("sprintId,sprintName,startDate,endDate,closedAt,active,isDone,"));
-        assertTrue(lines[1].contains("Sprint CSV"));
+        assertTrue(lines[0].startsWith("sprintId,sprintName,projectId,startDate,endDate,closedAt,active,isDone,"));
+        assertTrue(lines[1].startsWith(s.getId() + ",Sprint CSV," + project.getId() + ","), lines[1]);
         assertTrue(lines[1].endsWith(",1,1,0,7,0,100.00"));
+    }
+
+    @Test
+    void exportProjectSprintsComparisonCsv_emptyProject_returnsHeaderOnly() {
+        String csv = sprintAnalyticsService.exportProjectSprintsComparisonCsv(newProject().getId(), null, null);
+
+        assertEquals("sprintId,sprintName,projectId,startDate,endDate,closedAt,active,isDone,"
+                + "initialIssueCount,doneCount,notDoneCount,velocity,remainingEstimation,completionRate\n", csv);
+    }
+
+    @Test
+    void exportProjectSprintsComparisonCsv_respectsDateFilter() {
+        Project project = newProject();
+        ZonedDateTime base = ZonedDateTime.of(2026, 5, 1, 10, 0, 0, 0, ZonedDateTime.now().getZone());
+
+        Sprint inRange = createSprintEntity(project, Boolean.FALSE);
+        inRange.setName("In range");
+        inRange.setStartDate(base);
+        inRange.setEndDate(base.plusDays(5));
+        sprintRepository.save(inRange);
+
+        Sprint outOfRange = createSprintEntity(project, Boolean.FALSE);
+        outOfRange.setName("Out of range");
+        outOfRange.setStartDate(base.plusDays(20));
+        outOfRange.setEndDate(base.plusDays(25));
+        sprintRepository.save(outOfRange);
+
+        String csv = sprintAnalyticsService.exportProjectSprintsComparisonCsv(
+                project.getId(), LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 10));
+        String[] lines = csv.split("\n");
+
+        assertEquals(2, lines.length);
+        assertTrue(lines[1].contains("In range"), lines[1]);
     }
 }

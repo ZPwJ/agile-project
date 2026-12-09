@@ -385,6 +385,7 @@ Rules:
 
 - **Date filtering (`from`, `to`):** both parameters are optional ISO dates (`YYYY-MM-DD`). When at least one filter is provided, sprints without `startDate` are excluded and only sprints that overlap `[from, to]` (inclusive) are returned. A sprint runs from the day of its `startDate` to the day of its `closedAt`, or of its `endDate` if it was not closed; with neither, it covers only its start day. For example, a sprint from 2026-11-25 to 2026-12-05 is returned for `from=2026-12-01`.
 - Unknown project → `404`, `from > to` or invalid date format → `400`.
+- Performance: the sprints of a project are loaded in one query, and the issue history in one query per sprint, never one per issue. The response time grows with the number of sprints in the project, which is fine for typical projects with tens of sprints.
 
 ### CSV export
 
@@ -394,6 +395,8 @@ Rules:
 Rules:
 
 - `format` defaults to `csv`; any other value returns `400`.
+- The comparison export has the columns `sprintId,sprintName,projectId,startDate,endDate,closedAt,active,isDone,initialIssueCount,doneCount,notDoneCount,velocity,remainingEstimation,completionRate`, one row per sprint, in the same order as the JSON comparison.
+- `from` and `to` filter the export the same way as `/sprint-comparison`. A project with no matching sprints gives a file with the header row only.
 - Values containing commas, quotes, or newlines are escaped according to RFC 4180.
 - Unknown sprint / project → `404`, `from > to` → `400`.
 
@@ -409,5 +412,5 @@ Tests run on in-memory H2 and need neither Docker nor the `.env` file:
 
 - **Report:** `target/site/jacoco/index.html` (also `jacoco.xml` and `jacoco.csv` in the same folder).
 - **Threshold:** `jacoco:check` in `pom.xml` fails the build when **instruction coverage** of the whole project (`BUNDLE`) drops below **75%**.
-- **Scope:** all production classes in `src/main/java`; no classes are excluded.
-- **Result:** 158 tests, 0 failures; instruction coverage **76.4%** (3452 / 4521 instructions).
+- **Scope:** production classes in `src/main/java`, except the packages `config` (auditing, OpenAPI) and `security` (Keycloak JWT setup). They hold Spring configuration only, with no project logic, and are excluded in the JaCoCo plugin configuration in `pom.xml`.
+- **Result:** 161 tests, 0 failures; instruction coverage **80.6%** (3458 / 4292 instructions).

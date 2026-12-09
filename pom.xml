@@ -116,6 +116,13 @@
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
                 <version>0.8.15</version>
+                <configuration>
+                    <!-- Spring configuration only (auditing, OpenAPI, Keycloak/JWT security), no project logic -->
+                    <excludes>
+                        <exclude>io/github/student/agile/config/**</exclude>
+                        <exclude>io/github/student/agile/security/**</exclude>
+                    </excludes>
+                </configuration>
                 <executions>
                     <execution>
                         <goals>

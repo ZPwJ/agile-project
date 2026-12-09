@@ -58,9 +58,9 @@ Errors use the common format (`error`, `message`, `status`).
 ## Data sources
 - `Issue.completedAt` is set in `IssueServiceImpl.changeIssueStatus(...)` when an issue moves to `DONE`. It is copied to `SprintIssueSnapshot.completedAt` in `stopSprint()`.
 - `SprintScopeEvent` records changes of the sprint scope:
-    - `START` for every sprint issue in `startSprint()`,
-    - `ADDED` in `addIssueToSprint()` when the sprint is active,
-    - `REMOVED` in `deleteIssueFromSprint()` when the sprint is active and the issue belongs to it.
+  - `START` for every sprint issue in `startSprint()`,
+  - `ADDED` in `addIssueToSprint()` when the sprint is active,
+  - `REMOVED` in `deleteIssueFromSprint()` when the sprint is active and the issue belongs to it.
 
   Each event stores the issue estimation at the moment of the event (`null` is stored as `0`).
 - Time is taken from the `Clock` bean (`ClockConfiguration`, UTC).
@@ -83,8 +83,8 @@ Existing rows are not changed: `completed_at` stays `null` for issues completed 
 - The first point (`START`) is the start of the sprint: the earliest `START` scope event, or `startDate` of the sprint if there are no scope events.
 - Next come `END_OF_DAY` points at every midnight (UTC) between the start and the end. A point at midnight shows the state at the end of the previous day.
 - The last point is the end of the sprint:
-    - finished sprint: `endDate`, type `END_OF_DAY`,
-    - sprint in progress: the current time, type `CURRENT`.
+  - finished sprint: `endDate`, type `END_OF_DAY`,
+  - sprint in progress: the current time, type `CURRENT`.
 - If the end would be before the start, the series has one point (`START`).
 - The time axis is the same as in the burnup chart, so both charts can be drawn together.
 
@@ -111,8 +111,8 @@ Existing rows are not changed: `completed_at` stays `null` for issues completed 
 ## Sprints without scope history
 - Sprints started before scope events were introduced have no `SprintScopeEvent` records.
 - For such sprints only two points are returned and `historyComplete` is `false`:
-    - `START`: the sum of the estimations of all sprint issues,
-    - the last point: the sum of the estimations of uncompleted sprint issues.
+  - `START`: the sum of the estimations of all sprint issues,
+  - the last point: the sum of the estimations of uncompleted sprint issues.
 - The sprint issues are the current issue assignments (sprint in progress) or the snapshots (finished sprint). Issues added or removed during the sprint cannot be recognized, so the `START` value is an approximation of the initial scope. `historyComplete = false` tells the client about it.
 - Intermediate points are not invented.
 

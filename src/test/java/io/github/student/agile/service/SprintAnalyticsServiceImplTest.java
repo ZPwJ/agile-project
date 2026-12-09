@@ -33,6 +33,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -74,6 +77,8 @@ class SprintAnalyticsServiceImplTest {
                 .id(1)
                 .name("Sprint bez daty")
                 .startDate(null)
+                .active(false)
+                .isDone(false)
                 .build();
 
         Issue issue = Issue.builder().estimation(5).build();
@@ -88,6 +93,36 @@ class SprintAnalyticsServiceImplTest {
         assertEquals("STORY_POINTS", result.unit());
         assertEquals(5, result.initialScope());
         assertTrue(result.points().isEmpty());
+        verifyNoInteractions(sprintHistoryService);
+    }
+
+    @Test
+    void shouldReturnEmptyPointsWhenSprintHasDatesButIsNotStarted() {
+        ZoneId zone = ZoneId.systemDefault();
+        LocalDate futureStart = LocalDate.now(zone).plusDays(5);
+        LocalDate futureEnd = futureStart.plusDays(4);
+
+        Sprint sprint = Sprint.builder()
+                .id(4)
+                .name("Niezaczety sprint z datami")
+                .startDate(futureStart.atTime(8, 15).atZone(zone))
+                .endDate(futureEnd.atTime(16, 0).atZone(zone))
+                .active(false)
+                .isDone(false)
+                .build();
+
+        Issue plannedIssue = Issue.builder().estimation(4).build();
+
+        when(sprintRepository.findById(4)).thenReturn(Optional.of(sprint));
+        when(issueRepository.findAllBySprint(sprint)).thenReturn(List.of(plannedIssue));
+
+        BurndownChartDTO burndown = sprintAnalyticsService.getBurndownChart(4);
+        BurnupChartDTO burnup = sprintAnalyticsService.getBurnupChart(4);
+
+        assertEquals(4, burndown.initialScope());
+        assertTrue(burndown.points().isEmpty());
+        assertTrue(burnup.points().isEmpty());
+        verifyNoInteractions(sprintHistoryService);
     }
 
     @Test
@@ -97,6 +132,8 @@ class SprintAnalyticsServiceImplTest {
                 .id(2)
                 .name("Pusty sprint")
                 .startDate(start.atStartOfDay(ZoneId.systemDefault()))
+                .active(true)
+                .isDone(false)
                 .build();
 
         when(sprintRepository.findById(2)).thenReturn(Optional.of(sprint));
@@ -111,6 +148,40 @@ class SprintAnalyticsServiceImplTest {
     }
 
     @Test
+    void shouldCapActiveSprintAtTodayWhenPlannedEndDateIsInFuture() {
+        ZoneId zone = ZoneId.systemDefault();
+        LocalDate today = LocalDate.now(zone);
+        LocalDate start = today.minusDays(2);
+        LocalDate futureEnd = today.plusDays(2);
+
+        Sprint sprint = Sprint.builder()
+                .id(30)
+                .name("Aktywny sprint")
+                .startDate(start.atTime(8, 15).atZone(zone))
+                .endDate(futureEnd.atTime(16, 0).atZone(zone))
+                .active(true)
+                .isDone(false)
+                .build();
+
+        IssueStatus inProgressStatus = new IssueStatus(2, IssueStatusEnum.IN_PROGRESS);
+        Issue openIssue = Issue.builder()
+                .estimation(6)
+                .issueStatus(inProgressStatus)
+                .build();
+
+        when(sprintRepository.findById(30)).thenReturn(Optional.of(sprint));
+        when(sprintHistoryService.getIssuesForSprint(eq(30), any(ZonedDateTime.class)))
+                .thenReturn(List.of(historyEntry(openIssue)));
+
+        BurndownChartDTO result = sprintAnalyticsService.getBurndownChart(30);
+
+        assertEquals(6, result.initialScope());
+        assertEquals(3, result.points().size());
+        assertEquals(start, result.points().get(0).date());
+        assertEquals(today, result.points().get(2).date());
+    }
+
+    @Test
     void shouldCalculateBurndownChronologicallyAndRespectSprintEndDate() {
         ZoneId zone = ZoneId.systemDefault();
         LocalDate day1 = LocalDate.of(2026, 11, 10);
@@ -120,8 +191,10 @@ class SprintAnalyticsServiceImplTest {
         Sprint sprint = Sprint.builder()
                 .id(3)
                 .name("Sprint 3")
-                .startDate(day1.atStartOfDay(zone))
-                .endDate(day3.atStartOfDay(zone))
+                .startDate(day1.atTime(8, 0).atZone(zone))
+                .endDate(day3.atTime(16, 0).atZone(zone))
+                .active(false)
+                .isDone(true)
                 .build();
 
         IssueStatus doneStatus = new IssueStatus(5, IssueStatusEnum.DONE);
@@ -184,6 +257,57 @@ class SprintAnalyticsServiceImplTest {
     }
 
     @Test
+    void shouldQueryJustBeforeCloseOnFinalDayOfCompletedSprint() {
+        ZoneId zone = ZoneId.systemDefault();
+        LocalDate day1 = LocalDate.of(2026, 11, 26);
+        LocalDate day2 = LocalDate.of(2026, 11, 27);
+        ZonedDateTime sprintEnd = day2.atTime(16, 0).atZone(zone);
+        ZonedDateTime justBeforeClose = sprintEnd.minusSeconds(1);
+
+        Sprint sprint = Sprint.builder()
+                .id(22)
+                .name("Zakonczony sprint z niedokonczonym zadaniem")
+                .startDate(day1.atTime(8, 15).atZone(zone))
+                .endDate(sprintEnd)
+                .active(false)
+                .isDone(true)
+                .build();
+
+        IssueStatus doneStatus = new IssueStatus(5, IssueStatusEnum.DONE);
+        IssueStatus inProgressStatus = new IssueStatus(2, IssueStatusEnum.IN_PROGRESS);
+
+        Issue completedIssue = Issue.builder()
+                .estimation(3)
+                .issueStatus(doneStatus)
+                .doneDate(day1.atTime(12, 0).atZone(zone))
+                .build();
+
+        Issue unfinishedIssue = Issue.builder()
+                .estimation(1)
+                .issueStatus(inProgressStatus)
+                .build();
+
+        List<SprintBacklogHistory> issuesInSprint = List.of(
+                historyEntry(completedIssue),
+                historyEntry(unfinishedIssue)
+        );
+
+        when(sprintRepository.findById(22)).thenReturn(Optional.of(sprint));
+        when(sprintHistoryService.getIssuesForSprint(22, day1.atTime(LocalTime.MAX).atZone(zone)))
+                .thenReturn(issuesInSprint);
+        when(sprintHistoryService.getIssuesForSprint(22, justBeforeClose))
+                .thenReturn(issuesInSprint);
+
+        BurndownChartDTO burndown = sprintAnalyticsService.getBurndownChart(22);
+        BurnupChartDTO burnup = sprintAnalyticsService.getBurnupChart(22);
+
+        assertEquals(1, burndown.points().get(1).remainingWork());
+        assertEquals(3, burnup.points().get(1).completed());
+        assertEquals(4, burnup.points().get(1).totalScope());
+        verify(sprintHistoryService, times(2)).getIssuesForSprint(22, justBeforeClose);
+    }
+
+    @Test
     void shouldThrowNotFoundWhenSprintDoesNotExistForBurnup() {
         when(sprintRepository.findById(999)).thenReturn(Optional.empty());
 
@@ -201,6 +325,8 @@ class SprintAnalyticsServiceImplTest {
                 .id(10)
                 .name("Sprint bez daty")
                 .startDate(null)
+                .active(false)
+                .isDone(false)
                 .build();
 
         when(sprintRepository.findById(10)).thenReturn(Optional.of(sprint));
@@ -211,6 +337,7 @@ class SprintAnalyticsServiceImplTest {
         assertEquals("Sprint bez daty", result.sprintName());
         assertEquals("STORY_POINTS", result.unit());
         assertTrue(result.points().isEmpty());
+        verifyNoInteractions(sprintHistoryService);
     }
 
     @Test
@@ -219,12 +346,15 @@ class SprintAnalyticsServiceImplTest {
         LocalDate day1 = LocalDate.of(2026, 11, 1);
         LocalDate day2 = LocalDate.of(2026, 11, 2);
         LocalDate day3 = LocalDate.of(2026, 11, 3);
+        ZonedDateTime sprintEnd = day3.atTime(16, 0).atZone(zone);
 
         Sprint sprint = Sprint.builder()
                 .id(11)
                 .name("Sprint Burnup")
-                .startDate(day1.atStartOfDay(zone))
-                .endDate(day3.atStartOfDay(zone))
+                .startDate(day1.atTime(8, 0).atZone(zone))
+                .endDate(sprintEnd)
+                .active(false)
+                .isDone(true)
                 .build();
 
         IssueStatus doneStatus = new IssueStatus(5, IssueStatusEnum.DONE);
@@ -252,7 +382,7 @@ class SprintAnalyticsServiceImplTest {
                 .thenReturn(List.of(historyEntry(doneDay1), historyEntry(inProgress)));
         when(sprintHistoryService.getIssuesForSprint(11, day2.atTime(LocalTime.MAX).atZone(zone)))
                 .thenReturn(List.of(historyEntry(doneDay1), historyEntry(inProgress), historyEntry(addedOnDay2)));
-        when(sprintHistoryService.getIssuesForSprint(11, day3.atTime(LocalTime.MAX).atZone(zone)))
+        when(sprintHistoryService.getIssuesForSprint(11, sprintEnd.minusSeconds(1)))
                 .thenReturn(List.of(historyEntry(doneDay1), historyEntry(inProgress), historyEntry(addedOnDay2)));
 
         BurnupChartDTO result = sprintAnalyticsService.getBurnupChart(11);

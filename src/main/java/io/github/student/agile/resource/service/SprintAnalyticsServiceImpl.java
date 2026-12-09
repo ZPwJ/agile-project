@@ -43,7 +43,7 @@ public class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
         Sprint sprint = sprintRepository.findById(sprintId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, SPRINT_DOES_NOT_EXISTS));
 
-        if (sprint.getStartDate() == null) {
+        if (isNotStarted(sprint)) {
             int initialScope = issueRepository.findAllBySprint(sprint).stream()
                     .mapToInt(this::safeEstimation)
                     .sum();
@@ -58,13 +58,13 @@ public class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
 
         ZoneId zone = sprint.getStartDate().getZone();
         LocalDate startDate = sprint.getStartDate().toLocalDate();
-        LocalDate endDate = resolveEndDate(sprint, startDate);
+        LocalDate endDate = resolveEndDate(sprint, startDate, zone);
 
         List<BurndownPointDTO> points = new ArrayList<>();
         int initialScope = 0;
 
         for (LocalDate day = startDate; !day.isAfter(endDate); day = day.plusDays(1)) {
-            List<Issue> issuesOnDay = getIssuesOnDay(sprint.getId(), day, zone);
+            List<Issue> issuesOnDay = getIssuesOnDay(sprint, day, zone);
             int scopeOnDay = sumEstimation(issuesOnDay);
             int completedOnDay = sumCompletedOnOrBefore(issuesOnDay, day);
 
@@ -90,7 +90,7 @@ public class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
         Sprint sprint = sprintRepository.findById(sprintId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, SPRINT_DOES_NOT_EXISTS));
 
-        if (sprint.getStartDate() == null) {
+        if (isNotStarted(sprint)) {
             return new BurnupChartDTO(
                     sprint.getId(),
                     sprint.getName(),
@@ -101,12 +101,12 @@ public class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
 
         ZoneId zone = sprint.getStartDate().getZone();
         LocalDate startDate = sprint.getStartDate().toLocalDate();
-        LocalDate endDate = resolveEndDate(sprint, startDate);
+        LocalDate endDate = resolveEndDate(sprint, startDate, zone);
 
         List<BurnupPointDTO> points = new ArrayList<>();
 
         for (LocalDate day = startDate; !day.isAfter(endDate); day = day.plusDays(1)) {
-            List<Issue> issuesOnDay = getIssuesOnDay(sprint.getId(), day, zone);
+            List<Issue> issuesOnDay = getIssuesOnDay(sprint, day, zone);
             int totalScope = sumEstimation(issuesOnDay);
             int completed = sumCompletedOnOrBefore(issuesOnDay, day);
             points.add(new BurnupPointDTO(day, completed, totalScope));
@@ -120,12 +120,37 @@ public class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
         );
     }
 
-    private List<Issue> getIssuesOnDay(Integer sprintId, LocalDate day, ZoneId zone) {
-        ZonedDateTime endOfDay = day.atTime(LocalTime.MAX).atZone(zone);
-        return sprintHistoryService.getIssuesForSprint(sprintId, endOfDay).stream()
+    private boolean isNotStarted(Sprint sprint) {
+        return sprint.getStartDate() == null || (!isSprintActive(sprint) && !isSprintDone(sprint));
+    }
+
+    private boolean isSprintActive(Sprint sprint) {
+        return Boolean.TRUE.equals(sprint.getActive());
+    }
+
+    private boolean isSprintDone(Sprint sprint) {
+        return Boolean.TRUE.equals(sprint.getIsDone());
+    }
+
+    private List<Issue> getIssuesOnDay(Sprint sprint, LocalDate day, ZoneId zone) {
+        ZonedDateTime pointInTime = resolvePointInTime(sprint, day, zone);
+        return sprintHistoryService.getIssuesForSprint(sprint.getId(), pointInTime).stream()
                 .map(SprintBacklogHistory::getIssue)
                 .filter(Objects::nonNull)
                 .toList();
+    }
+
+    private ZonedDateTime resolvePointInTime(Sprint sprint, LocalDate day, ZoneId zone) {
+        if (isSprintDone(sprint) && sprint.getEndDate() != null) {
+            ZonedDateTime sprintEnd = sprint.getEndDate().withZoneSameInstant(zone);
+            if (day.equals(sprintEnd.toLocalDate())) {
+                ZonedDateTime justBeforeClose = sprintEnd.minusSeconds(1);
+                return justBeforeClose.isBefore(sprint.getStartDate())
+                        ? sprint.getStartDate()
+                        : justBeforeClose;
+            }
+        }
+        return day.atTime(LocalTime.MAX).atZone(zone);
     }
 
     private int sumEstimation(List<Issue> issues) {
@@ -170,10 +195,22 @@ public class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
         return null;
     }
 
-    private LocalDate resolveEndDate(Sprint sprint, LocalDate startDate) {
-        LocalDate endDate = sprint.getEndDate() != null
-                ? sprint.getEndDate().toLocalDate()
-                : LocalDate.now();
-        return endDate.isBefore(startDate) ? startDate : endDate;
+    private LocalDate resolveEndDate(Sprint sprint, LocalDate startDate, ZoneId zone) {
+        LocalDate today = LocalDate.now(zone);
+
+        if (isSprintDone(sprint) && sprint.getEndDate() != null) {
+            LocalDate endDate = sprint.getEndDate().withZoneSameInstant(zone).toLocalDate();
+            return endDate.isBefore(startDate) ? startDate : endDate;
+        }
+
+        LocalDate effectiveEnd = today;
+        if (sprint.getEndDate() != null) {
+            LocalDate plannedEnd = sprint.getEndDate().withZoneSameInstant(zone).toLocalDate();
+            if (plannedEnd.isBefore(today)) {
+                effectiveEnd = plannedEnd;
+            }
+        }
+
+        return effectiveEnd.isBefore(startDate) ? startDate : effectiveEnd;
     }
 }

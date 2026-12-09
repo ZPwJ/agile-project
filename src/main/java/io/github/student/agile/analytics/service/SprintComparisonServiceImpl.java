@@ -14,15 +14,18 @@ import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Sprint comparison (WF-5).
- * Uses shared sprint metrics and stable sprint ordering.
+ * Sprint comparison (WF-5, WF-6).
+ * Uses shared sprint metrics, stable sprint ordering
+ * and optional date range filtering in UTC.
  */
 @Service
 @Transactional
@@ -33,6 +36,7 @@ public class SprintComparisonServiceImpl implements SprintComparisonService {
     private final SprintRepository sprintRepository;
     private final ProjectAccessGuard projectAccessGuard;
     private final SprintMetricsService sprintMetricsService;
+    private final Clock clock;
 
     @Override
     public SprintComparisonDTO compare(
@@ -45,6 +49,8 @@ public class SprintComparisonServiceImpl implements SprintComparisonService {
 
         List<Sprint> sprints =
                 sprintRepository.findAllByProjectIdOrdered(projectId);
+
+        sprints = filterByDateRange(sprints, from, to);
 
         Map<Integer, SprintMetrics> metricsBySprint =
                 sprintMetricsService.calculate(sprints);
@@ -61,6 +67,61 @@ public class SprintComparisonServiceImpl implements SprintComparisonService {
                 .to(to)
                 .sprints(items)
                 .build();
+    }
+
+    private List<Sprint> filterByDateRange(
+            List<Sprint> sprints, LocalDate from, LocalDate to) {
+
+        if (from == null && to == null) {
+            return sprints;
+        }
+
+        LocalDate today = LocalDate.now(
+                clock.withZone(ZoneOffset.UTC));
+
+        return sprints.stream()
+                .filter(sprint -> matchesDateRange(
+                        sprint, from, to, today))
+                .toList();
+    }
+
+    private boolean matchesDateRange(
+            Sprint sprint,
+            LocalDate from,
+            LocalDate to,
+            LocalDate today) {
+
+        SprintState state = SprintState.of(sprint);
+
+        if (state == SprintState.PLANNED) {
+            return false;
+        }
+
+        LocalDate startDate = toUtcDate(sprint.getStartDate());
+
+        LocalDate endDate = state == SprintState.ACTIVE
+                ? today
+                : toUtcDate(sprint.getEndDate());
+
+        if (to != null
+                && (startDate == null || startDate.isAfter(to))) {
+            return false;
+        }
+
+        if (from != null
+                && (endDate == null || endDate.isBefore(from))) {
+            return false;
+        }
+
+        return true;
+    }
+
+    private LocalDate toUtcDate(ZonedDateTime date) {
+
+        return date == null
+                ? null
+                : date.withZoneSameInstant(ZoneOffset.UTC)
+                .toLocalDate();
     }
 
     private SprintComparisonItemDTO toComparisonItem(

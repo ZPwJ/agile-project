@@ -638,6 +638,13 @@ class SprintAnalyticsServiceTest {
         early.setEndDate(base.plusDays(5));
         sprintRepository.save(early);
 
+        // starts before `from` but ends inside the range, so it overlaps and must be returned
+        Sprint straddling = createSprintEntity(project, Boolean.FALSE);
+        straddling.setName("Straddling");
+        straddling.setStartDate(base.plusDays(4));
+        straddling.setEndDate(base.plusDays(9));
+        sprintRepository.save(straddling);
+
         Sprint middle = createSprintEntity(project, Boolean.FALSE);
         middle.setName("Middle");
         middle.setStartDate(base.plusDays(10));
@@ -661,8 +668,9 @@ class SprintAnalyticsServiceTest {
                 LocalDate.of(2026, 5, 20)
         );
 
-        assertEquals(1, filtered.getSprintCount());
-        assertEquals("Middle", filtered.getSprints().get(0).getSprintName());
+        assertEquals(2, filtered.getSprintCount());
+        assertEquals("Straddling", filtered.getSprints().get(0).getSprintName());
+        assertEquals("Middle", filtered.getSprints().get(1).getSprintName());
     }
 
     @Test

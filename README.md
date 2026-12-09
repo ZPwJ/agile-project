@@ -383,7 +383,7 @@ Rules:
 
 Rules:
 
-- **Date filtering (`from`, `to`):** both parameters are optional ISO dates (`YYYY-MM-DD`). When at least one filter is provided, sprints without `startDate` are excluded and only sprints whose `startDate` falls within `[from, to]` (inclusive) are returned.
+- **Date filtering (`from`, `to`):** both parameters are optional ISO dates (`YYYY-MM-DD`). When at least one filter is provided, sprints without `startDate` are excluded and only sprints that overlap `[from, to]` (inclusive) are returned. A sprint runs from the day of its `startDate` to the day of its `closedAt`, or of its `endDate` if it was not closed; with neither, it covers only its start day. For example, a sprint from 2026-11-25 to 2026-12-05 is returned for `from=2026-12-01`.
 - Unknown project → `404`, `from > to` or invalid date format → `400`.
 
 ### CSV export

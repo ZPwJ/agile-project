@@ -658,27 +658,6 @@ public class SprintServiceTest {
     }
 
     @Test
-    public void deleteIssueFromSprint_recordsCompletionTimeOfRemovedIssueTest() {
-
-        //given
-        Sprint sprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.TRUE));
-        Issue issue = createIssueEntityWithSprint(sprint);
-        ZonedDateTime completedAt = ZonedDateTime.parse("2026-11-19T08:00:00Z");
-        issue.setCompletedAt(completedAt);
-        issueRepository.save(issue);
-        sprint.setSprintIssues(new HashSet<>(Sets.newSet(issue)));
-        sprintRepository.save(sprint);
-
-        //when
-        sprintService.deleteIssueFromSprint(sprint.getId(), issue.getId());
-        List<SprintScopeEvent> events = sprintScopeEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(sprint.getId());
-
-        //then
-        assertEquals(1, events.size());
-        assertEquals(completedAt.toInstant(), events.get(0).getCompletedAt().toInstant());
-    }
-
-    @Test
     public void deleteIssueFromSprint_doesNotRecordScopeEventWhenSprintIsNotActiveTest() {
 
         //given

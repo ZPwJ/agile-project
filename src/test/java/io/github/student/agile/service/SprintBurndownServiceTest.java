@@ -36,9 +36,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -387,7 +384,7 @@ class SprintBurndownServiceTest {
     }
 
     @Test
-    void returnsOnlyStartAndLastPointWhenSprintIssueHasNoScopeEntryEvent() {
+    void returnsOnlyStartAndLastPointWhenHistoryHasNoStartEvent() {
         SprintBurndownDTO result = burndown(
                 List.of(
                         issue(1, 5, true, time("2026-12-02T10:00:00Z")),
@@ -401,22 +398,6 @@ class SprintBurndownServiceTest {
                 Instant.parse("2026-12-03T12:00:00Z")
         ), instants(result));
         assertEquals(List.of(10, 5), remainingWork(result));
-    }
-
-    @Test
-    void takesCompletionTimeOfRemovedIssueFromScopeEvent() {
-        SprintScopeEvent removal = scopeEvent(2, REMOVED, 3, "2026-12-02T10:00:00Z");
-        removal.setCompletedAt(time("2026-12-01T15:00:00Z"));
-
-        SprintBurndownDTO result = burndown(
-                List.of(issue(1, 5, false, null)),
-                List.of(
-                        scopeEvent(1, START, 5, SPRINT_START),
-                        scopeEvent(2, START, 3, SPRINT_START),
-                        removal));
-
-        assertEquals(List.of(8, 5, 5, 5), remainingWork(result));
-        verify(issueRepository, never()).findAllById(any());
     }
 
     private SprintBurndownDTO burndown(List<SprintIssueData> issues, List<SprintScopeEvent> scopeEvents) {

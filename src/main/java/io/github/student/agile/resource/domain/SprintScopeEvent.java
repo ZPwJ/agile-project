@@ -46,17 +46,4 @@ public class SprintScopeEvent {
 
     @Column(nullable = false)
     private ZonedDateTime occurredAt;
-
-    private ZonedDateTime completedAt;
-
-    public static SprintScopeEvent of(Sprint sprint, Issue issue, SprintScopeEventType type, ZonedDateTime occurredAt) {
-        return SprintScopeEvent.builder()
-                .sprintId(sprint.getId())
-                .issueId(issue.getId())
-                .type(type)
-                .estimation(issue.getEstimation() == null ? 0 : issue.getEstimation())
-                .occurredAt(occurredAt)
-                .completedAt(issue.getCompletedAt())
-                .build();
-    }
 }

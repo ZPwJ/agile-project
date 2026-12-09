@@ -28,6 +28,13 @@ import static io.github.student.agile.resource.dto.BurndownPointType.CURRENT;
 import static io.github.student.agile.resource.dto.BurndownPointType.END_OF_DAY;
 import static java.lang.Boolean.TRUE;
 
+/**
+ * Burndown scope policy:
+ * - remaining work comes from SprintScopeEvent: START and ADDED put an issue into the scope, REMOVED takes it out, from the moment of the event;
+ * - estimations are frozen at event time, later estimation edits are not reconstructed;
+ * - the completion time of a removed issue comes from Issue.completedAt, so it is lost when the issue is deleted;
+ * - without a START event of this sprint (no or partial history) only the first and the last point are returned and historyComplete is false.
+ */
 @Service
 @Transactional
 @RequiredArgsConstructor
@@ -51,7 +58,7 @@ public class SprintBurndownServiceImpl implements SprintBurndownService {
         }
 
         boolean finished = TRUE.equals(sprint.getIsDone());
-        boolean historyComplete = !data.scopeEvents().isEmpty();
+        boolean historyComplete = hasStartEvent(data.scopeEvents());
         ZonedDateTime end = resolveEnd(sprint, finished, start);
         BurndownPointType lastPointType = finished ? END_OF_DAY : CURRENT;
 
@@ -73,6 +80,11 @@ public class SprintBurndownServiceImpl implements SprintBurndownService {
 
     private boolean isStarted(Sprint sprint) {
         return TRUE.equals(sprint.getActive()) || TRUE.equals(sprint.getIsDone());
+    }
+
+    private boolean hasStartEvent(List<SprintScopeEvent> events) {
+
+        return events.stream().anyMatch(event -> event.getType() == START);
     }
 
     private ZonedDateTime resolveStart(SprintAnalyticsData data) {

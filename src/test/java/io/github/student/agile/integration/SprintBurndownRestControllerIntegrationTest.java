@@ -235,7 +235,7 @@ class SprintBurndownRestControllerIntegrationTest {
     }
 
     @Test
-    void getSprintBurndownKeepsWorkOfCompletedIssueDeletedDuringSprint() throws Exception {
+    void getSprintBurndownCountsCompletedIssueDeletedDuringSprintUntilDeletion() throws Exception {
         Issue completed = saveBacklogIssue("Completed task", 5, DONE.getStatusID(), ZonedDateTime.parse("2026-12-02T10:00:00Z"));
         Issue uncompleted = saveBacklogIssue("Uncompleted task", 3, IN_PROGRESS.getStatusID(), null);
         saveScopeEvent(completed, START, 5, SPRINT_START);
@@ -247,7 +247,7 @@ class SprintBurndownRestControllerIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.historyComplete", is(true)))
-                .andExpect(jsonPath("$.points[*].remainingWork", contains(8, 8, 3, 3)));
+                .andExpect(jsonPath("$.points[*].remainingWork", contains(8, 8, 8, 3)));
     }
 
     @Test
@@ -267,7 +267,7 @@ class SprintBurndownRestControllerIntegrationTest {
     }
 
     @Test
-    void getSprintBurndownReturnsStartAndLastPointWhenSprintIssueHasNoScopeEntryEvent() throws Exception {
+    void getSprintBurndownReturnsStartAndLastPointWhenHistoryHasNoStartEvent() throws Exception {
         saveIssue("Task from before scope history", 5, IN_PROGRESS.getStatusID(), null);
         Issue added = saveIssue("Added task", 2, IN_PROGRESS.getStatusID(), null);
         saveScopeEvent(added, ADDED, 2, "2026-12-02T10:00:00Z");

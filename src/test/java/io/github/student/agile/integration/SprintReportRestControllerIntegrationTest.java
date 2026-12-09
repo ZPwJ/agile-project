@@ -228,6 +228,7 @@ class SprintReportRestControllerIntegrationTest {
     private Issue issueInSprint(Sprint sprint, Integer statusID) {
         Issue issue = createIssueEntityWithIssueStatus(issueStatusRepository.findById(statusID).orElseThrow());
         issue.setSprint(sprint);
+        issue.setProjectID(sprint.getProject().getId());
         return issue;
     }
 }

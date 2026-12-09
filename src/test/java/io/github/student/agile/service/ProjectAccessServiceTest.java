@@ -1,9 +1,12 @@
 package io.github.student.agile.service;
 
+import io.github.student.agile.exception.definition.IssueNotFoundException;
 import io.github.student.agile.exception.definition.ProjectNotFoundException;
 import io.github.student.agile.exception.definition.SprintNotFoundException;
+import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
 import io.github.student.agile.resource.service.ProjectAccessServiceImpl;
@@ -17,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Optional;
 
+import static io.github.student.agile.builder.IssueBuilder.createIssueEntity;
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
 import static io.github.student.agile.builder.SprintBuilder.createSprintEntity;
 import static io.github.student.agile.builder.UserBuilder.createCurrentLoggedInUser;
@@ -31,12 +35,16 @@ class ProjectAccessServiceTest {
 
     private static final Integer PROJECT_ID = 3;
     private static final Integer SPRINT_ID = 7;
+    private static final Integer ISSUE_ID = 11;
 
     @Mock
     private ProjectRepository projectRepository;
 
     @Mock
     private SprintRepository sprintRepository;
+
+    @Mock
+    private IssueRepository issueRepository;
 
     @Mock
     private UserService userService;
@@ -98,6 +106,61 @@ class ProjectAccessServiceTest {
         when(sprintRepository.findById(SPRINT_ID)).thenReturn(Optional.empty());
 
         assertThrows(SprintNotFoundException.class, () -> projectAccessService.findAccessibleSprint(SPRINT_ID));
+    }
+
+    @Test
+    @DisplayName("given member of issue project, when finding accessible issue, then issue is returned")
+    void shouldReturnIssueWhenUserIsMemberOfIssueProject() {
+        Issue issue = givenIssue();
+        givenProject();
+        when(userService.getCurrentLoggedUser()).thenReturn(createCurrentLoggedInUser());
+
+        Issue found = projectAccessService.findAccessibleIssue(ISSUE_ID);
+
+        assertEquals(issue, found);
+    }
+
+    @Test
+    @DisplayName("given user outside issue project, when finding accessible issue, then issue not found exception is thrown")
+    void shouldThrowIssueNotFoundExceptionWhenUserIsNotMemberOfIssueProject() {
+        givenIssue();
+        givenProject();
+        when(userService.getCurrentLoggedUser()).thenReturn(prepareAnotherUserMock());
+
+        assertThrows(IssueNotFoundException.class, () -> projectAccessService.findAccessibleIssue(ISSUE_ID));
+    }
+
+    @Test
+    @DisplayName("given issue of non-existent project, when finding accessible issue, then issue not found exception is thrown")
+    void shouldThrowIssueNotFoundExceptionWhenIssueProjectDoesNotExist() {
+        givenIssue();
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.empty());
+
+        assertThrows(IssueNotFoundException.class, () -> projectAccessService.findAccessibleIssue(ISSUE_ID));
+    }
+
+    @Test
+    @DisplayName("given issue without project, when finding accessible issue, then issue not found exception is thrown")
+    void shouldThrowIssueNotFoundExceptionWhenIssueHasNoProject() {
+        Issue issue = createIssueEntity();
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.of(issue));
+
+        assertThrows(IssueNotFoundException.class, () -> projectAccessService.findAccessibleIssue(ISSUE_ID));
+    }
+
+    @Test
+    @DisplayName("given no issue with given id, when finding accessible issue, then issue not found exception is thrown")
+    void shouldThrowIssueNotFoundExceptionWhenIssueDoesNotExist() {
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.empty());
+
+        assertThrows(IssueNotFoundException.class, () -> projectAccessService.findAccessibleIssue(ISSUE_ID));
+    }
+
+    private Issue givenIssue() {
+        Issue issue = createIssueEntity();
+        issue.setProjectID(PROJECT_ID);
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.of(issue));
+        return issue;
     }
 
     private Project givenProject() {

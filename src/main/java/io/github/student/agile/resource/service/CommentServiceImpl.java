@@ -17,7 +17,6 @@ import java.util.stream.Collectors;
 
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.COMMENT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.FORBIDDEN_COMMENT_ACCESS;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
 
 @Service
 @RequiredArgsConstructor
@@ -27,12 +26,12 @@ public class CommentServiceImpl implements CommentService {
     private final CommentDTOMapper commentDTOMapper;
     private final CommentRepository commentRepository;
     private final IssueRepository issueRepository;
+    private final ProjectAccessService projectAccessService;
 
     @Override
     public List<CommentDTO> getAllCommentsForIssueID(Integer issueID) {
 
-        Issue issue = issueRepository.findById(issueID)
-                .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
+        Issue issue = projectAccessService.findAccessibleIssue(issueID);
 
         return issue.getComments()
                 .stream()
@@ -44,8 +43,7 @@ public class CommentServiceImpl implements CommentService {
     public CommentDTO addCommentToIssue(CommentMRO comment) {
 
         UserDTO currentLoggedInUser = userService.getCurrentLoggedUser();
-        Issue commentedIssue = issueRepository.findById(comment.getIssueID())
-                .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
+        Issue commentedIssue = projectAccessService.findAccessibleIssue(comment.getIssueID());
 
         Comment createdComment = Comment.builder()
                 .body(comment.getBody())
@@ -66,6 +64,7 @@ public class CommentServiceImpl implements CommentService {
 
         Comment updatedComment = commentRepository.findById(comment.getCommentID())
                 .orElseThrow(() -> new RuntimeException(COMMENT_DOES_NOT_EXISTS));
+        findAccessibleIssueOf(updatedComment);
 
         if (updatedComment.getCreatedBy().equals(currentLoggedInUser.getUuid())) {
             updatedComment.setBody(comment.getBody());
@@ -84,10 +83,10 @@ public class CommentServiceImpl implements CommentService {
 
         Comment comment = commentRepository.findById(commentID)
                 .orElseThrow(() -> new RuntimeException(COMMENT_DOES_NOT_EXISTS));
+        Issue updatedIssue = findAccessibleIssueOf(comment);
 
         if (comment.getCreatedBy().equals(currentLoggedInUser.getUuid())) {
 
-            Issue updatedIssue = issueRepository.findByCommentsContaining(comment);
             Set<Comment> issueComments = updatedIssue.getComments();
             issueComments.remove(comment);
             issueRepository.save(updatedIssue);
@@ -96,5 +95,9 @@ public class CommentServiceImpl implements CommentService {
         } else {
             throw new RuntimeException(FORBIDDEN_COMMENT_ACCESS);
         }
+    }
+
+    private Issue findAccessibleIssueOf(Comment comment) {
+        return projectAccessService.findAccessibleIssue(issueRepository.findByCommentsContaining(comment).getId());
     }
 }

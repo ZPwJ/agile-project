@@ -31,11 +31,11 @@ public class ProjectServiceImpl implements ProjectService {
     private final ProjectDTOMapper projectDTOMapper;
     private final BacklogRepository backlogRepository;
     private final UserService userService;
+    private final ProjectAccessService projectAccessService;
 
     @Override
     public ProjectDetailsDTO getProjectDetails(Integer projectID) {
-        Project project = projectRepository.findById(projectID)
-                .orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
+        Project project = projectAccessService.findAccessibleProject(projectID);
         ProjectDetailsDTO detailsDTO = new ProjectDetailsDTO();
         detailsDTO.setProjectID(project.getId());
         detailsDTO.setName(project.getName());

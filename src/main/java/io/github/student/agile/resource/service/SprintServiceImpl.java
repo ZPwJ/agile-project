@@ -2,6 +2,7 @@ package io.github.student.agile.resource.service;
 
 import io.github.student.agile.exception.definition.FinishedSprintModificationException;
 import io.github.student.agile.exception.definition.IssueNotFoundException;
+import io.github.student.agile.exception.definition.IssueNotInSprintException;
 import io.github.student.agile.exception.definition.NullIdentifierException;
 import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.Project;
@@ -182,6 +183,7 @@ public class SprintServiceImpl implements SprintService {
         Issue issue = issueRepository.findById(issueID)
                 .map(existingIssue -> ensureInProjectOf(sprint, existingIssue))
                 .orElseThrow(IssueNotFoundException::new);
+        ensureBelongsTo(sprint, issue);
         sprintEventRecorder.recordRemoved(issue);
 
         Set<Issue> sprintIssues = sprint.getSprintIssues();
@@ -264,6 +266,16 @@ public class SprintServiceImpl implements SprintService {
     private static void ensureNotFinished(Sprint sprint) {
         if (sprint.isFinished()) {
             throw new FinishedSprintModificationException();
+        }
+    }
+
+    private static void ensureBelongsTo(Sprint sprint, Issue issue) {
+        boolean belongsToSprint = Optional.ofNullable(issue.getSprint())
+                .map(Sprint::getId)
+                .filter(sprint.getId()::equals)
+                .isPresent();
+        if (!belongsToSprint) {
+            throw new IssueNotInSprintException();
         }
     }
 

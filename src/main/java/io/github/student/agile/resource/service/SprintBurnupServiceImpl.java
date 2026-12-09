@@ -13,13 +13,15 @@ import java.time.Clock;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
  * Burnup scope policy:
- * - total scope comes from SprintScopeEvent: START and ADDED increase it, REMOVED decreases it, from the moment of the event;
+ * - total scope is the sum of estimations of issues currently in the scope: START and ADDED put an issue in the scope
+ *   with the estimation recorded in the event, REMOVED takes the issue out with exactly the estimation that was added;
  * - estimations are frozen at event time for both scope and completed work, later estimation edits are not reconstructed;
  * - an issue counts as completed no earlier than the moment it entered the scope;
  * - without a START event of this sprint (no or partial history) the scope is constant and scopeHistoryAvailable is false.
@@ -158,22 +160,26 @@ public class SprintBurnupServiceImpl implements SprintBurnupService {
     private int totalScopeAt(SprintAnalyticsData data, boolean scopeHistoryAvailable, ZonedDateTime moment) {
 
         if (!scopeHistoryAvailable) {
-            return data.issues().stream()
+            return Math.max(0, data.issues().stream()
                     .mapToInt(SprintIssueData::estimation)
-                    .sum();
+                    .sum());
         }
 
-        int scope = data.scopeEvents().stream()
+        Map<Integer, Integer> estimationsInScope = new HashMap<>();
+        data.scopeEvents().stream()
                 .filter(event -> !event.getOccurredAt().isAfter(moment))
-                .mapToInt(this::scopeChange)
+                .sorted(Comparator.comparing(SprintScopeEvent::getOccurredAt))
+                .forEach(event -> {
+                    if (event.getType() == SprintScopeEventType.REMOVED) {
+                        estimationsInScope.remove(event.getIssueId());
+                    } else {
+                        estimationsInScope.put(event.getIssueId(), event.getEstimation());
+                    }
+                });
+
+        int scope = estimationsInScope.values().stream()
+                .mapToInt(Integer::intValue)
                 .sum();
         return Math.max(0, scope);
-    }
-
-    private int scopeChange(SprintScopeEvent event) {
-
-        return event.getType() == SprintScopeEventType.REMOVED
-                ? -event.getEstimation()
-                : event.getEstimation();
     }
 }

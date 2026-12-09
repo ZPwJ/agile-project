@@ -251,14 +251,58 @@ class SprintBurnupServiceTest {
     }
 
     @Test
-    void neverReturnsNegativeScope() {
+    void removesFromScopeTheEstimationThatWasAddedWhenEstimationWasLoweredBeforeRemoval() {
+        SprintBurnupDTO result = burnup(
+                List.of(),
+                List.of(
+                        scopeEvent(SPRINT_ID, 1, START, 5, SPRINT_START),
+                        scopeEvent(SPRINT_ID, 1, REMOVED, 3, "2026-12-02T10:00:00Z")));
+
+        assertEquals(List.of(5, 5, 0, 0), totalScope(result));
+    }
+
+    @Test
+    void keepsOtherIssuesInScopeWhenEstimationWasRaisedBeforeRemoval() {
+        SprintBurnupDTO result = burnup(
+                List.of(issue(2, 3, false, null)),
+                List.of(
+                        scopeEvent(SPRINT_ID, 1, START, 5, SPRINT_START),
+                        scopeEvent(SPRINT_ID, 2, START, 3, SPRINT_START),
+                        scopeEvent(SPRINT_ID, 1, REMOVED, 8, "2026-12-02T10:00:00Z")));
+
+        assertEquals(List.of(8, 8, 3, 3), totalScope(result));
+    }
+
+    @Test
+    void countsReAddedIssueWithItsNewEstimation() {
+        SprintBurnupDTO result = burnup(
+                List.of(issue(1, 7, false, null)),
+                List.of(
+                        scopeEvent(SPRINT_ID, 1, START, 5, SPRINT_START),
+                        scopeEvent(SPRINT_ID, 1, REMOVED, 5, "2026-12-02T10:00:00Z"),
+                        scopeEvent(SPRINT_ID, 1, ADDED, 7, "2026-12-03T06:00:00Z")));
+
+        assertEquals(List.of(5, 5, 0, 7), totalScope(result));
+    }
+
+    @Test
+    void ignoresRemovedEventOfIssueThatNeverEnteredScope() {
         SprintBurnupDTO result = burnup(
                 List.of(issue(1, 5, false, null)),
                 List.of(
                         scopeEvent(SPRINT_ID, 1, START, 5, SPRINT_START),
                         scopeEvent(SPRINT_ID, 2, REMOVED, 10, "2026-12-02T10:00:00Z")));
 
-        assertEquals(List.of(5, 5, 0, 0), totalScope(result));
+        assertEquals(List.of(5, 5, 5, 5), totalScope(result));
+    }
+
+    @Test
+    void neverReturnsNegativeScopeForNegativeEstimation() {
+        SprintBurnupDTO result = burnup(
+                List.of(issue(1, -4, false, null)),
+                List.of(scopeEvent(SPRINT_ID, 1, START, -4, SPRINT_START)));
+
+        assertEquals(List.of(0, 0, 0, 0), totalScope(result));
     }
 
     @Test

@@ -17,6 +17,8 @@
 
     <properties>
         <java.version>21</java.version>
+        <!-- Ustaw -Djacoco.haltOnFailure=false, żeby obejrzeć raport bez przerywania builda poniżej progu. -->
+        <jacoco.haltOnFailure>true</jacoco.haltOnFailure>
     </properties>
 
     <dependencies>
@@ -112,6 +114,15 @@
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
                 <version>0.8.15</version>
+                <configuration>
+                    <!-- Zakres pomiaru (WNF-3): kod produkcyjny bez klasy startowej i czystej konfiguracji Springa.
+                         Metody generowane przez Lomboka są pomijane automatycznie (lombok.config). -->
+                    <excludes>
+                        <exclude>io/github/student/agile/AgileServerApplication.class</exclude>
+                        <exclude>io/github/student/agile/config/**</exclude>
+                        <exclude>io/github/student/agile/security/SecurityConfig.class</exclude>
+                    </excludes>
+                </configuration>
                 <executions>
                     <execution>
                         <goals>
@@ -124,6 +135,29 @@
                         <goals>
                             <goal>report</goal>
                         </goals>
+                    </execution>
+                    <execution>
+                        <!-- Próg WNF-3: min. 75% pokrycia instrukcji; `mvn verify` kończy się błędem poniżej progu. -->
+                        <id>check</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <haltOnFailure>${jacoco.haltOnFailure}</haltOnFailure>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>INSTRUCTION</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.75</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
                     </execution>
                 </executions>
             </plugin>

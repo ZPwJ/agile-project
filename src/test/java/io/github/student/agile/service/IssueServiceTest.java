@@ -10,8 +10,10 @@ import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.IssueStatus;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.resource.domain.SprintScopeEvent;
 import io.github.student.agile.resource.domain.dictionary.IssuePriorityID;
 import io.github.student.agile.resource.domain.dictionary.IssueStatusID;
+import io.github.student.agile.resource.domain.dictionary.SprintScopeEventType;
 import io.github.student.agile.resource.dto.CommentDTO;
 import io.github.student.agile.resource.dto.IssueDTO;
 import io.github.student.agile.resource.dto.IssueGeneralDTO;
@@ -22,6 +24,7 @@ import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.IssueStatusRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
+import io.github.student.agile.resource.repository.SprintScopeEventRepository;
 import io.github.student.agile.resource.service.IssueService;
 import io.github.student.agile.resource.service.UserService;
 import jakarta.transaction.Transactional;
@@ -31,7 +34,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
@@ -67,10 +77,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest(classes = TestConfiguration.class)
+@Import(IssueServiceTest.FixedClockConfiguration.class)
 @Transactional
 public class IssueServiceTest {
 
@@ -95,8 +107,23 @@ public class IssueServiceTest {
     @Autowired
     private CommentRepository commentRepository;
 
+    @Autowired
+    private SprintScopeEventRepository sprintScopeEventRepository;
+
     @MockBean
     private UserService userService;
+
+    private static final Instant FIXED_NOW = Instant.parse("2026-11-20T10:15:30Z");
+
+    @org.springframework.boot.test.context.TestConfiguration
+    static class FixedClockConfiguration {
+
+        @Bean
+        @Primary
+        Clock fixedClock() {
+            return Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
+        }
+    }
 
     private Project defaultScrumProject;
 
@@ -388,6 +415,46 @@ public class IssueServiceTest {
     }
 
     @Test
+    public void deleteIssue_recordsRemovedScopeEventWhenIssueIsInActiveSprintTest() {
+
+        //given
+        Sprint sprint = sprintRepository.save(SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.TRUE));
+        Issue issue = createIssueEntityWithSprint(sprint);
+        issue.setProjectID(defaultScrumProject.getId());
+        issue.setEstimation(5);
+        issueRepository.save(issue);
+
+        //when
+        issueService.deleteIssue(issue.getId());
+        List<SprintScopeEvent> events = sprintScopeEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(sprint.getId());
+
+        //then
+        assertEquals(1, events.size());
+        SprintScopeEvent event = events.get(0);
+        assertEquals(SprintScopeEventType.REMOVED, event.getType());
+        assertEquals(issue.getId(), event.getIssueId());
+        assertEquals(5, event.getEstimation());
+        assertEquals(FIXED_NOW, event.getOccurredAt().toInstant());
+        assertTrue(issueRepository.findById(issue.getId()).isEmpty());
+    }
+
+    @Test
+    public void deleteIssue_doesNotRecordScopeEventWhenSprintIsNotActiveTest() {
+
+        //given
+        Sprint sprint = sprintRepository.save(SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.FALSE));
+        Issue issue = createIssueEntityWithSprint(sprint);
+        issue.setProjectID(defaultScrumProject.getId());
+        issueRepository.save(issue);
+
+        //when
+        issueService.deleteIssue(issue.getId());
+
+        //then
+        assertTrue(sprintScopeEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(sprint.getId()).isEmpty());
+    }
+
+    @Test
     public void assignCurrentUserToIssue_happyPathTest() {
 
         //given
@@ -504,6 +571,49 @@ public class IssueServiceTest {
         //then
         assertNotNull(issueStateAfterStatusChange);
         assertEquals(inProgressStatusID, issueStateAfterStatusChange.getIssueStatus().getId());
+    }
+
+    @Test
+    public void changeIssueStatus_setsCompletedAtWhenIssueMovesToDoneTest() {
+
+        //given
+        Sprint sprint = SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.TRUE);
+        Issue issue = createIssueEntityWithSprint(sprint);
+        issue.setIssueStatus(issueStatusRepository.findById(IssueStatusID.IN_TESTS.getStatusID()).orElse(null));
+
+        sprintRepository.save(sprint);
+        issueRepository.save(issue);
+
+        Integer doneStatusID = IssueStatusID.DONE.getStatusID();
+
+        //when
+        issueService.changeIssueStatus(issue.getId(), doneStatusID);
+        Issue issueStateAfterStatusChange = issueRepository.findById(issue.getId()).orElse(null);
+
+        //then
+        assertNotNull(issueStateAfterStatusChange);
+        assertEquals(doneStatusID, issueStateAfterStatusChange.getIssueStatus().getId());
+        assertEquals(ZonedDateTime.ofInstant(FIXED_NOW, ZoneOffset.UTC), issueStateAfterStatusChange.getCompletedAt());
+    }
+
+    @Test
+    public void changeIssueStatus_doesNotSetCompletedAtWhenIssueMovesToOtherStatusTest() {
+
+        //given
+        Sprint sprint = SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.TRUE);
+        Issue issue = createIssueEntityWithSprint(sprint);
+        issue.setIssueStatus(issueStatusRepository.findById(IssueStatusID.TO_DO.getStatusID()).orElse(null));
+
+        sprintRepository.save(sprint);
+        issueRepository.save(issue);
+
+        //when
+        issueService.changeIssueStatus(issue.getId(), IssueStatusID.IN_PROGRESS.getStatusID());
+        Issue issueStateAfterStatusChange = issueRepository.findById(issue.getId()).orElse(null);
+
+        //then
+        assertNotNull(issueStateAfterStatusChange);
+        assertNull(issueStateAfterStatusChange.getCompletedAt());
     }
 
     @Test

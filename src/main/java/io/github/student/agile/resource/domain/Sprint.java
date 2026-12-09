@@ -39,6 +39,10 @@ public class Sprint extends Auditable implements Serializable {
 
     private ZonedDateTime startDate;
 
+    private ZonedDateTime endDate;
+
+    private ZonedDateTime finalSnapshotRecordedAt;
+
     @ManyToOne
     @JoinColumn(name = "ProjectID", nullable = false)
     private Project project;

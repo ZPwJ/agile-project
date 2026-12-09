@@ -1,5 +1,6 @@
 package io.github.student.agile.service;
 
+import io.github.student.agile.exception.definition.IssueSprintMismatchException;
 import io.github.student.agile.builder.SprintBuilder;
 import io.github.student.agile.config.TestConfiguration;
 import io.github.student.agile.resource.domain.Backlog;
@@ -7,12 +8,16 @@ import io.github.student.agile.resource.domain.Issue;
 import io.github.student.agile.resource.domain.IssueStatus;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.resource.domain.SprintScopeEvent;
+import io.github.student.agile.resource.domain.dictionary.SprintScopeEventType;
 import io.github.student.agile.resource.dto.SprintDTO;
 import io.github.student.agile.resource.repository.BacklogRepository;
 import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.IssueStatusRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
+import io.github.student.agile.resource.repository.SprintIssueSnapshotRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
+import io.github.student.agile.resource.repository.SprintScopeEventRepository;
 import io.github.student.agile.resource.service.SprintService;
 import io.github.student.agile.resource.service.UserService;
 import jakarta.transaction.Transactional;
@@ -25,7 +30,13 @@ import org.mockito.internal.util.collections.Sets;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -61,6 +72,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest(classes = TestConfiguration.class)
+@Import(SprintServiceTest.FixedClockConfiguration.class)
 @Transactional
 public class SprintServiceTest {
 
@@ -82,8 +94,26 @@ public class SprintServiceTest {
     @Autowired
     private IssueStatusRepository issueStatusRepository;
 
+    @Autowired
+    private SprintIssueSnapshotRepository sprintIssueSnapshotRepository;
+
+    @Autowired
+    private SprintScopeEventRepository sprintScopeEventRepository;
+
     @MockBean
     private UserService userService;
+
+    private static final Instant FIXED_NOW = Instant.parse("2026-11-20T10:15:30Z");
+
+    @org.springframework.boot.test.context.TestConfiguration
+    static class FixedClockConfiguration {
+
+        @Bean
+        @Primary
+        Clock fixedClock() {
+            return Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
+        }
+    }
 
     private Project defaultScrumProject;
 
@@ -204,11 +234,56 @@ public class SprintServiceTest {
     }
 
     @Test
+    void updateSprintRejectsUnknownProject() {
+        SprintDTO update = createSprint(Integer.MAX_VALUE);
+
+        RuntimeException exception = assertThrows(RuntimeException.class, () -> sprintService.updateSprint(update));
+
+        assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
+    }
+
+    @Test
+    void updateSprintRejectsUnknownSprint() {
+        SprintDTO update = createSprint(defaultScrumProject.getId());
+        update.setId(Integer.MAX_VALUE);
+
+        RuntimeException exception = assertThrows(RuntimeException.class, () -> sprintService.updateSprint(update));
+
+        assertEquals(SPRINT_DOES_NOT_EXISTS, exception.getMessage());
+    }
+
+    @Test
+    void updateSprintRejectsDuplicateNameAndPreservesExistingSprint() {
+        SprintDTO first = createSprint(defaultScrumProject.getId());
+        first.setName("First sprint");
+        SprintDTO existing = sprintService.createSprint(first);
+        SprintDTO second = createSprint(defaultScrumProject.getId());
+        second.setName("Second sprint");
+        sprintService.createSprint(second);
+
+        existing.setName(second.getName());
+        RuntimeException exception = assertThrows(RuntimeException.class, () -> sprintService.updateSprint(existing));
+
+        assertEquals(SPRINT_NAME_NOT_UNIQUE, exception.getMessage());
+        assertEquals("First sprint", sprintRepository.findById(existing.getId()).orElseThrow().getName());
+    }
+
+    @Test
+    void getAllNonActivatedSprintsRejectsUnknownProject() {
+        RuntimeException exception = assertThrows(RuntimeException.class,
+                () -> sprintService.getAllNonActivatedSprints(Integer.MAX_VALUE));
+
+        assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
+    }
+
+    @Test
     public void addIssueToSprint_happyPathTest() {
 
         //given
         Integer sprintID = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE)).getId();
-        Integer issueID = issueRepository.save(createIssueEntity()).getId();
+        Issue issue = createIssueEntity();
+        issue.setProjectID(defaultScrumProject.getId());
+        Integer issueID = issueRepository.save(issue).getId();
 
         //when
         sprintService.addIssueToSprint(issueID, sprintID);
@@ -344,6 +419,9 @@ public class SprintServiceTest {
         Sprint activeSprint = preparedSprintToStop.sprint();
         Issue inProgressIssue = preparedSprintToStop.otherIssue();
         Issue doneIssue = preparedSprintToStop.doneIssue();
+        ZonedDateTime doneIssueCompletedAt = ZonedDateTime.parse("2026-11-20T10:15:30Z");
+        doneIssue.setCompletedAt(doneIssueCompletedAt);
+        issueRepository.save(doneIssue);
 
         //when
         sprintService.stopSprint(defaultScrumProject.getId());
@@ -354,7 +432,20 @@ public class SprintServiceTest {
         assertEquals(DONE.getStatusID(), doneIssue.getIssueStatus().getId());
         assertNull(inProgressIssue.getSprint());
         assertNull(doneIssue.getSprint());
-        assertNull(sprintAfterStopOperation);
+        assertNotNull(sprintAfterStopOperation);
+        assertFalse(sprintAfterStopOperation.getActive());
+        assertTrue(sprintAfterStopOperation.getIsDone());
+        assertNotNull(sprintAfterStopOperation.getEndDate());
+
+        var snapshots = sprintIssueSnapshotRepository
+                .findAllBySprintIdOrderByIssueIdAsc(activeSprint.getId());
+        assertEquals(2, snapshots.size());
+        assertTrue(snapshots.stream().anyMatch(snapshot -> snapshot.getIssueId().equals(doneIssue.getId()) && snapshot.getCompleted()));
+        assertTrue(snapshots.stream().anyMatch(snapshot -> snapshot.getIssueId().equals(inProgressIssue.getId()) && !snapshot.getCompleted()));
+        assertTrue(snapshots.stream().anyMatch(snapshot -> snapshot.getIssueId().equals(doneIssue.getId())
+                && doneIssueCompletedAt.equals(snapshot.getCompletedAt())));
+        assertTrue(snapshots.stream().anyMatch(snapshot -> snapshot.getIssueId().equals(inProgressIssue.getId())
+                && snapshot.getCompletedAt() == null));
     }
 
     @Test
@@ -475,6 +566,127 @@ public class SprintServiceTest {
 
         //then
         assertEquals(ISSUE_DOES_NOT_EXISTS, exception.getMessage());
+    }
+
+    @Test
+    public void startSprint_recordsStartScopeEventForEachIssueTest() {
+
+        //given
+        Sprint sprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE));
+        Issue estimatedIssue = createIssueEntityWithSprint(sprint);
+        estimatedIssue.setEstimation(5);
+        Issue notEstimatedIssue = createIssueEntityWithSprint(sprint);
+        notEstimatedIssue.setEstimation(null);
+        issueRepository.save(estimatedIssue);
+        issueRepository.save(notEstimatedIssue);
+        sprint.setSprintIssues(new HashSet<>(List.of(estimatedIssue, notEstimatedIssue)));
+        sprintRepository.save(sprint);
+
+        //when
+        sprintService.startSprint(sprint.getId());
+        List<SprintScopeEvent> events = sprintScopeEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(sprint.getId());
+
+        //then
+        assertEquals(2, events.size());
+        assertTrue(events.stream().allMatch(event -> event.getType() == SprintScopeEventType.START));
+        assertTrue(events.stream().allMatch(event -> event.getOccurredAt().toInstant().equals(FIXED_NOW)));
+        assertTrue(events.stream().anyMatch(event -> event.getIssueId().equals(estimatedIssue.getId()) && event.getEstimation() == 5));
+        assertTrue(events.stream().anyMatch(event -> event.getIssueId().equals(notEstimatedIssue.getId()) && event.getEstimation() == 0));
+    }
+
+    @Test
+    public void addIssueToSprint_recordsAddedScopeEventWhenSprintIsActiveTest() {
+
+        //given
+        Integer sprintID = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.TRUE)).getId();
+        Issue issue = createIssueEntity();
+        issue.setEstimation(8);
+        issue.setProjectID(defaultScrumProject.getId());
+        Integer issueID = issueRepository.save(issue).getId();
+
+        //when
+        sprintService.addIssueToSprint(issueID, sprintID);
+        List<SprintScopeEvent> events = sprintScopeEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(sprintID);
+
+        //then
+        assertEquals(1, events.size());
+        SprintScopeEvent event = events.get(0);
+        assertEquals(SprintScopeEventType.ADDED, event.getType());
+        assertEquals(issueID, event.getIssueId());
+        assertEquals(8, event.getEstimation());
+        assertEquals(FIXED_NOW, event.getOccurredAt().toInstant());
+    }
+
+    @Test
+    public void addIssueToSprint_doesNotRecordScopeEventWhenSprintIsNotActiveTest() {
+
+        //given
+        Integer sprintID = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE)).getId();
+        Issue issue = createIssueEntity();
+        issue.setProjectID(defaultScrumProject.getId());
+        Integer issueID = issueRepository.save(issue).getId();
+
+        //when
+        sprintService.addIssueToSprint(issueID, sprintID);
+
+        //then
+        assertTrue(sprintScopeEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(sprintID).isEmpty());
+    }
+
+    @Test
+    public void deleteIssueFromSprint_recordsRemovedScopeEventWhenSprintIsActiveTest() {
+
+        //given
+        Sprint sprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.TRUE));
+        Issue issue = createIssueEntityWithSprint(sprint);
+        issue.setEstimation(3);
+        issueRepository.save(issue);
+        sprint.setSprintIssues(new HashSet<>(Sets.newSet(issue)));
+        sprintRepository.save(sprint);
+
+        //when
+        sprintService.deleteIssueFromSprint(sprint.getId(), issue.getId());
+        List<SprintScopeEvent> events = sprintScopeEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(sprint.getId());
+
+        //then
+        assertEquals(1, events.size());
+        SprintScopeEvent event = events.get(0);
+        assertEquals(SprintScopeEventType.REMOVED, event.getType());
+        assertEquals(issue.getId(), event.getIssueId());
+        assertEquals(3, event.getEstimation());
+        assertEquals(FIXED_NOW, event.getOccurredAt().toInstant());
+    }
+
+    @Test
+    public void deleteIssueFromSprint_doesNotRecordScopeEventWhenSprintIsNotActiveTest() {
+
+        //given
+        Sprint sprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE));
+        Issue issue = issueRepository.save(createIssueEntityWithSprint(sprint));
+        sprint.setSprintIssues(new HashSet<>(Sets.newSet(issue)));
+        sprintRepository.save(sprint);
+
+        //when
+        sprintService.deleteIssueFromSprint(sprint.getId(), issue.getId());
+
+        //then
+        assertTrue(sprintScopeEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(sprint.getId()).isEmpty());
+    }
+
+    @Test
+    public void deleteIssueFromSprint_rejectsUnassignedIssueTest() {
+
+        //given
+        Sprint sprint = createSprintEntity(defaultScrumProject, Boolean.TRUE);
+        sprint.setSprintIssues(new HashSet<>());
+        Integer sprintID = sprintRepository.save(sprint).getId();
+        Integer issueID = issueRepository.save(createIssueEntity()).getId();
+
+        //when
+        assertThrows(IssueSprintMismatchException.class, () -> sprintService.deleteIssueFromSprint(sprintID, issueID));
+
+        //then
+        assertTrue(sprintScopeEventRepository.findAllBySprintIdOrderByOccurredAtAscIdAsc(sprintID).isEmpty());
     }
 
     private SprintWithIssues prepareSprintWithIssuesToStop() {

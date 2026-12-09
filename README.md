@@ -1,4 +1,5 @@
 # agile Project
+# i1s-7_7-g1
 
 **A Scrum project management web application** for organizing product backlogs, planning sprints, tracking work on a Kanban board, and managing project collaboration with secure, role-based access control.
 
@@ -139,6 +140,21 @@ Once the services have started, the main endpoints are:
 | OpenAPI specification | [http://localhost:8081/api-docs](http://localhost:8081/api-docs) |
 
 The API may require authentication for protected endpoints.
+
+### Demo data for sprint analytics
+
+When the backend starts with Docker Compose, it runs `data-prod.sql` for the
+dictionaries and `data-demo.sql` for the sample data. The demo script creates
+`[Demo] Sprint analytics` once if it is missing. It leaves the existing project
+and its data intact on subsequent starts.
+
+Authenticate as the local demo administrator and call `GET /api/scrum-project`
+to find the demo `projectID`. Use that ID with
+`GET /api/analytics/projects/{projectId}/sprints/comparison` to find three sprint
+IDs. The two finished sprints have velocities of 5 and 10 story points. The active
+sprint has 3 completed story points, and its scope grows from 8 to 10 during the
+sprint. Use the sprint IDs with the summary, burndown and burnup endpoints.
+The comparison endpoint and its CSV export accept the same date filters.
 
 ### 4. Stop the application
 

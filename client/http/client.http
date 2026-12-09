@@ -7,3 +7,9 @@ grant_type=password
 &client_secret={{clientSecret}}
 &username={{username}}
 &password= {{password}}
+
+### Sprint analytics — export sprint comparison to CSV (WF-7)
+# Replace <access_token> with the token returned by the request above.
+GET http://localhost:8081/api/analytics/projects/1/sprints/comparison/export?from=2026-01-01&to=2026-12-31
+Authorization: Bearer <access_token>
+Accept: text/csv

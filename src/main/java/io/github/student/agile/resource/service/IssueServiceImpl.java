@@ -8,6 +8,7 @@ import io.github.student.agile.resource.domain.IssueStatus;
 import io.github.student.agile.resource.domain.IssueType;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.domain.Sprint;
+import io.github.student.agile.resource.domain.SprintScopeEvent;
 import io.github.student.agile.resource.dto.IssueDTO;
 import io.github.student.agile.resource.dto.IssueGeneralDTO;
 import io.github.student.agile.resource.dto.request.IssueMRO;
@@ -20,10 +21,13 @@ import io.github.student.agile.resource.repository.IssueStatusRepository;
 import io.github.student.agile.resource.repository.IssueTypeRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
+import io.github.student.agile.resource.repository.SprintScopeEventRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -45,6 +49,7 @@ import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.D
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_PROGRESS;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.IN_TESTS;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.TO_DO;
+import static io.github.student.agile.resource.domain.dictionary.SprintScopeEventType.REMOVED;
 import static java.util.Objects.isNull;
 import static java.util.Optional.ofNullable;
 
@@ -63,6 +68,8 @@ public class IssueServiceImpl implements IssueService{
     private final UserService userService;
     private final IssueDTOMapper issueDTOMapper;
     private final IssueGeneralDTOMapper issueGeneralDTOMapper;
+    private final SprintScopeEventRepository sprintScopeEventRepository;
+    private final Clock clock;
 
     @Override
     public IssueDTO createIssue(IssueMRO issueDTO) {
@@ -111,8 +118,8 @@ public class IssueServiceImpl implements IssueService{
     public IssueDTO updateIssue(IssueMRO issueDTO) {
 
         Issue updated = issueRepository.findById(
-                ofNullable(issueDTO.getIssueID()).orElseThrow(
-                        () -> new IllegalArgumentException(NULL_IDENTIFIER))
+                        ofNullable(issueDTO.getIssueID()).orElseThrow(
+                                () -> new IllegalArgumentException(NULL_IDENTIFIER))
                 )
                 .orElseThrow(() -> new RuntimeException(ISSUE_DOES_NOT_EXISTS));
 
@@ -153,6 +160,17 @@ public class IssueServiceImpl implements IssueService{
         backlogIssues.remove(issue);
         backlog.setIssues(backlogIssues);
         backlogRepository.save(backlog);
+
+        Sprint sprint = issue.getSprint();
+        if (sprint != null && Boolean.TRUE.equals(sprint.getActive())) {
+            sprintScopeEventRepository.save(SprintScopeEvent.builder()
+                    .sprintId(sprint.getId())
+                    .issueId(issue.getId())
+                    .type(REMOVED)
+                    .estimation(ofNullable(issue.getEstimation()).orElse(0))
+                    .occurredAt(ZonedDateTime.now(clock))
+                    .build());
+        }
         issueRepository.deleteById(issueID);
     }
 
@@ -266,6 +284,9 @@ public class IssueServiceImpl implements IssueService{
             throw new RuntimeException(STATUS_FLOW_ORDER_VIOLATION);
         }
         updated.setIssueStatus(newStatus);
+        if (DONE.getStatusID().equals(newStatus.getId())) {
+            updated.setCompletedAt(ZonedDateTime.now(clock));
+        }
         issueRepository.save(updated);
     }
 

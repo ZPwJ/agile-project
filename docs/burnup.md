@@ -60,21 +60,24 @@ Errors use the common format (`error`, `message`, `status`).
 - A completed issue without a completion date (old data) is counted only from the end of the sprint. A completion date is not invented.
 
 ### Total scope (`totalScope`)
-- Calculated from scope events (`SprintScopeEvent`): `START` and `ADDED` add the estimation, `REMOVED` subtracts it, from the moment of the event.
-- The result is never negative.
+- The scope is the sum of estimations of the issues that are in the sprint at `timestamp`, calculated from scope events (`SprintScopeEvent`) in chronological order.
+- `START` and `ADDED` put an issue in the scope with the estimation recorded in the event. `REMOVED` takes the issue out with exactly the estimation that was added, not with the estimation stored on the `REMOVED` event.
+- A `REMOVED` event of an issue that is not in the scope is ignored.
+- The result is never negative, and an empty sprint has scope 0.
 - If the sprint has no `START` scope event (no history, or only a partial one, e.g. `ADDED` after the sprint was started before history existed), `totalScope` is a constant equal to the sum of estimations of the sprint issues and `scopeHistoryAvailable` is `false`.
 
 ## Scope change policy
 1. An issue added to a sprint in progress increases the scope from the moment it was added.
-2. An issue removed from a sprint in progress decreases the scope from the moment it was removed. It is not counted as completed work.
+2. An issue removed from a sprint in progress decreases the scope from the moment it was removed, by the estimation it had added. Editing the estimation between adding and removing does not change this. A removed issue is not counted as completed work.
 3. The estimation used for scope and for completed work is the estimation recorded in the latest `START` or `ADDED` event of the issue. Later estimation changes are not reconstructed.
-4. An issue counts as completed no earlier than the moment it entered the scope (the latest `START` or `ADDED` event). A removed and re-added issue is treated as entering the scope at the re-add time.
+4. An issue counts as completed no earlier than the moment it entered the scope (the latest `START` or `ADDED` event). A removed and re-added issue is treated as entering the scope at the re-add time, with the estimation of the re-add.
 5. Scope events of other sprints are ignored.
 6. If the sprint has no `START` event, scope events are not used at all: the scope is constant and completion moments are not shifted by `ADDED` events.
 
 ## Limitations
 - The application does not store the history of estimation changes. An estimation edited after the issue entered the scope is ignored, so `completedWork` and `totalScope` always use the same value for an issue. Issues without a scope event use their current estimation.
 - Sprints started before scope events were introduced have no `START` event (`scopeHistoryAvailable = false`), even if later `ADDED` or `REMOVED` events exist. Their chart shows a flat scope line.
+- An issue deleted from the application while it was in an active sprint does not produce a `REMOVED` event, so its estimation stays in the scope. This is outside the burnup calculation.
 - Points are calculated at day boundaries in UTC.
 
 ## Implementation map

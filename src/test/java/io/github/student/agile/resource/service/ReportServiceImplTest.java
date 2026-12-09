@@ -33,6 +33,7 @@ class ReportServiceImplTest {
     private SprintRepository sprintRepository;
     private SprintHistoryRepository sprintHistoryRepository;
     private UserService userService;
+    private SprintHistoryService sprintHistoryService;
 
     private ReportServiceImpl reportService;
 
@@ -52,7 +53,8 @@ class ReportServiceImplTest {
                 projectRepository,
                 sprintRepository,
                 sprintHistoryRepository,
-                userService
+                userService,
+                sprintHistoryService
         );
 
         project = Project.builder()

@@ -1,4 +1,3 @@
-
 package io.github.student.agile.resource.dto;
 
 import lombok.AllArgsConstructor;

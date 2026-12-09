@@ -508,13 +508,14 @@ Modified existing code (DOC-1):
 |---|---|---|
 | `SprintServiceImpl.stopSprint` | The sprint is no longer deleted; it is marked as finished (`isDone = true`, `active = false`, `endedAt`) | Reports of finished sprints need the sprint to exist |
 | `SprintServiceImpl.startSprint` | Sets `startedAt` and records `SCOPE_AT_START` events | Actual start date and initial scope of the sprint |
-| `SprintServiceImpl` (update, delete, add / remove issue, start) | A finished sprint is read-only (`FinishedSprintModificationException`, `FINISHED_SPRINT_IS_READ_ONLY`) | A finished sprint's history must not change |
+| `SprintServiceImpl` (update, delete, add / remove issue, start) | A finished sprint is read-only (`FinishedSprintModificationException`, `FINISHED_SPRINT_IS_READ_ONLY`); the API answers `409 Conflict` | A finished sprint's history must not change |
 | `SprintServiceImpl.addIssueToSprint`, `deleteIssueFromSprint` | Record `ADDED` / `REMOVED` events | Scope changes during a sprint |
+| `SprintServiceImpl.deleteIssueFromSprint` | Rejects an issue that does not belong to the given sprint (`IssueNotInSprintException`, `ISSUE_NOT_IN_SPRINT`); the API answers `409 Conflict` | Removing an issue through another sprint's id detached it from its real sprint |
 | `IssueServiceImpl` | Records `COMPLETED` when an issue of an active sprint reaches `DONE` and `REMOVED` when such an issue is deleted | Completed work over time |
 | `Sprint`, `SprintDTO` | Fields `startedAt`, `endedAt`; `Sprint.isFinished()` | Actual start and end of a sprint |
 | `Issue` | `isDone()`, `storyPoints()` (missing estimation = 0) | One definition of a completed issue and of story points |
 | `SprintRepository` | Query of a project's sprints with issues by `fetch join`, with the optional date range | Sprints summary without N+1 |
-| `ExceptionMessages` | `FINISHED_SPRINT_IS_READ_ONLY`, `CSV_ROW_SIZE_MISMATCH`, `INVALID_DATE_RANGE` | Messages of new exceptions |
+| `ExceptionMessages` | `FINISHED_SPRINT_IS_READ_ONLY`, `CSV_ROW_SIZE_MISMATCH`, `INVALID_DATE_RANGE`, `ISSUE_NOT_IN_SPRINT` | Messages of new exceptions |
 | `application.yml` | Flyway enabled, Hibernate `ddl-auto: validate` instead of `update`, SQL init scripts removed | Schema managed by migrations |
 
 New elements (DOC-2):
@@ -526,7 +527,7 @@ New elements (DOC-2):
 | Model | `SprintIssueEvent`, `SprintIssueEventType`, `SprintMetrics`, `SprintChart`, `SprintChartPoint`, `ChartUnit` |
 | DTOs and mappers | `SprintReportDTO`, `BurndownChartDTO`, `BurndownPointDTO`, `BurnupChartDTO`, `BurnupPointDTO`, `SprintSummaryDTO`; `SprintReportDTOMapper`, `SprintChartDTOMapper`, `SprintSummaryDTOMapper` |
 | Repositories | `SprintIssueEventRepository` |
-| Errors | `ApiExceptionHandler` (`ProblemDetail`), `SprintNotFoundException`, `ProjectNotFoundException`, `InvalidDateRangeException`, `FinishedSprintModificationException` |
+| Errors | `ApiExceptionHandler` (`ProblemDetail`), `SprintNotFoundException`, `ProjectNotFoundException`, `InvalidDateRangeException`, `FinishedSprintModificationException`, `IssueNotInSprintException` |
 | Configuration | `ClockConfiguration` (`Clock` bean, testable time) |
 | Migrations | `V1__baseline.sql`, `V2__sprint_actual_start_and_end.sql`, `V3__sprint_issue_event.sql` (see [Database Migrations](#database-migrations)) |
 

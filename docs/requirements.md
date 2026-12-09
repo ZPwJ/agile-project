@@ -228,47 +228,47 @@ Do opisania w PR lub dokumentacji:
 
 ## Macierz pokrycia
 
-Stan na 2026-12-08. Kolumna „Task” = issue w `ZPwJ/agile-project`.
+Stan na 2026-12-09 (oddanie, #249). Kolumna „Task” = issue w `ZPwJ/agile-project`.
 
 | ID | Task | PR | Status | Uwagi |
 |---|---|---|---|---|
-| WF-1 | #229, #230, #231, #235, #338 | #232, #233, #234, #313, #340 | 🟡 | raport zmergowany (WF-1.1–1.8, 404); zakończony sprint liczony z event logu (#313); zadanie wchodzące do sprintu jako DONE w #340 (review) |
-| WF-2 | #230, #231, #248 | #233, #234 | 🟡 | obliczenie zmergowane i przetestowane (WF-2.A5); opis WF-2.A4, WF-2.A6 w #248 |
-| WF-3 | #225, #239 | #237, #257 | 🟡 | log zdarzeń zmergowany; endpoint w #257 (approved, konflikty z bazą) |
-| WF-4 | #225, #239 | #237, #257 | 🟡 | jak WF-3 |
-| WF-5 | #241, #336 | #256, #339 | 🟡 | zestawienie zmergowane (#256); zakończone sprinty z event logu jedną kwerendą w #339 (review) |
-| WF-6 | #242 | — | ⬜ | |
+| WF-1 | #229, #230, #231, #235, #338 | #232, #233, #234, #313, #340 | ✅ | `GET /api/sprints/{id}/report` (WF-1.1–1.8, `initialIssues`, 404); zakończony sprint liczony z event logu (#313); zadanie wchodzące do sprintu jako DONE liczone jako ukończone (#340) |
+| WF-2 | #230, #231, #248 | #233, #234, #367 | ✅ | obliczenie przetestowane (WF-2.A5); status końcowy `DONE` (WF-2.A4) i źródło estymacji: aktualne dla aktywnego sprintu, z event logu dla zakończonego (WF-2.A6) opisane w README (#367) |
+| WF-3 | #225, #239 | #237, #257 | ✅ | `GET /api/sprints/{id}/burndown`; reguły, zmiany zakresu i brak historii (`historyAvailable: false`) opisane w README |
+| WF-4 | #225, #239 | #237, #257 | ✅ | `GET /api/sprints/{id}/burnup`; zmiany zakresu z event logu, opisane w README |
+| WF-5 | #241, #336 | #256, #339 | ✅ | `GET /api/projects/{id}/sprints/summary`; stabilne sortowanie; zakończone sprinty z event logu jedną kwerendą (#339) |
+| WF-6 | #242 | #342 | ✅ | `from`/`to` w zestawieniu, reguła nachodzenia na przedział, `from` > `to` → 400 |
 | WF-7 | #243, #244 | #254, #344 | ✅ | `CsvWriter` z escapowaniem i ochroną przed formula injection (#254); `GET /api/projects/{id}/sprints/summary.csv` z filtrami `from`/`to`, `text/csv` i nazwą pliku (#344) |
 | WNF-1 | #218, #223, #225 | #224, #226, #237 | ✅ | Flyway V1–V3; każda kolejna zmiana modelu = nowa migracja |
-| WNF-2 | #229 | #232 | 🟡 | pilnowane w review (`code-review`) |
-| WNF-3 | #246 | #360 | ✅ | reguła `jacoco:check` 75% instruction podpięta pod `verify`; wykluczone `AgileServerApplication`, `config` i `security`; pokrycie 80,71%; kod generowany przez Lomboka wykluczony przez `lombok.config` (`@Generated`) |
-| WNF-4 | #222, #223, #235, #247, #338 | #226, #313, #340, #363, #371 | 🟡 | dane demo z pustym sprintem i zadaniami bez estymacji (WNF-4.2) w #363; usuwanie zadania ze sprintu, do którego nie należy, odrzucane bez zmian i bez zdarzenia `REMOVED` w #371 (review) |
-| WNF-5 | #241, #247, #336 | #256, #339, #363 | 🟡 | zbiorcza kwerenda w #339; dane demo (profil `demo`, WNF-5.3) w #363 (review) |
-| WNF-6 | #229, #236, #248, #370 | #232, #337, #376 | 🟡 | IDOR na endpointach sprintów w #337; `409 Conflict` z `ProblemDetail` dla zmiany zakończonego sprintu i usuwania zadania spoza sprintu (WNF-6.1, WNF-6.2) w #376 (review); ❌ luka: endpointy zadań, komentarzy i projektów bez sprawdzania członkostwa, brak taska; format dat i jednostki w #248 |
-| WNF-7 | #245, #247, #248 | #251 | 🟡 | README ma uruchomienie; dokumentacja API analityki w #248 |
-| GH-1, GH-2 | #245 | #251 | 🟡 | tablica Project 13, etykiety WF/WNF |
-| GH-3, GH-4 | — | — | 🟡 | trzymane przez hooki i branch protection |
-| GH-5 | #249 | — | 🟡 | na bazie: piotr, czarek, kacper (#256); bartek (#254, konto `Lares121`); michal dopiero po merge #257 |
-| GH-6, GH-7 | — | — | 🟡 | ciągłe |
-| ODD-1…ODD-5 | #249 | — | ⬜ | końcowy PR, bundle, Moodle |
-| DOC-1…DOC-7 | #248 | — | 🟡 | README (#248): zmiany istniejącego kodu i nowe elementy (DOC-1, DOC-2), reguły obliczeń, brak estymacji, zmiany zakresu i brak historii (DOC-3, DOC-4), uruchomienie i testy (DOC-5); wynik pokrycia i wykluczenia (DOC-6, 80,71% instrukcji); lista zrealizowanych issue (DOC-7) przy oddaniu (#249) |
+| WNF-2 | #229, #230 | #232, #233 | ✅ | warstwy controller → service → repository, wspólny `SprintMetricsService`, reguły opisane w README, błędy w `ApiExceptionHandler`; pilnowane w review (`code-review`) |
+| WNF-3 | #246 | #360 | ✅ | reguła `jacoco:check` 75% instruction podpięta pod `verify`; wykluczone `AgileServerApplication`, `config` i `security`; kod Lomboka wykluczony przez `lombok.config` (`@Generated`); wynik w opisie końcowego PR |
+| WNF-4 | #222, #223, #235, #247, #338 | #226, #313, #340, #363, #371 | ✅ | obliczenia z event logu i wstrzykiwanego `Clock`; pusty sprint i brak estymacji wg reguł z README (WNF-4.2, dane demo #363); zadanie spoza sprintu nie jest z niego usuwane (#371); migracje odtwarzalne (WNF-4.4) |
+| WNF-5 | #241, #247, #336 | #256, #339, #363 | ✅ | zbiorcza kwerenda bez N+1 (#339); dane demo z profilem `demo` (#363) |
+| WNF-6 | #229, #236, #248, #341, #370 | #232, #337, #367, #376, #377 | 🟡 | członkostwo w projekcie sprawdzane na endpointach sprintów i zestawienia (#337) oraz zadań, komentarzy i szczegółów projektu (#377); `409 Conflict` z `ProblemDetail` (#376); format dat i jednostki w README (#367). Znane ograniczenie: burndown/burnup, `PUT`/`DELETE /api/scrum-project` (tylko rola `sm`) i reguły DoD nie sprawdzają członkostwa |
+| WNF-7 | #245, #247, #248 | #251, #363, #367 | ✅ | README: uruchomienie w Dockerze, z danymi demo, testy (JDK 21, Maven Wrapper), dokumentacja API analityki |
+| GH-1, GH-2 | #245 | #251 | ✅ | tablica Project 13, zadania z ID wymagań i przypisaniem |
+| GH-3, GH-4 | — | — | ✅ | wszystkie zmiany przez PR do `feature/I1S-7.7-g2` z własnych branchy; pilnowane przez hooki i branch protection |
+| GH-5 | #249 | — | ✅ | na bazie: piotr, czarek, kacper (#256), bartek (#254, konta `Lares121` i `Bartusiom`), michal (#257) |
+| GH-6, GH-7 | — | — | ✅ | jeden PR = jedno zadanie, commity autorów zadań |
+| ODD-1…ODD-5 | #249 | — | 🟡 | końcowy PR, bundle, Moodle |
+| DOC-1…DOC-7 | #248, #249 | #367 | ✅ | README: zmiany istniejącego kodu i nowe elementy (DOC-1, DOC-2), reguły obliczeń, brak estymacji, zmiany zakresu i brak historii (DOC-3, DOC-4), uruchomienie i testy (DOC-5), pokrycie i wykluczenia (DOC-6); lista zrealizowanych issue w opisie końcowego PR (DOC-7) |
 
 Issue nie zamykają się automatycznie (`Closes #x` działa tylko przy merge do domyślnego brancha), więc po merge do `feature/I1S-7.7-g2` task zamykamy i ustawiamy `Done` ręcznie.
 
 ## Definition of Done
 
-- [ ] WF-1 raport sprintu
-- [ ] WF-2 velocity
-- [ ] WF-3 burndown
-- [ ] WF-4 burnup
-- [ ] WF-5 porównanie sprintów
-- [ ] WF-6 filtrowanie
+- [x] WF-1 raport sprintu
+- [x] WF-2 velocity
+- [x] WF-3 burndown
+- [x] WF-4 burnup
+- [x] WF-5 porównanie sprintów
+- [x] WF-6 filtrowanie
 - [x] WF-7 eksport CSV
-- [ ] dokumentacja API i instrukcja uruchomienia aktualne
-- [ ] wszystkie testy przechodzą
-- [ ] pokrycie ≥ 75% (instruction, JaCoCo)
-- [ ] zadania i podział pracy w GitHub
-- [ ] każdy student ma ≥ 1 własny commit
-- [ ] wszystkie zmiany na jednym branchu feature
+- [x] dokumentacja API i instrukcja uruchomienia aktualne
+- [x] wszystkie testy przechodzą
+- [x] pokrycie ≥ 75% (instruction, JaCoCo)
+- [x] zadania i podział pracy w GitHub
+- [x] każdy student ma ≥ 1 własny commit
+- [x] wszystkie zmiany na jednym branchu feature
 - [ ] końcowy PR z brancha feature
 - [ ] bundle z historią na Moodle

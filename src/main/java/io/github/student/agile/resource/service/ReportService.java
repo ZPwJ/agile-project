@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 public interface ReportService {
+    SprintReportDTO generateReport(Integer sprintId);
 
     List<SprintReportDTO> getSprintReports(
             Integer projectId,

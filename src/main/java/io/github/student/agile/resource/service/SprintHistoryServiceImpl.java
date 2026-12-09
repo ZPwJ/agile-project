@@ -75,7 +75,7 @@ public class SprintHistoryServiceImpl implements SprintHistoryService {
         historyRepository.deleteAllByIssueId(issueId);
     }
     private void unconnectIssueFromSprint(Issue issue, ZonedDateTime date){
-        if(historyRepository.existsByStartDateAfter(date)) throw new RuntimeException(ISSUE_REMOVE_BEFORE_ADD);
+        if(historyRepository.existsByIssueIdAndStartDateAfter(issue.getId(),date)) throw new RuntimeException(ISSUE_REMOVE_BEFORE_ADD);
         List<SprintBacklogHistory> unclosed= historyRepository.findAllByIssueIdAndDate(issue.getId(),date);
         if(!unclosed.isEmpty())
         {

@@ -18,11 +18,23 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
+
 import java.util.Set;
 import java.time.ZonedDateTime;
 
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
+
+
+import io.github.student.agile.exception.definition.NotFoundException;
+
+import org.apache.commons.lang3.tuple.Pair;
+
+
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_NOT_STARTED;
+import static io.github.student.agile.resource.domain.dictionary.ReportStatus.*;
+import static io.github.student.agile.utils.collection.CollectionsUtils.splitSetIntoTwoSubSets;
+import static java.util.Objects.isNull;
 
 @Service
 @RequiredArgsConstructor
@@ -32,6 +44,7 @@ public class ReportServiceImpl implements ReportService {
     private final SprintRepository sprintRepository;
     private final SprintHistoryRepository sprintHistoryRepository;
     private final UserService userService;
+    private final SprintHistoryService historyHelper;
 
     @Override
     public List<SprintReportDTO> getSprintReports(
@@ -188,5 +201,30 @@ public class ReportServiceImpl implements ReportService {
     private record LocalDateTimeHolder(
             java.time.ZonedDateTime dateTime
     ) {
+    }
+    public SprintReportDTO generateReport(Integer sprintId) {
+        Sprint sprint = sprintRepository.findById(sprintId).orElseThrow(() -> new NotFoundException(SPRINT_DOES_NOT_EXISTS));
+        return generateReport(sprint);
+    }
+    private SprintReportDTO generateReport(Sprint sprint){
+        if(!sprint.getIsDone() && !sprint.getActive()) throw new RuntimeException(SPRINT_NOT_STARTED);
+        ZonedDateTime reportTime = isNull(sprint.getEndDate()) ? ZonedDateTime.now():sprint.getEndDate().minusNanos(1000);
+        SprintReportDTO.SprintReportDTOBuilder builder = SprintReportDTO.builder();
+        builder.sprintId(sprint.getId()).projectId(sprint.getProject().getId()).name(sprint.getName())
+                .startTime(sprint.getStartDate()).endTime(sprint.getEndDate())
+                .sprintStatusDesc(sprint.getIsDone() ? DONE_MSG:ACTIVE_MSG);
+        List<Issue> issuesAtStart = historyHelper.getIssuesForSprint(sprint.getId(),sprint.getStartDate()).stream().map(SprintBacklogHistory::getIssue).toList();
+        builder.issuesAtStart(issuesAtStart.size());
+        List<Issue> issuesAtEnd = historyHelper.getIssuesForSprint(sprint.getId(),reportTime).stream().map(SprintBacklogHistory::getIssue).toList();
+        builder.currentIssues(issuesAtEnd.size());
+        Pair<Set<Issue>, Set<Issue>> dividedSet = splitSetIntoTwoSubSets(issuesAtEnd,
+                issue->issue.getIssueStatus().getId().equals(DONE.getStatusID()) && !reportTime.isBefore(issue.getDoneDate()));
+        Set<Issue> done = dividedSet.getKey(), notDone = dividedSet.getValue();
+        builder.finishedIssues(done.size()).unfinishedIssues(notDone.size())
+                .velocity(sumEstimations(done)).unfinishedEstimation(sumEstimations(notDone));
+        return builder.build();
+    }
+    private int sumEstimations(Set<Issue> issues){
+        return issues.stream().filter(i->!isNull(i.getEstimation())).mapToInt(Issue::getEstimation).sum();
     }
 }

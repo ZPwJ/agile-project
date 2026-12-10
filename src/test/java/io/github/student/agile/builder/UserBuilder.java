@@ -1,6 +1,6 @@
 package io.github.student.agile.builder;
 
-import io.github.student.agile.resource.dto.UserDTO;
+import io.github.student.agile.user.UserDTO;
 
 public class UserBuilder {
 

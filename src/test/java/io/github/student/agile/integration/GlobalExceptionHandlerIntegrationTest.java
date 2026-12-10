@@ -1,9 +1,9 @@
 package io.github.student.agile.integration;
 
 import io.github.student.agile.config.TestConfiguration;
-import io.github.student.agile.exception.GlobalExceptionHandler;
-import io.github.student.agile.resource.domain.Project;
-import io.github.student.agile.resource.repository.ProjectRepository;
+import io.github.student.agile.common.exception.GlobalExceptionHandler;
+import io.github.student.agile.project.Project;
+import io.github.student.agile.project.ProjectRepository;
 import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,8 +17,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.NO_ACTIVE_SPRINT_IN_PROJECT;
-import static io.github.student.agile.exception.dictionary.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
+import static io.github.student.agile.common.exception.ExceptionMessages.NO_ACTIVE_SPRINT_IN_PROJECT;
+import static io.github.student.agile.common.exception.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;

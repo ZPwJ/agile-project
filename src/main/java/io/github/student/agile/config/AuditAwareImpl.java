@@ -1,6 +1,6 @@
 package io.github.student.agile.config;
 
-import io.github.student.agile.resource.service.UserService;
+import io.github.student.agile.user.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.AuditorAware;
 import org.springframework.stereotype.Component;

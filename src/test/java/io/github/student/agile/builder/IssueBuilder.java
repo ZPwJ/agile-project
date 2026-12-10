@@ -1,9 +1,9 @@
 package io.github.student.agile.builder;
 
-import io.github.student.agile.resource.domain.Issue;
-import io.github.student.agile.resource.domain.IssueStatus;
-import io.github.student.agile.resource.domain.Sprint;
-import io.github.student.agile.resource.dto.request.IssueMRO;
+import io.github.student.agile.issue.Issue;
+import io.github.student.agile.dictionary.IssueStatus;
+import io.github.student.agile.sprint.Sprint;
+import io.github.student.agile.issue.IssueMRO;
 import org.apache.commons.lang3.RandomStringUtils;
 
 import java.util.ArrayList;
@@ -11,8 +11,8 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 
-import static io.github.student.agile.resource.domain.dictionary.IssuePriorityID.CRITICAL;
-import static io.github.student.agile.resource.domain.dictionary.IssueTypeID.BUG;
+import static io.github.student.agile.dictionary.IssuePriorityID.CRITICAL;
+import static io.github.student.agile.dictionary.IssueTypeID.BUG;
 
 public class IssueBuilder {
 

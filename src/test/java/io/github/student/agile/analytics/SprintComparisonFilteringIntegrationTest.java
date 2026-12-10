@@ -379,6 +379,17 @@ class SprintComparisonFilteringIntegrationTest {
                 .andExpect(jsonPath("$.sprints").doesNotExist());
     }
 
+    @Test
+    void comparison_rejectsReversedDateRange() throws Exception {
+
+        getComparison(project.getId(), "2026-03-20", "2026-03-10")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").value(
+                        "Parameter 'from' must not be after 'to'"));
+    }
+
     private ResultActions getComparison(
             Integer projectId, String from, String to) throws Exception {
 

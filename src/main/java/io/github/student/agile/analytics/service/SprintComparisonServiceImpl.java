@@ -46,7 +46,9 @@ public class SprintComparisonServiceImpl implements SprintComparisonService {
                 .orElseThrow(AnalyticsException::projectNotFound);
 
         projectAccessGuard.ensureMember(project);
-
+        if (from != null && to != null && from.isAfter(to)) {
+            throw AnalyticsException.invalidDateRange();
+        }
         List<Sprint> sprints =
                 sprintRepository.findAllByProjectIdOrdered(projectId);
 

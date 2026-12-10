@@ -33,4 +33,12 @@ public class AnalyticsException extends RuntimeException {
     public static AnalyticsException accessDenied() {
         return new AnalyticsException(HttpStatus.FORBIDDEN, "ACCESS_DENIED", ACTION_NOT_ALLOWED);
     }
+
+    public static AnalyticsException invalidDateRange() {
+        return new AnalyticsException(
+                HttpStatus.BAD_REQUEST,
+                "VALIDATION_ERROR",
+                "Parameter 'from' must not be after 'to'"
+        );
+    }
 }

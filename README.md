@@ -182,3 +182,59 @@ The imported configuration defines the following realm and client:
 ### Sample accounts
 
 The realm
+
+
+---
+
+## Code Coverage
+
+The project uses **JaCoCo 0.8.15** to measure instruction coverage.
+
+### Coverage requirements
+
+- Minimum instruction coverage: **75%**.
+- Coverage counter: `INSTRUCTION`.
+- Coverage value: `COVEREDRATIO`.
+- Coverage verification is executed during Maven's `verify` phase.
+
+### Measurement scope
+
+The following classes and packages are excluded from coverage measurement:
+
+- `AgileServerApplication`
+- `io.github.student.agile.config`
+- `io.github.student.agile.security`
+
+These exclusions cover application bootstrap, configuration and security infrastructure. Business logic remains included in the coverage measurement.
+
+### Current coverage results
+
+The local verification performed on December 10, 2026 reported:
+
+| Metric | Result |
+|---|---:|
+| Instruction coverage | **94.62%** |
+| Covered instructions | 4,764 |
+| Missed instructions | 271 |
+| Total instructions | 5,035 |
+| Required minimum | 75% |
+
+### Running coverage verification
+
+Run the following command from the project root:
+
+```bash
+mvn clean verify
+```
+
+The build fails if instruction coverage falls below 75%.
+
+The HTML coverage report is generated at:
+
+`target/site/jacoco/index.html`
+
+### Continuous Integration
+
+GitHub Actions executes `mvn -B clean verify` on pushes and pull requests targeting the configured branches.
+
+The CI pipeline verifies tests and enforces the minimum instruction coverage requirement.

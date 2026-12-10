@@ -2,6 +2,8 @@ package io.github.student.agile.integration;
 
 import io.github.student.agile.config.TestConfiguration;
 import io.github.student.agile.common.exception.GlobalExceptionHandler;
+import io.github.student.agile.issue.Estimation;
+import io.github.student.agile.issue.EstimationUnit;
 import io.github.student.agile.issue.Issue;
 import io.github.student.agile.project.Project;
 import io.github.student.agile.sprint.Sprint;
@@ -62,7 +64,7 @@ class SprintAnalyticsRestControllerIntegrationTest {
         Sprint sprint = sprintRepository.save(createSprintEntity(project, Boolean.TRUE));
         Issue done = createIssueEntityWithSprint(sprint);
         done.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
-        done.setEstimation(5);
+        done.setEstimation(Estimation.of(5, EstimationUnit.STORY_POINTS));
         issueRepository.save(done);
 
         mvc.perform(get("/api/analytics/sprints/{id}/report", sprint.getId()))
@@ -71,7 +73,8 @@ class SprintAnalyticsRestControllerIntegrationTest {
                 .andExpect(jsonPath("$.projectId", is(project.getId())))
                 .andExpect(jsonPath("$.doneCount", is(1)))
                 .andExpect(jsonPath("$.notDoneCount", is(0)))
-                .andExpect(jsonPath("$.velocity", is(5)));
+                .andExpect(jsonPath("$.velocity", is(5)))
+                .andExpect(jsonPath("$.unit", is("STORY_POINTS")));
     }
 
     @Test
@@ -88,7 +91,7 @@ class SprintAnalyticsRestControllerIntegrationTest {
         Sprint sprint = sprintRepository.save(createSprintEntity(project, Boolean.TRUE));
         Issue issue = createIssueEntityWithSprint(sprint);
         issue.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
-        issue.setEstimation(5);
+        issue.setEstimation(Estimation.of(5, EstimationUnit.STORY_POINTS));
         issueRepository.save(issue);
 
         mvc.perform(get("/api/analytics/sprints/{id}/burndown", sprint.getId()))
@@ -116,7 +119,7 @@ class SprintAnalyticsRestControllerIntegrationTest {
         Sprint sprint = sprintRepository.save(createSprintEntity(project, Boolean.TRUE));
         Issue issue = createIssueEntityWithSprint(sprint);
         issue.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
-        issue.setEstimation(5);
+        issue.setEstimation(Estimation.of(5, EstimationUnit.STORY_POINTS));
         issueRepository.save(issue);
 
         mvc.perform(get("/api/analytics/sprints/{id}/burnup", sprint.getId()))
@@ -152,7 +155,7 @@ class SprintAnalyticsRestControllerIntegrationTest {
 
         Issue done = createIssueEntityWithSprint(s1);
         done.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
-        done.setEstimation(6);
+        done.setEstimation(Estimation.of(6, EstimationUnit.STORY_POINTS));
         issueRepository.save(done);
 
         Sprint s2 = createSprintEntity(project, Boolean.FALSE);
@@ -169,7 +172,8 @@ class SprintAnalyticsRestControllerIntegrationTest {
                 .andExpect(jsonPath("$.sprintCount", is(1)))
                 .andExpect(jsonPath("$.totalVelocity", is(6)))
                 .andExpect(jsonPath("$.sprints", hasSize(1)))
-                .andExpect(jsonPath("$.sprints[0].sprintName", is("Sprint April")));
+                .andExpect(jsonPath("$.sprints[0].sprintName", is("Sprint April")))
+                .andExpect(jsonPath("$.sprints[0].unit", is("STORY_POINTS")));
     }
 
     @Test
@@ -204,7 +208,7 @@ class SprintAnalyticsRestControllerIntegrationTest {
         Sprint sprint = sprintRepository.save(createSprintEntity(project, Boolean.TRUE));
         Issue done = createIssueEntityWithSprint(sprint);
         done.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
-        done.setEstimation(5);
+        done.setEstimation(Estimation.of(5, EstimationUnit.STORY_POINTS));
         issueRepository.save(done);
 
         mvc.perform(get("/api/analytics/sprints/{sprintId}/report/export", sprint.getId())
@@ -214,7 +218,7 @@ class SprintAnalyticsRestControllerIntegrationTest {
                 .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=\"sprint-" + sprint.getId() + "-report.csv\""))
                 .andExpect(content().string(containsString("sprintId,sprintName,projectId")))
-                .andExpect(content().string(containsString(",1,0,5,0")));
+                .andExpect(content().string(containsString(",1,0,5,0,STORY_POINTS")));
     }
 
     @Test

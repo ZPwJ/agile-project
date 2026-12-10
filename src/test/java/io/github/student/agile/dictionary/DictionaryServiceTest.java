@@ -1,93 +1,54 @@
 package io.github.student.agile.dictionary;
 
-import io.github.student.agile.config.TestConfiguration;
-import io.github.student.agile.user.UserService;
-import jakarta.transaction.Transactional;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 
-import static io.github.student.agile.builder.UserBuilder.createCurrentLoggedInUser;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertIterableEquals;
+import static org.mockito.Mockito.when;
 
-@SpringBootTest(classes = TestConfiguration.class)
-@Transactional
-public class DictionaryServiceTest {
+@ExtendWith(MockitoExtension.class)
+class DictionaryServiceTest {
 
-    @Autowired
+    @Mock
     private IssueTypeRepository issueTypeRepository;
-
-    @Autowired
+    @Mock
     private IssueStatusRepository issueStatusRepository;
-
-    @Autowired
+    @Mock
     private IssuePriorityRepository issuePriorityRepository;
 
-    @Autowired
-    private IssueTypeService issueTypeService;
+    @InjectMocks
+    private IssueTypeServiceImpl issueTypeService;
+    @InjectMocks
+    private IssueStatusServiceImpl issueStatusService;
+    @InjectMocks
+    private IssuePriorityServiceImpl issuePriorityService;
 
-    @Autowired
-    private IssueStatusService issueStatusService;
+    @Test
+    void getAllIssueTypesTest() {
+        List<IssueType> types = List.of(new IssueType(1, IssueTypeEnum.values()[0]));
+        when(issueTypeRepository.findAll()).thenReturn(types);
 
-    @Autowired
-    private IssuePriorityService issuePriorityService;
-
-    @MockBean
-    private UserService userService;
-
-    @BeforeEach
-    void setUp() {
-        Mockito.when(userService.getCurrentLoggedUser()).thenReturn(createCurrentLoggedInUser());
+        assertEquals(types, issueTypeService.getAllIssueTypes());
     }
 
     @Test
-    public void getAllIssueTypesTest() {
+    void getAllIssueStatusesTest() {
+        List<IssueStatus> statuses = List.of(new IssueStatus(1, IssueStatusEnum.values()[0]));
+        when(issueStatusRepository.findAll()).thenReturn(statuses);
 
-        //given
-        long expectedTypesAmount = issueTypeRepository.count();
-
-        //when
-        List<IssueType> allTypes = issueTypeService.getAllIssueTypes();
-        int actualTypesAmount = allTypes.size();
-
-        //then
-        assertEquals(expectedTypesAmount, actualTypesAmount);
-        assertIterableEquals(issueTypeRepository.findAll(), allTypes);
+        assertEquals(statuses, issueStatusService.getAllIssueStatuses());
     }
 
     @Test
-    public void getAllIssueStatusesTest() {
+    void getAllIssuePrioritiesTest() {
+        List<IssuePriority> priorities = List.of(new IssuePriority(1, IssuePriorityEnum.values()[0]));
+        when(issuePriorityRepository.findAll()).thenReturn(priorities);
 
-        //given
-        long expectedStatusesAmount = issueStatusRepository.count();
-
-        //when
-        List<IssueStatus> allStatuses = issueStatusService.getAllIssueStatuses();
-        int actualStatusesAmount = allStatuses.size();
-
-        //then
-        assertEquals(expectedStatusesAmount, actualStatusesAmount);
-        assertIterableEquals(issueStatusRepository.findAll(), allStatuses);
-    }
-
-    @Test
-    public void getAllIssuePrioritiesTest() {
-
-        //given
-        long expectedPrioritiesAmount = issuePriorityRepository.count();
-
-        //when
-        List<IssuePriority> allPriorities = issuePriorityService.getAllIssuePriorities();
-        int actualPrioritiesAmount = allPriorities.size();
-
-        //then
-        assertEquals(expectedPrioritiesAmount, actualPrioritiesAmount);
-        assertIterableEquals(issuePriorityRepository.findAll(), allPriorities);
+        assertEquals(priorities, issuePriorityService.getAllIssuePriorities());
     }
 }

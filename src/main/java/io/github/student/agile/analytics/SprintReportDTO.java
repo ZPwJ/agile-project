@@ -1,6 +1,6 @@
 package io.github.student.agile.analytics;
 
-
+import io.github.student.agile.issue.EstimationUnit;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -23,4 +23,5 @@ class SprintReportDTO {
     private int notDoneCount;
     private int velocity;
     private int remainingEstimation;
+    private EstimationUnit unit;
 }

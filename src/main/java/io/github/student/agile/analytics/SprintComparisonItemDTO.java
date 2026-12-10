@@ -1,5 +1,6 @@
 package io.github.student.agile.analytics;
 
+import io.github.student.agile.issue.EstimationUnit;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -24,5 +25,6 @@ class SprintComparisonItemDTO {
     private Integer notDoneCount;
     private Integer velocity;
     private Integer remainingEstimation;
+    private EstimationUnit unit;
     private Double completionRate;
 }

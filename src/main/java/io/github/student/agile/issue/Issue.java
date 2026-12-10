@@ -9,6 +9,7 @@ import io.github.student.agile.sprint.Sprint;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -54,7 +55,8 @@ public class Issue extends Auditable implements Serializable {
     @NotAudited
     private String description;
 
-    private Integer estimation;
+    @Embedded
+    private Estimation estimation;
 
     @NotAudited
     private String reporterID;

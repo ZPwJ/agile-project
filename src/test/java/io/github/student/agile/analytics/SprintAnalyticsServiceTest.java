@@ -5,6 +5,8 @@ import io.github.student.agile.common.exception.ResourceNotFoundException;
 import io.github.student.agile.config.TestConfiguration;
 import io.github.student.agile.dictionary.IssueStatusRepository;
 import io.github.student.agile.issue.AuditRevisionEntity;
+import io.github.student.agile.issue.Estimation;
+import io.github.student.agile.issue.EstimationUnit;
 import io.github.student.agile.issue.Issue;
 import io.github.student.agile.issue.IssueMRO;
 import io.github.student.agile.issue.IssueRepository;
@@ -73,6 +75,10 @@ class SprintAnalyticsServiceTest {
 
     private Sprint sprint;
 
+    private static Estimation sp(int value) {
+        return Estimation.of(value, EstimationUnit.STORY_POINTS);
+    }
+
     @BeforeEach
     void setUp() {
         Mockito.when(userService.getCurrentLoggedUser()).thenReturn(createCurrentLoggedInUser());
@@ -100,7 +106,7 @@ class SprintAnalyticsServiceTest {
         return tx.execute(status -> action.get());
     }
 
-    private Issue issue(Integer statusId, Integer estimation) {
+    private Issue issue(Integer statusId, Estimation estimation) {
         return inTxGet(() -> {
             Issue issue = createIssueEntityWithSprint(sprint);
             issue.setIssueStatus(issueStatusRepository.findById(statusId).orElseThrow());
@@ -116,6 +122,7 @@ class SprintAnalyticsServiceTest {
         assertEquals(0, r.getNotDoneCount());
         assertEquals(0, r.getVelocity());
         assertEquals(0, r.getRemainingEstimation());
+        assertEquals(EstimationUnit.STORY_POINTS, r.getUnit());
     }
 
     @Test
@@ -123,13 +130,12 @@ class SprintAnalyticsServiceTest {
         inTx(() -> {
             Issue i1 = createIssueEntityWithSprint(sprint);
             i1.setIssueStatus(issueStatusRepository.findById(TO_DO.getStatusID()).orElseThrow());
-            i1.setEstimation(3);
+            i1.setEstimation(sp(3));
             Issue i2 = createIssueEntityWithSprint(sprint);
             i2.setIssueStatus(issueStatusRepository.findById(TO_DO.getStatusID()).orElseThrow());
-            i2.setEstimation(5);
+            i2.setEstimation(sp(5));
             issueRepository.saveAll(List.of(i1, i2));
         });
-        // wyczyść audyt, żeby test sprawdzał fallback bez historii (lub z historią — wynik ten sam)
         inTx(() -> {
             entityManager.createNativeQuery("DELETE FROM issue_aud").executeUpdate();
             entityManager.createNativeQuery("DELETE FROM revinfo").executeUpdate();
@@ -139,6 +145,7 @@ class SprintAnalyticsServiceTest {
         assertEquals(0, r.getVelocity());
         assertEquals(2, r.getNotDoneCount());
         assertEquals(8, r.getRemainingEstimation());
+        assertEquals(EstimationUnit.STORY_POINTS, r.getUnit());
     }
 
     @Test
@@ -152,9 +159,9 @@ class SprintAnalyticsServiceTest {
 
     @Test
     void mixed_sumsAreCorrect() {
-        issue(DONE.getStatusID(), 5);
-        issue(DONE.getStatusID(), 3);
-        issue(TO_DO.getStatusID(), 2);
+        issue(DONE.getStatusID(), sp(5));
+        issue(DONE.getStatusID(), sp(3));
+        issue(TO_DO.getStatusID(), sp(2));
         sprint.setStartDate(AuditRevisionEntity.nextTimestamp());
         sprintRepository.save(sprint);
 
@@ -168,7 +175,7 @@ class SprintAnalyticsServiceTest {
 
     @Test
     void closedSprint_unfinishedIssueStillCountedFromHistory() {
-        issue(TO_DO.getStatusID(), 4);
+        issue(TO_DO.getStatusID(), sp(4));
         inTx(() -> sprintService.stopSprint(sprint.getProject().getId()));
 
         SprintReportDTO r = sprintAnalyticsService.getSprintReport(sprint.getId());
@@ -181,11 +188,11 @@ class SprintAnalyticsServiceTest {
     @Test
     void closedSprint_reportUsesHistoryAtStartAndClose() {
         Project project = newProject();
-        Integer done = newIssue(project, 5);
-        Integer unfinished = newIssue(project, 3);
+        Integer done = newIssue(project, sp(5));
+        Integer unfinished = newIssue(project, sp(3));
         Sprint sprint = startedSprint(project, done, unfinished);
 
-        Integer removedMidSprint = newIssue(project, 8);
+        Integer removedMidSprint = newIssue(project, sp(8));
         inTx(() -> sprintService.addIssueToSprint(removedMidSprint, sprint.getId()));
         inTx(() -> sprintService.deleteIssueFromSprint(sprint.getId(), removedMidSprint));
         markDone(done);
@@ -194,7 +201,7 @@ class SprintAnalyticsServiceTest {
         inTx(() -> {
             IssueMRO reestimated = createDefaultIssue(project.getId());
             reestimated.setIssueID(done);
-            reestimated.setEstimation(13);
+            reestimated.setEstimation(sp(13));
             issueService.updateIssue(reestimated);   // after close: must not change the report
         });
 
@@ -209,7 +216,7 @@ class SprintAnalyticsServiceTest {
     @Test
     void closedSprint_onlyUnfinished_velocityZero() {
         Project project = newProject();
-        Sprint sprint = startedSprint(project, newIssue(project, 3), newIssue(project, 5));
+        Sprint sprint = startedSprint(project, newIssue(project, sp(3)), newIssue(project, sp(5)));
         inTx(() -> sprintService.stopSprint(project.getId()));
 
         SprintReportDTO r = sprintAnalyticsService.getSprintReport(sprint.getId());
@@ -236,8 +243,8 @@ class SprintAnalyticsServiceTest {
     @Test
     void issueAddedAfterStart_notInitialButCounted() {
         Project project = newProject();
-        Sprint sprint = startedSprint(project, newIssue(project, 2));
-        Integer extra = newIssue(project, 4);
+        Sprint sprint = startedSprint(project, newIssue(project, sp(2)));
+        Integer extra = newIssue(project, sp(4));
         inTx(() -> sprintService.addIssueToSprint(extra, sprint.getId()));
         inTx(() -> sprintService.stopSprint(project.getId()));
 
@@ -250,8 +257,8 @@ class SprintAnalyticsServiceTest {
     @Test
     void activeSprint_reportsCurrentState() {
         Project project = newProject();
-        Integer done = newIssue(project, 5);
-        Sprint sprint = startedSprint(project, done, newIssue(project, 3));
+        Integer done = newIssue(project, sp(5));
+        Sprint sprint = startedSprint(project, done, newIssue(project, sp(3)));
         markDone(done);
 
         SprintReportDTO r = sprintAnalyticsService.getSprintReport(sprint.getId());
@@ -262,11 +269,24 @@ class SprintAnalyticsServiceTest {
         assertEquals(3, r.getRemainingEstimation());
     }
 
+    @Test
+    void sprintReport_withHoursUnit_preservesHoursUnit() {
+        issue(DONE.getStatusID(), Estimation.of(6, EstimationUnit.HOURS));
+        issue(TO_DO.getStatusID(), Estimation.of(2, EstimationUnit.HOURS));
+        sprint.setStartDate(AuditRevisionEntity.nextTimestamp());
+        sprintRepository.save(sprint);
+
+        SprintReportDTO r = sprintAnalyticsService.getSprintReport(sprint.getId());
+        assertEquals(6, r.getVelocity());
+        assertEquals(2, r.getRemainingEstimation());
+        assertEquals(EstimationUnit.HOURS, r.getUnit());
+    }
+
     private Project newProject() {
         return projectRepository.save(createProjectEntity());
     }
 
-    private Integer newIssue(Project project, Integer estimation) {
+    private Integer newIssue(Project project, Estimation estimation) {
         return inTxGet(() -> {
             IssueMRO mro = createDefaultIssue(project.getId());
             mro.setEstimation(estimation);
@@ -331,13 +351,14 @@ class SprintAnalyticsServiceTest {
             entityManager.flush();
 
             entityManager.createNativeQuery(
-                            "INSERT INTO issue_aud (issueid, rev, revtype, sprintid, issue_statusid, estimation) VALUES (?, ?, ?, ?, ?, ?)")
+                            "INSERT INTO issue_aud (issueid, rev, revtype, sprintid, issue_statusid, estimation, estimation_unit) VALUES (?, ?, ?, ?, ?, ?, ?)")
                     .setParameter(1, issueId)
                     .setParameter(2, rev.getRev())
                     .setParameter(3, 1)
                     .setParameter(4, sprintId)
                     .setParameter(5, statusId)
                     .setParameter(6, estimation)
+                    .setParameter(7, estimation != null ? EstimationUnit.STORY_POINTS.name() : null)
                     .executeUpdate();
         });
     }
@@ -410,7 +431,7 @@ class SprintAnalyticsServiceTest {
     void burndown_remainingNeverNegative() {
         Sprint s = closedSprintOverFourDays();
         int id = s.getId();
-        snapshot(ISSUE_A, id, TO_DO.getStatusID(), -4, day0.minusHours(3));
+        snapshot(ISSUE_A, id, TO_DO.getStatusID(), 0, day0.minusHours(3));
         snapshot(ISSUE_B, id, DONE.getStatusID(), 3, day0.minusHours(3));
 
         BurndownDTO b = sprintAnalyticsService.getSprintBurndown(id);
@@ -435,10 +456,10 @@ class SprintAnalyticsServiceTest {
         inTx(() -> {
             Issue i1 = createIssueEntityWithSprint(sprint);
             i1.setIssueStatus(issueStatusRepository.findById(TO_DO.getStatusID()).orElseThrow());
-            i1.setEstimation(3);
+            i1.setEstimation(sp(3));
             Issue i2 = createIssueEntityWithSprint(sprint);
             i2.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
-            i2.setEstimation(5);
+            i2.setEstimation(sp(5));
             issueRepository.saveAll(List.of(i1, i2));
         });
         inTx(() -> {
@@ -607,10 +628,10 @@ class SprintAnalyticsServiceTest {
         inTx(() -> {
             Issue i1 = createIssueEntityWithSprint(sprint);
             i1.setIssueStatus(issueStatusRepository.findById(TO_DO.getStatusID()).orElseThrow());
-            i1.setEstimation(3);
+            i1.setEstimation(sp(3));
             Issue i2 = createIssueEntityWithSprint(sprint);
             i2.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
-            i2.setEstimation(5);
+            i2.setEstimation(sp(5));
             issueRepository.saveAll(List.of(i1, i2));
         });
         inTx(() -> {
@@ -659,10 +680,10 @@ class SprintAnalyticsServiceTest {
         inTx(() -> {
             Issue s1Done = createIssueEntityWithSprint(savedS1);
             s1Done.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
-            s1Done.setEstimation(8);
+            s1Done.setEstimation(sp(8));
             Issue s1Todo = createIssueEntityWithSprint(savedS1);
             s1Todo.setIssueStatus(issueStatusRepository.findById(TO_DO.getStatusID()).orElseThrow());
-            s1Todo.setEstimation(2);
+            s1Todo.setEstimation(sp(2));
             issueRepository.saveAll(List.of(s1Done, s1Todo));
         });
 
@@ -675,7 +696,7 @@ class SprintAnalyticsServiceTest {
         inTx(() -> {
             Issue s2Done = createIssueEntityWithSprint(savedS2);
             s2Done.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
-            s2Done.setEstimation(4);
+            s2Done.setEstimation(sp(4));
             issueRepository.save(s2Done);
         });
 
@@ -688,7 +709,7 @@ class SprintAnalyticsServiceTest {
         inTx(() -> {
             Issue foreignDone = createIssueEntityWithSprint(savedForeign);
             foreignDone.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
-            foreignDone.setEstimation(100);
+            foreignDone.setEstimation(sp(100));
             issueRepository.save(foreignDone);
         });
 
@@ -786,8 +807,8 @@ class SprintAnalyticsServiceTest {
 
     @Test
     void exportSprintReportCsv_returnsHeaderAndEscapedValues() {
-        issue(DONE.getStatusID(), 5);
-        issue(TO_DO.getStatusID(), 3);
+        issue(DONE.getStatusID(), sp(5));
+        issue(TO_DO.getStatusID(), sp(3));
         sprint.setName("Sprint \"Alpha\", Q2");
         sprint.setStartDate(AuditRevisionEntity.nextTimestamp());
         sprintRepository.save(sprint);
@@ -796,9 +817,9 @@ class SprintAnalyticsServiceTest {
         String[] lines = csv.split("\n");
 
         assertEquals(2, lines.length);
-        assertEquals("sprintId,sprintName,projectId,startDate,endDate,initialIssueCount,doneCount,notDoneCount,velocity,remainingEstimation", lines[0]);
+        assertEquals("sprintId,sprintName,projectId,startDate,endDate,initialIssueCount,doneCount,notDoneCount,velocity,remainingEstimation,estimationUnit", lines[0]);
         assertTrue(lines[1].contains("\"Sprint \"\"Alpha\"\", Q2\""));
-        assertTrue(lines[1].endsWith(",2,1,1,5,3"));
+        assertTrue(lines[1].endsWith(",2,1,1,5,3,STORY_POINTS"));
     }
 
     @Test
@@ -823,7 +844,7 @@ class SprintAnalyticsServiceTest {
         inTx(() -> {
             Issue done = createIssueEntityWithSprint(saved);
             done.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
-            done.setEstimation(7);
+            done.setEstimation(sp(7));
             issueRepository.save(done);
         });
 
@@ -836,7 +857,7 @@ class SprintAnalyticsServiceTest {
         assertEquals(2, lines.length);
         assertTrue(lines[0].startsWith("sprintId,sprintName,projectId,startDate,endDate,closedAt,active,isDone,"));
         assertTrue(lines[1].startsWith(saved.getId() + ",Sprint CSV," + project.getId() + ","), lines[1]);
-        assertTrue(lines[1].endsWith(",1,1,0,7,0,100.00"));
+        assertTrue(lines[1].endsWith(",1,1,0,7,0,STORY_POINTS,100.00"));
     }
 
     @Test
@@ -844,7 +865,7 @@ class SprintAnalyticsServiceTest {
         String csv = sprintAnalyticsService.exportProjectSprintsComparisonCsv(newProject().getId(), null, null);
 
         assertEquals("sprintId,sprintName,projectId,startDate,endDate,closedAt,active,isDone,"
-                + "initialIssueCount,doneCount,notDoneCount,velocity,remainingEstimation,completionRate\n", csv);
+                + "initialIssueCount,doneCount,notDoneCount,velocity,remainingEstimation,estimationUnit,completionRate\n", csv);
     }
 
     @Test

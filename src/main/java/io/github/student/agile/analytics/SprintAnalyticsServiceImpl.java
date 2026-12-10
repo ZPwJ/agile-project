@@ -3,6 +3,8 @@ package io.github.student.agile.analytics;
 import io.github.student.agile.common.exception.BusinessRuleException;
 import io.github.student.agile.common.exception.ResourceNotFoundException;
 import io.github.student.agile.issue.AuditRevisionEntity;
+import io.github.student.agile.issue.Estimation;
+import io.github.student.agile.issue.EstimationUnit;
 import io.github.student.agile.issue.Issue;
 import io.github.student.agile.issue.IssueRepository;
 import io.github.student.agile.project.Project;
@@ -42,7 +44,7 @@ import static java.util.stream.Collectors.toList;
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
 class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
-    private static final String UNIT = "STORY_POINTS";
+    private static final EstimationUnit DEFAULT_UNIT = EstimationUnit.STORY_POINTS;
 
     private final SprintRepository sprintRepository;
     private final IssueRepository issueRepository;
@@ -63,24 +65,30 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
 
         List<SprintTimeline.Day> days = SprintTimeline.days(sprint);
         if (days.isEmpty()) {
-            return burndown(new ArrayList<>());
+            return burndown(new ArrayList<>(), DEFAULT_UNIT);
         }
 
         ZonedDateTime closedAt = sprint.getClosedAt();
         List<IssueSnapshot> history = loadSprintHistory(sprintId);
         List<Issue> current = history.isEmpty() ? issueRepository.findAllBySprint(sprint) : List.of();
-        int flatRemaining = sumEstimation(current.stream().map(Issue::getEstimation).toList());
+        List<Estimation> currentEstimations = current.stream().map(Issue::getEstimation).toList();
+        EstimationUnit unit = resolveUnit(
+                history.isEmpty()
+                        ? currentEstimations
+                        : history.stream().map(IssueSnapshot::estimation).toList()
+        );
+        int flatRemaining = sumEstimation(currentEstimations, unit).value();
 
         List<BurndownPointDTO> points = new ArrayList<>();
         for (SprintTimeline.Day day : days) {
-            int remaining = history.isEmpty() ? flatRemaining : remainingAt(history, sprintId, closedAt, day.moment());
+            int remaining = history.isEmpty() ? flatRemaining : remainingAt(history, sprintId, closedAt, day.moment(), unit);
             points.add(BurndownPointDTO.builder().date(day.date()).remaining(remaining).build());
         }
-        return burndown(points);
+        return burndown(points, unit);
     }
 
-    private BurndownDTO burndown(List<BurndownPointDTO> points) {
-        return BurndownDTO.builder().unit(UNIT).points(points).build();
+    private BurndownDTO burndown(List<BurndownPointDTO> points, EstimationUnit unit) {
+        return BurndownDTO.builder().unit(unit.name()).points(points).build();
     }
 
     @Override
@@ -90,18 +98,23 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
 
         List<SprintTimeline.Day> days = SprintTimeline.days(sprint);
         if (days.isEmpty()) {
-            return burnup(new ArrayList<>());
+            return burnup(new ArrayList<>(), DEFAULT_UNIT);
         }
 
         ZonedDateTime closedAt = sprint.getClosedAt();
         List<IssueSnapshot> history = loadSprintHistory(sprintId);
 
+        EstimationUnit unit;
         int flatCompleted = 0;
         if (history.isEmpty()) {
-            flatCompleted = sumEstimation(issueRepository.findAllBySprint(sprint).stream()
+            List<Issue> current = issueRepository.findAllBySprint(sprint);
+            unit = resolveUnit(current.stream().map(Issue::getEstimation).toList());
+            flatCompleted = sumEstimation(current.stream()
                     .filter(this::isDone)
                     .map(Issue::getEstimation)
-                    .toList());
+                    .toList(), unit).value();
+        } else {
+            unit = resolveUnit(history.stream().map(IssueSnapshot::estimation).toList());
         }
 
         List<BurnupPointDTO> points = new ArrayList<>();
@@ -113,11 +126,11 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
             List<IssueSnapshot> inSprint = inSprintAt(history, sprintId, closedAt, day.moment());
             points.add(BurnupPointDTO.builder()
                     .date(day.date())
-                    .completed(nonNegative(inSprint.stream().filter(h -> isDone(h, sprintId))))
-                    .totalScope(nonNegative(inSprint.stream()))
+                    .completed(nonNegative(inSprint.stream().filter(h -> isDone(h, sprintId)), unit))
+                    .totalScope(nonNegative(inSprint.stream(), unit))
                     .build());
         }
-        return burnup(points);
+        return burnup(points, unit);
     }
 
     @Override
@@ -159,7 +172,7 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
     public String exportSprintReportCsv(Integer sprintId) {
         SprintReportDTO report = getSprintReport(sprintId);
         StringBuilder sb = new StringBuilder();
-        sb.append("sprintId,sprintName,projectId,startDate,endDate,initialIssueCount,doneCount,notDoneCount,velocity,remainingEstimation\n");
+        sb.append("sprintId,sprintName,projectId,startDate,endDate,initialIssueCount,doneCount,notDoneCount,velocity,remainingEstimation,estimationUnit\n");
         sb.append(report.getId()).append(',')
                 .append(escapeCsv(report.getName())).append(',')
                 .append(report.getProjectId()).append(',')
@@ -169,7 +182,8 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
                 .append(report.getDoneCount()).append(',')
                 .append(report.getNotDoneCount()).append(',')
                 .append(report.getVelocity()).append(',')
-                .append(report.getRemainingEstimation())
+                .append(report.getRemainingEstimation()).append(',')
+                .append(report.getUnit())
                 .append('\n');
         return sb.toString();
     }
@@ -178,7 +192,7 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
     public String exportProjectSprintsComparisonCsv(Integer projectId, LocalDate from, LocalDate to) {
         SprintComparisonDTO comparison = compareProjectSprints(projectId, from, to);
         StringBuilder sb = new StringBuilder();
-        sb.append("sprintId,sprintName,projectId,startDate,endDate,closedAt,active,isDone,initialIssueCount,doneCount,notDoneCount,velocity,remainingEstimation,completionRate\n");
+        sb.append("sprintId,sprintName,projectId,startDate,endDate,closedAt,active,isDone,initialIssueCount,doneCount,notDoneCount,velocity,remainingEstimation,estimationUnit,completionRate\n");
         for (SprintComparisonItemDTO item : comparison.getSprints()) {
             sb.append(item.getSprintId()).append(',')
                     .append(escapeCsv(item.getSprintName())).append(',')
@@ -193,6 +207,7 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
                     .append(item.getNotDoneCount()).append(',')
                     .append(item.getVelocity()).append(',')
                     .append(item.getRemainingEstimation()).append(',')
+                    .append(item.getUnit()).append(',')
                     .append(String.format(Locale.US, "%.2f", item.getCompletionRate()))
                     .append('\n');
         }
@@ -265,6 +280,7 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
                 .notDoneCount(report.getNotDoneCount())
                 .velocity(report.getVelocity())
                 .remainingEstimation(report.getRemainingEstimation())
+                .unit(report.getUnit())
                 .completionRate(completionRate)
                 .build();
     }
@@ -304,7 +320,7 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
                 .filter(h -> sprintId.equals(h.sprintId()))
                 .count();
 
-        Map<Boolean, List<Integer>> estimationsByDone = stateAt(history, end).stream()
+        Map<Boolean, List<Estimation>> estimationsByDone = stateAt(history, end).stream()
                 .filter(h -> wasInSprintAtEnd(h, sprintId, closedAt))
                 .collect(partitioningBy(h -> isDone(h, sprintId), mapping(IssueSnapshot::estimation, toList())));
 
@@ -326,12 +342,12 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
         return dateTime != null ? DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(dateTime) : "";
     }
 
-    private BurnupDTO burnup(List<BurnupPointDTO> points) {
-        return BurnupDTO.builder().unit(UNIT).points(points).build();
+    private BurnupDTO burnup(List<BurnupPointDTO> points, EstimationUnit unit) {
+        return BurnupDTO.builder().unit(unit.name()).points(points).build();
     }
 
-    private int remainingAt(List<IssueSnapshot> history, Integer sprintId, ZonedDateTime closedAt, ZonedDateTime moment) {
-        return nonNegative(inSprintAt(history, sprintId, closedAt, moment).stream().filter(h -> !isDone(h, sprintId)));
+    private int remainingAt(List<IssueSnapshot> history, Integer sprintId, ZonedDateTime closedAt, ZonedDateTime moment, EstimationUnit unit) {
+        return nonNegative(inSprintAt(history, sprintId, closedAt, moment).stream().filter(h -> !isDone(h, sprintId)), unit);
     }
 
     private List<IssueSnapshot> inSprintAt(List<IssueSnapshot> history, Integer sprintId, ZonedDateTime closedAt, ZonedDateTime moment) {
@@ -340,20 +356,23 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
                 .toList();
     }
 
-    private int nonNegative(Stream<IssueSnapshot> issues) {
-        return Math.max(0, sumEstimation(issues.map(IssueSnapshot::estimation).toList()));
+    private int nonNegative(Stream<IssueSnapshot> issues, EstimationUnit unit) {
+        return Math.max(0, sumEstimation(issues.map(IssueSnapshot::estimation).toList(), unit).value());
     }
 
     private SprintReportDTO reportFromCurrentIssues(Sprint sprint) {
         List<Issue> current = issueRepository.findAllBySprint(sprint);
-        Map<Boolean, List<Integer>> estimationsByDone = current.stream()
+        Map<Boolean, List<Estimation>> estimationsByDone = current.stream()
                 .collect(partitioningBy(this::isDone, mapping(Issue::getEstimation, toList())));
         return report(sprint, current.size(), estimationsByDone);
     }
 
-    private SprintReportDTO report(Sprint sprint, int initialIssueCount, Map<Boolean, List<Integer>> estimationsByDone) {
-        List<Integer> done = estimationsByDone.get(true);
-        List<Integer> notDone = estimationsByDone.get(false);
+    private SprintReportDTO report(Sprint sprint, int initialIssueCount, Map<Boolean, List<Estimation>> estimationsByDone) {
+        List<Estimation> done = estimationsByDone.get(true);
+        List<Estimation> notDone = estimationsByDone.get(false);
+        EstimationUnit unit = resolveUnit(Stream.concat(done.stream(), notDone.stream()).toList());
+        Estimation totalDone = sumEstimation(done, unit);
+        Estimation totalNotDone = sumEstimation(notDone, unit);
         return SprintReportDTO.builder()
                 .id(sprint.getId())
                 .name(sprint.getName())
@@ -363,8 +382,9 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
                 .initialIssueCount(initialIssueCount)
                 .doneCount(done.size())
                 .notDoneCount(notDone.size())
-                .velocity(sumEstimation(done))
-                .remainingEstimation(sumEstimation(notDone))
+                .velocity(totalDone.value())
+                .remainingEstimation(totalNotDone.value())
+                .unit(unit)
                 .build();
     }
 
@@ -391,7 +411,21 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
         return issue.getIssueStatus() != null && DONE.getStatusID().equals(issue.getIssueStatus().getId());
     }
 
-    private int sumEstimation(List<Integer> estimations) {
-        return estimations.stream().filter(Objects::nonNull).mapToInt(Integer::intValue).sum();
+    private EstimationUnit resolveUnit(List<Estimation> estimations) {
+        return estimations.stream()
+                .filter(Objects::nonNull)
+                .map(Estimation::unit)
+                .findFirst()
+                .orElse(DEFAULT_UNIT);
+    }
+
+    private Estimation sumEstimation(List<Estimation> estimations, EstimationUnit fallbackUnit) {
+        EstimationUnit unit = resolveUnit(estimations);
+        if (estimations.stream().noneMatch(Objects::nonNull)) {
+            unit = fallbackUnit;
+        }
+        return estimations.stream()
+                .filter(Objects::nonNull)
+                .reduce(Estimation.zero(unit), Estimation::plus);
     }
 }

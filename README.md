@@ -175,3 +175,7 @@ The imported configuration defines the following realm and client:
 ### Sample accounts
 
 The realm
+
+## Demo
+Instead of creating an empty production database, it's possible to create a demo with example data for reports.
+In src/main/resources/application.yml, change spring.sql.init.platform to "demo" instead of "prod". Then follow the instructions in "Getting started".

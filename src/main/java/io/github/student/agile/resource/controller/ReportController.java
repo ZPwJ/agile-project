@@ -3,6 +3,7 @@ package io.github.student.agile.resource.controller;
 import io.github.student.agile.exception.definition.NotFoundException;
 import io.github.student.agile.resource.dto.SingleSprintReportDTO;
 import io.github.student.agile.resource.service.SingleReportService;
+import io.github.student.agile.resource.service.VelocityService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -18,6 +19,7 @@ import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPR
 @RequiredArgsConstructor
 public class ReportController {
     private final SingleReportService reportService;
+    private final VelocityService velocityService;
 
     @Operation(summary = "Summary report of 1 sprint")
     @ApiResponses(value={
@@ -28,6 +30,10 @@ public class ReportController {
     @GetMapping("/{sprintID}")
     public ResponseEntity<SingleSprintReportDTO> getReport(@PathVariable Integer sprintID) {
         return ResponseEntity.ok(reportService.generateReport(sprintID));
+    }
+    @GetMapping("/velocity/{sprintID}")
+    public ResponseEntity<Integer> getVelocity(@PathVariable Integer sprintID) {
+        return ResponseEntity.ok(velocityService.calculateVelocity(sprintID));
     }
     @ExceptionHandler
     public ResponseEntity<String> handleException1(Exception ex) {

@@ -1,6 +1,6 @@
 package io.github.student.agile.builder;
 
-import io.github.student.agile.resource.dto.request.CommentMRO;
+import io.github.student.agile.comment.CommentMRO;
 import org.apache.commons.lang3.RandomStringUtils;
 
 public class CommentBuilder {

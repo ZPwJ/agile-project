@@ -1,8 +1,8 @@
 package io.github.student.agile.builder;
 
-import io.github.student.agile.resource.domain.Project;
-import io.github.student.agile.resource.domain.Sprint;
-import io.github.student.agile.resource.dto.SprintDTO;
+import io.github.student.agile.project.Project;
+import io.github.student.agile.sprint.Sprint;
+import io.github.student.agile.sprint.SprintDTO;
 
 import java.time.ZonedDateTime;
 import java.util.HashSet;

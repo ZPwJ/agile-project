@@ -1,9 +1,11 @@
 package io.github.student.agile.builder;
 
-import io.github.student.agile.resource.domain.Issue;
-import io.github.student.agile.resource.domain.IssueStatus;
-import io.github.student.agile.resource.domain.Sprint;
-import io.github.student.agile.resource.dto.request.IssueMRO;
+import io.github.student.agile.issue.Estimation;
+import io.github.student.agile.issue.EstimationUnit;
+import io.github.student.agile.issue.Issue;
+import io.github.student.agile.dictionary.IssueStatus;
+import io.github.student.agile.sprint.Sprint;
+import io.github.student.agile.issue.IssueMRO;
 import org.apache.commons.lang3.RandomStringUtils;
 
 import java.util.ArrayList;
@@ -11,8 +13,8 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 
-import static io.github.student.agile.resource.domain.dictionary.IssuePriorityID.CRITICAL;
-import static io.github.student.agile.resource.domain.dictionary.IssueTypeID.BUG;
+import static io.github.student.agile.dictionary.IssuePriorityID.CRITICAL;
+import static io.github.student.agile.dictionary.IssueTypeID.BUG;
 
 public class IssueBuilder {
 
@@ -20,8 +22,8 @@ public class IssueBuilder {
     public static final String OTHER_ISSUE_NAME = "Other issue name";
     private static final String DEFAULT_ISSUE_DESCRIPTION = "Issue description";
     public static final String OTHER_ISSUE_DESCRIPTION = "Other issue description";
-    private static final Integer DEFAULT_ISSUE_ESTIMATION = 13;
-    public static final Integer OTHER_ISSUE_ESTIMATION = 14;
+    private static final Estimation DEFAULT_ISSUE_ESTIMATION = Estimation.of(13, EstimationUnit.STORY_POINTS);
+    public static final Estimation OTHER_ISSUE_ESTIMATION = Estimation.of(14, EstimationUnit.STORY_POINTS);
     private static final Integer FAKE_ISSUE_TYPE_ID = -10;
     private static final Integer FAKE_ISSUE_PRIORITY_ID = -10;
 
@@ -50,7 +52,7 @@ public class IssueBuilder {
 
     public static List<IssueMRO> createManyIssues(Integer n, Integer projectID) {
         int nameLength = 10;
-        List<IssueMRO> nIssues =  new ArrayList<>(Collections.nCopies(n, createDefaultIssue(projectID)));
+        List<IssueMRO> nIssues = new ArrayList<>(Collections.nCopies(n, createDefaultIssue(projectID)));
         nIssues.forEach(issue -> issue.setName(RandomStringUtils.random(nameLength)));
         return nIssues;
     }

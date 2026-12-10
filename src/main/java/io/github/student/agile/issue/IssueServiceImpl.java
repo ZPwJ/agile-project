@@ -22,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -69,6 +70,8 @@ class IssueServiceImpl implements IssueService {
         IssueStatus status = issueStatusRepository.findById(TO_DO.getStatusID())
                 .orElseThrow(() -> new ResourceNotFoundException(STATUS_DOES_NOT_EXISTS));
 
+        validateProjectEstimationUnit(project.getId(), issueDTO.getEstimation(), null);
+
         Optional<Integer> issueType = ofNullable(issueDTO.getIssueTypeID());
         Optional<Integer> issuePriority = ofNullable(issueDTO.getIssuePriorityID());
         IssueType type = null;
@@ -113,6 +116,8 @@ class IssueServiceImpl implements IssueService {
                 )
                 .orElseThrow(() -> new ResourceNotFoundException(ISSUE_DOES_NOT_EXISTS));
 
+        validateProjectEstimationUnit(updated.getProjectID(), issueDTO.getEstimation(), updated.getId());
+
         Optional<Integer> issuePriority = ofNullable(issueDTO.getIssuePriorityID());
         IssuePriority priority = null;
 
@@ -128,6 +133,25 @@ class IssueServiceImpl implements IssueService {
         issueRepository.save(updated);
 
         return issueDTOMapper.map(updated);
+    }
+
+    private void validateProjectEstimationUnit(Integer projectID, Estimation estimation, Integer excludedIssueId) {
+        if (projectID == null || estimation == null) {
+            return;
+        }
+        issueRepository.findAllByProjectID(projectID).stream()
+                .filter(existing -> !Objects.equals(existing.getId(), excludedIssueId))
+                .map(Issue::getEstimation)
+                .filter(Objects::nonNull)
+                .map(Estimation::unit)
+                .findFirst()
+                .ifPresent(projectUnit -> {
+                    if (projectUnit != estimation.unit()) {
+                        throw new BusinessRuleException(
+                                "Project already uses " + projectUnit + " as estimation unit; cannot use " + estimation.unit()
+                        );
+                    }
+                });
     }
 
     @Override

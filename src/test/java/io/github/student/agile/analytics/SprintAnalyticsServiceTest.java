@@ -892,4 +892,54 @@ class SprintAnalyticsServiceTest {
         assertEquals(2, lines.length);
         assertTrue(lines[1].contains("In range"), lines[1]);
     }
+
+@Test
+    void burndownAndBurnup_useUnitFromCurrentSummedSnapshotsAfterUnitChange() {
+        Sprint s = closedSprintOverFourDays();
+        int id = s.getId();
+        int todo = TO_DO.getStatusID();
+
+        inTx(() -> {
+            AuditRevisionEntity rev1 = new AuditRevisionEntity();
+            rev1.setRevtstmp(day0.minusHours(3).toInstant().toEpochMilli());
+            rev1.setChangedAt(day0.minusHours(3));
+            entityManager.persist(rev1);
+            entityManager.flush();
+
+            entityManager.createNativeQuery(
+                            "INSERT INTO issue_aud (issueid, rev, revtype, sprintid, issue_statusid, estimation, estimation_unit) VALUES (?, ?, ?, ?, ?, ?, ?)")
+                    .setParameter(1, ISSUE_A)
+                    .setParameter(2, rev1.getRev())
+                    .setParameter(3, 1)
+                    .setParameter(4, id)
+                    .setParameter(5, todo)
+                    .setParameter(6, 5)
+                    .setParameter(7, EstimationUnit.STORY_POINTS.name())
+                    .executeUpdate();
+
+            AuditRevisionEntity rev2 = new AuditRevisionEntity();
+            rev2.setRevtstmp(day0.plusDays(1).plusHours(1).toInstant().toEpochMilli());
+            rev2.setChangedAt(day0.plusDays(1).plusHours(1));
+            entityManager.persist(rev2);
+            entityManager.flush();
+
+            entityManager.createNativeQuery(
+                            "INSERT INTO issue_aud (issueid, rev, revtype, sprintid, issue_statusid, estimation, estimation_unit) VALUES (?, ?, ?, ?, ?, ?, ?)")
+                    .setParameter(1, ISSUE_A)
+                    .setParameter(2, rev2.getRev())
+                    .setParameter(3, 1)
+                    .setParameter(4, id)
+                    .setParameter(5, todo)
+                    .setParameter(6, 8)
+                    .setParameter(7, EstimationUnit.HOURS.name())
+                    .executeUpdate();
+        });
+
+        BurndownDTO burndown = sprintAnalyticsService.getSprintBurndown(id);
+        BurnupDTO burnup = sprintAnalyticsService.getSprintBurnup(id);
+
+        assertEquals("HOURS", burndown.getUnit());
+        assertEquals("HOURS", burnup.getUnit());
+    }
+
 }

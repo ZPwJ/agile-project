@@ -31,7 +31,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.stream.Stream;
 
 import static io.github.student.agile.common.exception.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static io.github.student.agile.common.exception.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
@@ -70,21 +69,32 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
 
         ZonedDateTime closedAt = sprint.getClosedAt();
         List<IssueSnapshot> history = loadSprintHistory(sprintId);
-        List<Issue> current = history.isEmpty() ? issueRepository.findAllBySprint(sprint) : List.of();
-        List<Estimation> currentEstimations = current.stream().map(Issue::getEstimation).toList();
-        EstimationUnit unit = resolveUnit(
-                history.isEmpty()
-                        ? currentEstimations
-                        : history.stream().map(IssueSnapshot::estimation).toList()
-        );
-        int flatRemaining = sumEstimation(currentEstimations, unit).value();
 
+        if (history.isEmpty()) {
+            List<Estimation> currentEstimations = issueRepository.findAllBySprint(sprint).stream()
+                    .map(Issue::getEstimation)
+                    .toList();
+            Estimation totalRemaining = sumEstimation(currentEstimations);
+            List<BurndownPointDTO> points = days.stream()
+                    .map(day -> BurndownPointDTO.builder().date(day.date()).remaining(totalRemaining.value()).build())
+                    .toList();
+            return burndown(points, totalRemaining.unit());
+        }
+
+        EstimationUnit resolvedUnit = DEFAULT_UNIT;
         List<BurndownPointDTO> points = new ArrayList<>();
         for (SprintTimeline.Day day : days) {
-            int remaining = history.isEmpty() ? flatRemaining : remainingAt(history, sprintId, closedAt, day.moment(), unit);
-            points.add(BurndownPointDTO.builder().date(day.date()).remaining(remaining).build());
+            List<Estimation> remainingEstimations = inSprintAt(history, sprintId, closedAt, day.moment()).stream()
+                    .filter(h -> !isDone(h, sprintId))
+                    .map(IssueSnapshot::estimation)
+                    .toList();
+            Estimation remaining = sumEstimation(remainingEstimations);
+            if (hasNonNullEstimation(remainingEstimations)) {
+                resolvedUnit = remaining.unit();
+            }
+            points.add(BurndownPointDTO.builder().date(day.date()).remaining(remaining.value()).build());
         }
-        return burndown(points, unit);
+        return burndown(points, resolvedUnit);
     }
 
     private BurndownDTO burndown(List<BurndownPointDTO> points, EstimationUnit unit) {
@@ -104,33 +114,39 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
         ZonedDateTime closedAt = sprint.getClosedAt();
         List<IssueSnapshot> history = loadSprintHistory(sprintId);
 
-        EstimationUnit unit;
-        int flatCompleted = 0;
         if (history.isEmpty()) {
             List<Issue> current = issueRepository.findAllBySprint(sprint);
-            unit = resolveUnit(current.stream().map(Issue::getEstimation).toList());
-            flatCompleted = sumEstimation(current.stream()
+            EstimationUnit unit = resolveUnit(current.stream().map(Issue::getEstimation).toList());
+            int flatCompleted = sumEstimation(current.stream()
                     .filter(this::isDone)
                     .map(Issue::getEstimation)
-                    .toList(), unit).value();
-        } else {
-            unit = resolveUnit(history.stream().map(IssueSnapshot::estimation).toList());
+                    .toList()).value();
+            List<BurnupPointDTO> points = days.stream()
+                    .map(day -> BurnupPointDTO.builder().date(day.date()).completed(flatCompleted).totalScope(null).build())
+                    .toList();
+            return burnup(points, unit);
         }
 
+        EstimationUnit resolvedUnit = DEFAULT_UNIT;
         List<BurnupPointDTO> points = new ArrayList<>();
         for (SprintTimeline.Day day : days) {
-            if (history.isEmpty()) {
-                points.add(BurnupPointDTO.builder().date(day.date()).completed(flatCompleted).totalScope(null).build());
-                continue;
-            }
             List<IssueSnapshot> inSprint = inSprintAt(history, sprintId, closedAt, day.moment());
+            List<Estimation> scopeEstimations = inSprint.stream().map(IssueSnapshot::estimation).toList();
+            Estimation scope = sumEstimation(scopeEstimations);
+            Estimation completed = sumEstimation(inSprint.stream()
+                    .filter(h -> isDone(h, sprintId))
+                    .map(IssueSnapshot::estimation)
+                    .toList());
+            if (hasNonNullEstimation(scopeEstimations)) {
+                resolvedUnit = scope.unit();
+            }
             points.add(BurnupPointDTO.builder()
                     .date(day.date())
-                    .completed(nonNegative(inSprint.stream().filter(h -> isDone(h, sprintId)), unit))
-                    .totalScope(nonNegative(inSprint.stream(), unit))
+                    .completed(completed.value())
+                    .totalScope(scope.value())
                     .build());
         }
-        return burnup(points, unit);
+        return burnup(points, resolvedUnit);
     }
 
     @Override
@@ -346,18 +362,10 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
         return BurnupDTO.builder().unit(unit.name()).points(points).build();
     }
 
-    private int remainingAt(List<IssueSnapshot> history, Integer sprintId, ZonedDateTime closedAt, ZonedDateTime moment, EstimationUnit unit) {
-        return nonNegative(inSprintAt(history, sprintId, closedAt, moment).stream().filter(h -> !isDone(h, sprintId)), unit);
-    }
-
     private List<IssueSnapshot> inSprintAt(List<IssueSnapshot> history, Integer sprintId, ZonedDateTime closedAt, ZonedDateTime moment) {
         return stateAt(history, moment).stream()
                 .filter(h -> wasInSprintAtEnd(h, sprintId, closedAt))
                 .toList();
-    }
-
-    private int nonNegative(Stream<IssueSnapshot> issues, EstimationUnit unit) {
-        return Math.max(0, sumEstimation(issues.map(IssueSnapshot::estimation).toList(), unit).value());
     }
 
     private SprintReportDTO reportFromCurrentIssues(Sprint sprint) {
@@ -370,7 +378,10 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
     private SprintReportDTO report(Sprint sprint, int initialIssueCount, Map<Boolean, List<Estimation>> estimationsByDone) {
         List<Estimation> done = estimationsByDone.get(true);
         List<Estimation> notDone = estimationsByDone.get(false);
-        EstimationUnit unit = resolveUnit(Stream.concat(done.stream(), notDone.stream()).toList());
+        List<Estimation> all = new ArrayList<>(done.size() + notDone.size());
+        all.addAll(done);
+        all.addAll(notDone);
+        EstimationUnit unit = resolveUnit(all);
         Estimation totalDone = sumEstimation(done, unit);
         Estimation totalNotDone = sumEstimation(notDone, unit);
         return SprintReportDTO.builder()
@@ -411,6 +422,10 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
         return issue.getIssueStatus() != null && DONE.getStatusID().equals(issue.getIssueStatus().getId());
     }
 
+    private boolean hasNonNullEstimation(List<Estimation> estimations) {
+        return estimations.stream().anyMatch(Objects::nonNull);
+    }
+
     private EstimationUnit resolveUnit(List<Estimation> estimations) {
         return estimations.stream()
                 .filter(Objects::nonNull)
@@ -419,11 +434,12 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
                 .orElse(DEFAULT_UNIT);
     }
 
+    private Estimation sumEstimation(List<Estimation> estimations) {
+        return sumEstimation(estimations, resolveUnit(estimations));
+    }
+
     private Estimation sumEstimation(List<Estimation> estimations, EstimationUnit fallbackUnit) {
-        EstimationUnit unit = resolveUnit(estimations);
-        if (estimations.stream().noneMatch(Objects::nonNull)) {
-            unit = fallbackUnit;
-        }
+        EstimationUnit unit = hasNonNullEstimation(estimations) ? resolveUnit(estimations) : fallbackUnit;
         return estimations.stream()
                 .filter(Objects::nonNull)
                 .reduce(Estimation.zero(unit), Estimation::plus);

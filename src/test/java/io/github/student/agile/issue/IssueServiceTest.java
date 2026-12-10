@@ -1,5 +1,6 @@
 package io.github.student.agile.issue;
 
+import io.github.student.agile.common.exception.BusinessRuleException;
 import io.github.student.agile.builder.IssueBuilder;
 import io.github.student.agile.builder.SprintBuilder;
 import io.github.student.agile.builder.UserBuilder;
@@ -682,6 +683,38 @@ public class IssueServiceTest {
 
         //then
         assertArrayEquals(emptyList.toArray(), returnedList.toArray());
+    }
+
+    @Test
+    public void createIssue_throwsBusinessRuleException_whenMixingEstimationUnitsInProject() {
+        IssueMRO firstIssue = createDefaultIssue(defaultScrumProject.getId());
+        firstIssue.setEstimation(Estimation.of(5, EstimationUnit.STORY_POINTS));
+        issueService.createIssue(firstIssue);
+
+        IssueMRO secondIssueWithHours = createDefaultIssue(defaultScrumProject.getId());
+        secondIssueWithHours.setEstimation(Estimation.of(3, EstimationUnit.HOURS));
+
+        assertThrows(BusinessRuleException.class, () -> issueService.createIssue(secondIssueWithHours));
+    }
+
+    @Test
+    public void updateIssue_throwsBusinessRuleException_whenMixingEstimationUnitsInProject() {
+        IssueMRO firstIssue = createDefaultIssue(defaultScrumProject.getId());
+        firstIssue.setEstimation(Estimation.of(5, EstimationUnit.STORY_POINTS));
+        issueService.createIssue(firstIssue);
+
+        IssueMRO secondIssue = createDefaultIssue(defaultScrumProject.getId());
+        secondIssue.setEstimation(Estimation.of(3, EstimationUnit.STORY_POINTS));
+        IssueDTO createdSecond = issueService.createIssue(secondIssue);
+
+        IssueMRO updateWithHours = IssueMRO.builder()
+                .issueID(createdSecond.getIssueID())
+                .name(OTHER_ISSUE_NAME)
+                .description(OTHER_ISSUE_DESCRIPTION)
+                .estimation(Estimation.of(4, EstimationUnit.HOURS))
+                .build();
+
+        assertThrows(BusinessRuleException.class, () -> issueService.updateIssue(updateWithHours));
     }
 
     private Issue prepareIssueWithComments() {

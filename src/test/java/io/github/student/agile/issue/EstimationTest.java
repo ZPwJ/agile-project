@@ -1,11 +1,15 @@
 package io.github.student.agile.issue;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.exc.ValueInstantiationException;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class EstimationTest {
+
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Test
     void shouldCreateValidEstimation() {
@@ -21,6 +25,20 @@ class EstimationTest {
 
         assertEquals(0, estimation.value());
         assertEquals(EstimationUnit.HOURS, estimation.unit());
+    }
+
+    @Test
+    void shouldRejectNullValue() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new Estimation(null, EstimationUnit.STORY_POINTS));
+    }
+
+    @Test
+    void shouldRejectMissingValueInJson() {
+        String jsonWithoutValue = "{\"unit\":\"STORY_POINTS\"}";
+
+        assertThrows(ValueInstantiationException.class,
+                () -> objectMapper.readValue(jsonWithoutValue, Estimation.class));
     }
 
     @Test

@@ -7,7 +7,9 @@ spring:
     datasource:
         driver-class-name: org.h2.Driver
         password: sa
-        url: jdbc:h2:mem:db;DB_CLOSE_DELAY=-1
+        # Osobna baza dla każdego kontekstu testowego: przy wspólnej dane zapisane przez
+        # jeden kontekst (np. DemoDataInitializer) zderzały się z identyfikatorami innego.
+        url: jdbc:h2:mem:db-${random.uuid};DB_CLOSE_DELAY=-1
         username: sa
     jpa:
         defer-datasource-initialization: true

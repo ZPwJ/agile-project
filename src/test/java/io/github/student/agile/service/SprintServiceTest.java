@@ -32,7 +32,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_ALREADY_FINISHED;
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntity;
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithIssueStatus;
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithSprint;
@@ -59,7 +59,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 @SpringBootTest(classes = TestConfiguration.class)
 @Transactional
 public class SprintServiceTest {
@@ -155,7 +155,57 @@ public class SprintServiceTest {
         assertEquals(expectedSprintsAmount, actualSprintsAmount);
         createdSprints.forEach(created -> assertEquals(Boolean.FALSE, created.getActive()));
     }
+    @Test
+    public void getAllNonActivatedSprints_excludesFinishedSprintsTest() {
 
+        //given
+        Sprint plannedSprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE));
+        Sprint finishedSprint = createSprintEntity(defaultScrumProject, Boolean.FALSE);
+        finishedSprint.setName("Finished sprint");
+        finishedSprint.setIsDone(Boolean.TRUE);
+        finishedSprint.setEndDate(ZonedDateTime.now());
+        sprintRepository.save(finishedSprint);
+
+        //when
+        List<SprintDTO> nonActivated = sprintService.getAllNonActivatedSprints(defaultScrumProject.getId());
+
+        //then
+        assertEquals(1, nonActivated.size());
+        assertEquals(plannedSprint.getId(), nonActivated.get(0).getId());
+    }
+    @Test
+    public void finishedSprint_blocksMutationsAndRestartTest() {
+
+        //given
+        Sprint finishedSprint = createSprintEntity(defaultScrumProject, Boolean.FALSE);
+        finishedSprint.setIsDone(Boolean.TRUE);
+        finishedSprint.setEndDate(ZonedDateTime.now());
+        sprintRepository.save(finishedSprint);
+
+        Issue issueInFinishedSprint = issueRepository.save(createIssueEntityWithSprint(finishedSprint));
+        finishedSprint.setSprintIssues(new HashSet<>(Set.of(issueInFinishedSprint)));
+        sprintRepository.save(finishedSprint);
+
+        Issue backlogIssue = issueRepository.save(createIssueEntity());
+
+        SprintDTO updateDto = SprintDTO.builder()
+                .id(finishedSprint.getId())
+                .name("Updated finished sprint")
+                .projectID(defaultScrumProject.getId())
+                .build();
+
+        //when + then
+        assertEquals(SPRINT_ALREADY_FINISHED,
+                assertThrows(RuntimeException.class, () -> sprintService.addIssueToSprint(backlogIssue.getId(), finishedSprint.getId())).getMessage());
+        assertEquals(SPRINT_ALREADY_FINISHED,
+                assertThrows(RuntimeException.class, () -> sprintService.deleteIssueFromSprint(finishedSprint.getId(), issueInFinishedSprint.getId())).getMessage());
+        assertEquals(SPRINT_ALREADY_FINISHED,
+                assertThrows(RuntimeException.class, () -> sprintService.startSprint(finishedSprint.getId())).getMessage());
+        assertEquals(SPRINT_ALREADY_FINISHED,
+                assertThrows(RuntimeException.class, () -> sprintService.updateSprint(updateDto)).getMessage());
+        assertEquals(SPRINT_ALREADY_FINISHED,
+                assertThrows(RuntimeException.class, () -> sprintService.deleteSprint(finishedSprint.getId())).getMessage());
+    }
     @Test
     public void createSprint_happyPathTest() {
 
@@ -350,11 +400,16 @@ public class SprintServiceTest {
         Sprint sprintAfterStopOperation = sprintRepository.findById(activeSprint.getId()).orElse(null);
 
         //then
+        assertNotNull(sprintAfterStopOperation);
+        assertEquals(Boolean.FALSE, sprintAfterStopOperation.getActive());
+        assertEquals(Boolean.TRUE, sprintAfterStopOperation.getIsDone());
+        assertNotNull(sprintAfterStopOperation.getEndDate());
         assertEquals(TO_DO.getStatusID(), inProgressIssue.getIssueStatus().getId());
         assertEquals(DONE.getStatusID(), doneIssue.getIssueStatus().getId());
         assertNull(inProgressIssue.getSprint());
-        assertNull(doneIssue.getSprint());
-        assertNull(sprintAfterStopOperation);
+        assertEquals(activeSprint.getId(), doneIssue.getSprint().getId());
+        assertEquals(1, sprintAfterStopOperation.getSprintIssues().size());
+        assertTrue(sprintAfterStopOperation.getSprintIssues().contains(doneIssue));
     }
 
     @Test
@@ -476,7 +531,27 @@ public class SprintServiceTest {
         //then
         assertEquals(ISSUE_DOES_NOT_EXISTS, exception.getMessage());
     }
+    @Test
+    public void startSprint_updatesStartDateToActualStartTimeWhenPlannedDateWasSetTest() {
 
+        //given
+        ZonedDateTime plannedStartDate = ZonedDateTime.now().minusDays(2);
+
+        Sprint sprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE));
+        sprint.setStartDate(plannedStartDate);
+        Issue issue = issueRepository.save(createIssueEntityWithSprint(sprint));
+        sprint.setSprintIssues(new HashSet<>(List.of(issue)));
+        sprintRepository.save(sprint);
+
+        //when
+        sprintService.startSprint(sprint.getId());
+        Sprint startedSprint = sprintRepository.findById(sprint.getId()).orElseThrow();
+
+        //then
+        assertEquals(Boolean.TRUE, startedSprint.getActive());
+        assertNotNull(startedSprint.getStartDate());
+        assertNotEquals(plannedStartDate, startedSprint.getStartDate());
+    }
     private SprintWithIssues prepareSprintWithIssuesToStop() {
 
         // get issue proper statuses

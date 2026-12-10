@@ -192,7 +192,47 @@ public class IssueServiceTest {
         //then
         assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
     }
+    @Test
+    public void getBacklogHistory_returnsDoneIssuesEvenWhenIssueTypeIsNullTest() {
 
+        //given
+        IssueStatus doneStatus = issueStatusRepository.findById(IssueStatusID.DONE.getStatusID()).orElse(null);
+        IssueStatus toDoStatus = issueStatusRepository.findById(IssueStatusID.TO_DO.getStatusID()).orElse(null);
+
+        Issue doneIssueWithoutType = createIssueEntityWithIssueStatus(doneStatus);
+        doneIssueWithoutType.setIssueType(null);
+        issueRepository.save(doneIssueWithoutType);
+
+        Issue toDoIssueWithoutType = createIssueEntityWithIssueStatus(toDoStatus);
+        toDoIssueWithoutType.setIssueType(null);
+        issueRepository.save(toDoIssueWithoutType);
+
+        Backlog backlog = defaultScrumProject.getBacklog();
+        Set<Issue> backlogIssues = backlog.getIssues();
+        backlogIssues.add(doneIssueWithoutType);
+        backlogIssues.add(toDoIssueWithoutType);
+        backlogRepository.save(backlog);
+
+        //when
+        List<IssueGeneralDTO> history = issueService.getBacklogHistory(defaultScrumProject.getId());
+
+        //then
+        assertEquals(1, history.size());
+        assertEquals(doneIssueWithoutType.getId(), history.get(0).getId());
+    }
+
+    @Test
+    public void getBacklogHistory_throwsProjectDoesNotExistsExceptionTest() {
+
+        //given
+        Integer fakeProjectID = defaultScrumProject.getId() + 1;
+
+        //when
+        Exception exception = assertThrows(RuntimeException.class, () -> issueService.getBacklogHistory(fakeProjectID));
+
+        //then
+        assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
+    }
     @Test
     public void getIssueDetails_happyPathTest() {
 

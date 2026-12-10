@@ -12,8 +12,10 @@ public class SprintDTOMapper {
                 .id(from.getId())
                 .name(from.getName())
                 .startTime(from.getStartDate())
+                .endDate(from.getEndDate())
                 .sprintGoal(from.getSprintGoal())
                 .active(from.getActive())
+                .isDone(from.getIsDone())
                 .projectID(from.getProject().getId())
                 .build();
     }

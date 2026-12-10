@@ -1,5 +1,7 @@
 package io.github.student.agile.resource.service;
 
+import io.github.student.agile.exception.definition.ResourceNotFoundException;
+import static io.github.student.agile.exception.dictionary.ExceptionMessages.COMMITMENT_RULE_DOES_NOT_EXISTS;
 import io.github.student.agile.resource.domain.CommitmentRule;
 import io.github.student.agile.resource.domain.Project;
 import io.github.student.agile.resource.dto.CommitmentRuleDTO;
@@ -26,7 +28,7 @@ public class CommitmentRuleServiceImpl implements CommitmentRuleService {
     @Override
     public Set<CommitmentRuleDTO> getAllRules(Integer projectID) {
 
-        Project project = projectRepository.findById(projectID).orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
+        Project project = projectRepository.findById(projectID).orElseThrow(() -> new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS));
         return project.getDod().stream()
                 .map(ruleDTOMapper::map)
                 .collect(Collectors.toSet());
@@ -35,7 +37,7 @@ public class CommitmentRuleServiceImpl implements CommitmentRuleService {
     @Override
     public CommitmentRuleDTO defineRule(Integer projectID, String rule) {
 
-        Project project = projectRepository.findById(projectID).orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
+        Project project = projectRepository.findById(projectID).orElseThrow(() -> new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS));
         CommitmentRule singleRule = new CommitmentRule();
         singleRule.setRule(rule);
         ruleRepository.save(singleRule);
@@ -51,7 +53,7 @@ public class CommitmentRuleServiceImpl implements CommitmentRuleService {
     @Override
     public CommitmentRuleDTO updateRule(Integer ruleID, String rule) {
 
-        CommitmentRule singleRule = ruleRepository.findById(ruleID).orElseThrow();
+        CommitmentRule singleRule = ruleRepository.findById(ruleID).orElseThrow(() -> new ResourceNotFoundException(COMMITMENT_RULE_DOES_NOT_EXISTS));
         singleRule.setRule(rule);
         ruleRepository.save(singleRule);
         return ruleDTOMapper.map(singleRule);
@@ -60,8 +62,8 @@ public class CommitmentRuleServiceImpl implements CommitmentRuleService {
     @Override
     public void deleteRule(Integer projectID, Integer ruleID) {
 
-        Project project = projectRepository.findById(projectID).orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
-        CommitmentRule ruleToDelete = ruleRepository.findById(ruleID).orElseThrow();
+        Project project = projectRepository.findById(projectID).orElseThrow(() -> new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS));
+        CommitmentRule ruleToDelete = ruleRepository.findById(ruleID).orElseThrow(() -> new ResourceNotFoundException(COMMITMENT_RULE_DOES_NOT_EXISTS));
         Set<CommitmentRule> projectRules = project.getDod();
         projectRules.remove(ruleToDelete);
         project.setDod(projectRules);
@@ -72,7 +74,7 @@ public class CommitmentRuleServiceImpl implements CommitmentRuleService {
     @Override
     public void deleteAllRules(Integer projectID) {
 
-        Project project = projectRepository.findById(projectID).orElseThrow(() -> new RuntimeException(PROJECT_DOES_NOT_EXISTS));
+        Project project = projectRepository.findById(projectID).orElseThrow(() -> new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS));
         Set<CommitmentRule> projectRules = project.getDod();
         project.setDod(new HashSet<>());
         projectRepository.save(project);

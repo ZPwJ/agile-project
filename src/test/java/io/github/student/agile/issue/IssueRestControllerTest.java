@@ -72,7 +72,7 @@ class IssueRestControllerTest {
     }
 
     @Test
-    void createIssue_mixedUnitsAreBadRequestTest() throws Exception {
+    void createIssue_businessRuleViolationIsBadRequestWithMessageTest() throws Exception {
         when(issueService.createIssue(any())).thenThrow(new BusinessRuleException("Project already uses STORY_POINTS as estimation unit; cannot use HOURS"));
 
         mockMvc.perform(post("/api/issue").with(jwt()).contentType(MediaType.APPLICATION_JSON).content(ISSUE_JSON))

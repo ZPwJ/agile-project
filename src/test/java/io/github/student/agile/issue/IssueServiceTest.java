@@ -1,50 +1,40 @@
 package io.github.student.agile.issue;
 
+import io.github.student.agile.comment.CommentService;
 import io.github.student.agile.common.exception.BusinessRuleException;
-import io.github.student.agile.builder.IssueBuilder;
-import io.github.student.agile.builder.SprintBuilder;
-import io.github.student.agile.builder.UserBuilder;
-import io.github.student.agile.config.TestConfiguration;
-import io.github.student.agile.project.Backlog;
-import io.github.student.agile.comment.Comment;
+import io.github.student.agile.common.exception.NullIdentifierException;
+import io.github.student.agile.dictionary.IssuePriority;
+import io.github.student.agile.dictionary.IssuePriorityRepository;
 import io.github.student.agile.dictionary.IssueStatus;
-import io.github.student.agile.project.Project;
-import io.github.student.agile.sprint.Sprint;
-import io.github.student.agile.dictionary.IssuePriorityID;
 import io.github.student.agile.dictionary.IssueStatusID;
-import io.github.student.agile.comment.CommentDTO;
-import io.github.student.agile.project.BacklogRepository;
-import io.github.student.agile.comment.CommentRepository;
 import io.github.student.agile.dictionary.IssueStatusRepository;
+import io.github.student.agile.dictionary.IssueType;
+import io.github.student.agile.dictionary.IssueTypeRepository;
+import io.github.student.agile.project.Backlog;
+import io.github.student.agile.project.BacklogRepository;
+import io.github.student.agile.project.Project;
 import io.github.student.agile.project.ProjectRepository;
+import io.github.student.agile.sprint.Sprint;
 import io.github.student.agile.sprint.SprintRepository;
 import io.github.student.agile.user.UserService;
-import jakarta.transaction.Transactional;
-import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.Collections;
-import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 
-import static io.github.student.agile.builder.CommentBuilder.DEFAULT_COMMENT_BODY;
 import static io.github.student.agile.builder.IssueBuilder.OTHER_ISSUE_DESCRIPTION;
 import static io.github.student.agile.builder.IssueBuilder.OTHER_ISSUE_ESTIMATION;
 import static io.github.student.agile.builder.IssueBuilder.OTHER_ISSUE_NAME;
 import static io.github.student.agile.builder.IssueBuilder.createDefaultIssue;
-import static io.github.student.agile.builder.IssueBuilder.createIssueEntity;
-import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithAssignee;
-import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithIssueStatus;
-import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithSprint;
 import static io.github.student.agile.builder.IssueBuilder.createIssueWithFakeIssuePriorityID;
 import static io.github.student.agile.builder.IssueBuilder.createIssueWithFakeIssueTypeID;
-import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
 import static io.github.student.agile.builder.UserBuilder.CURRENT_USER_UUID;
 import static io.github.student.agile.builder.UserBuilder.createCurrentLoggedInUser;
 import static io.github.student.agile.common.exception.ExceptionMessages.IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_EMPTY;
@@ -54,687 +44,520 @@ import static io.github.student.agile.common.exception.ExceptionMessages.ISSUE_P
 import static io.github.student.agile.common.exception.ExceptionMessages.ISSUE_TYPE_DOES_NOT_EXISTS;
 import static io.github.student.agile.common.exception.ExceptionMessages.NULL_IDENTIFIER;
 import static io.github.student.agile.common.exception.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
+import static io.github.student.agile.common.exception.ExceptionMessages.PROJECT_ID_EMPTY;
 import static io.github.student.agile.common.exception.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
 import static io.github.student.agile.common.exception.ExceptionMessages.STATUS_DOES_NOT_EXISTS;
 import static io.github.student.agile.common.exception.ExceptionMessages.STATUS_FLOW_ORDER_VIOLATION;
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static io.github.student.agile.dictionary.IssueStatusID.CODE_REVIEW;
+import static io.github.student.agile.dictionary.IssueStatusID.DONE;
+import static io.github.student.agile.dictionary.IssueStatusID.IN_PROGRESS;
+import static io.github.student.agile.dictionary.IssueStatusID.IN_TESTS;
+import static io.github.student.agile.dictionary.IssueStatusID.TO_DO;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-@SpringBootTest(classes = TestConfiguration.class)
-@Transactional
-public class IssueServiceTest {
+@ExtendWith(MockitoExtension.class)
+class IssueServiceTest {
 
-    @Autowired
-    private IssueStatusRepository issueStatusRepository;
+    private static final int PROJECT_ID = 3;
+    private static final int ISSUE_ID = 11;
+    private static final int SPRINT_ID = 7;
 
-    @Autowired
-    private BacklogRepository backlogRepository;
-
-    @Autowired
-    private ProjectRepository projectRepository;
-
-    @Autowired
-    private IssueService issueService;
-
-    @Autowired
+    @Mock
     private IssueRepository issueRepository;
-
-    @Autowired
+    @Mock
+    private ProjectRepository projectRepository;
+    @Mock
+    private IssueStatusRepository issueStatusRepository;
+    @Mock
+    private IssuePriorityRepository issuePriorityRepository;
+    @Mock
+    private IssueTypeRepository issueTypeRepository;
+    @Mock
     private SprintRepository sprintRepository;
-
-    @Autowired
-    private CommentRepository commentRepository;
-
-    @MockBean
+    @Mock
+    private BacklogRepository backlogRepository;
+    @Mock
     private UserService userService;
+    @Mock
+    private CommentService commentService;
 
-    private Project defaultScrumProject;
+    private IssueServiceImpl issueService;
+    private Project project;
 
     @BeforeEach
-    public void setUp() {
+    void setUp() {
+        issueService = new IssueServiceImpl(issueRepository, projectRepository, issueStatusRepository, issuePriorityRepository,
+                issueTypeRepository, sprintRepository, backlogRepository, userService,
+                new IssueDTOMapper(userService, commentService), new IssueGeneralDTOMapper(userService));
+        Backlog backlog = new Backlog();
+        backlog.setIssues(new HashSet<>());
+        project = Project.builder().id(PROJECT_ID).backlog(backlog).build();
+    }
 
-        // global default project configuration
-        defaultScrumProject = projectRepository.save(createProjectEntity());
-        Backlog backlog = defaultScrumProject.getBacklog();
-        backlog.setProject(defaultScrumProject);
-        backlogRepository.save(backlog);
+    // --- reading issues ---
 
-        // mocks
+    @Test
+    void getIssuesGeneral_happyPathTest() {
+        project.getBacklog().getIssues().addAll(Set.of(issue(1, TO_DO), issue(2, DONE)));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+
+        List<IssueGeneralDTO> issues = issueService.getIssuesGeneral(PROJECT_ID);
+
+        assertEquals(2, issues.size());
+    }
+
+    @Test
+    void getIssuesGeneral_throwsProjectDoesNotExistsExceptionTest() {
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.empty());
+
+        assertMessage(PROJECT_DOES_NOT_EXISTS, () -> issueService.getIssuesGeneral(PROJECT_ID));
+    }
+
+    @Test
+    void getProductBacklog_happyPathTest() {
+        Issue todoOutsideSprint = issue(1, TO_DO);
+        Issue todoInSprint = issue(2, TO_DO);
+        todoInSprint.setSprint(sprint(true));
+        Issue inProgressOutsideSprint = issue(3, IN_PROGRESS);
+        project.getBacklog().getIssues().addAll(Set.of(todoOutsideSprint, todoInSprint, inProgressOutsideSprint));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+
+        List<IssueGeneralDTO> backlog = issueService.getProductBacklog(PROJECT_ID);
+
+        assertEquals(1, backlog.size());
+        assertEquals(1, backlog.get(0).getId());
+    }
+
+    @Test
+    void getProductBacklog_throwsProjectDoesNotExistsExceptionTest() {
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.empty());
+
+        assertMessage(PROJECT_DOES_NOT_EXISTS, () -> issueService.getProductBacklog(PROJECT_ID));
+    }
+
+    @Test
+    void getBacklogHistory_throwsProjectDoesNotExistsExceptionTest() {
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.empty());
+
+        assertMessage(PROJECT_DOES_NOT_EXISTS, () -> issueService.getBacklogHistory(PROJECT_ID));
+    }
+
+    @Test
+    void getIssueDetails_happyPathTest() {
+        Issue issue = issue(ISSUE_ID, TO_DO);
+        issue.setProjectID(PROJECT_ID);
+        issue.setReporterID(CURRENT_USER_UUID);
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.of(issue));
+        when(userService.getUserSafely(CURRENT_USER_UUID)).thenReturn(createCurrentLoggedInUser());
+
+        IssueDTO details = issueService.getIssueDetails(ISSUE_ID);
+
+        assertEquals(ISSUE_ID, details.getIssueID());
+        assertEquals(PROJECT_ID, details.getProjectID());
+        assertEquals(TO_DO.getStatusID(), details.getIssueStatusID());
+        assertEquals(createCurrentLoggedInUser(), details.getReporter());
+        assertTrue(details.getComments().isEmpty());
+    }
+
+    @Test
+    void getIssueDetails_throwsIssueDoesNotExistsExceptionTest() {
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.empty());
+
+        assertMessage(ISSUE_DOES_NOT_EXISTS, () -> issueService.getIssueDetails(ISSUE_ID));
+    }
+
+    @Test
+    void getGeneralIssuesInfoByUserID_returnsUserIssuesTest() {
         when(userService.getCurrentLoggedUser()).thenReturn(createCurrentLoggedInUser());
+        when(issueRepository.findAllByAssigneeID(CURRENT_USER_UUID)).thenReturn(List.of(issue(1, TO_DO), issue(2, TO_DO)));
+
+        assertEquals(2, issueService.getGeneralIssuesInfoByUserID().size());
     }
 
     @Test
-    public void getIssuesGeneral_happyPathTest() {
+    void getGeneralIssuesInfoByUserID_returnsEmptyListTest() {
+        when(userService.getCurrentLoggedUser()).thenReturn(createCurrentLoggedInUser());
+        when(issueRepository.findAllByAssigneeID(CURRENT_USER_UUID)).thenReturn(List.of());
 
-        //given
-        int issuesAmount = 10;
-        List<IssueMRO> issueMROList = IssueBuilder.createManyIssues(issuesAmount, defaultScrumProject.getId());
-        long expectedIssueAmount = issueRepository.count() + issuesAmount;
-        Integer projectID = defaultScrumProject.getId();
-        issueMROList.forEach(issue -> issueService.createIssue(issue));
-
-        //when
-        long actualIssueAmount = issueRepository.count();
-        List<IssueGeneralDTO> actualReturnList = issueService.getIssuesGeneral(projectID);
-
-        //then
-        assertEquals(expectedIssueAmount, actualIssueAmount);
-        assertEquals(issuesAmount, actualReturnList.size());
-        actualReturnList.forEach(issue -> assertEquals(IssueStatusID.TO_DO.getStatusID(), issue.getIssueStatusID()));
+        assertTrue(issueService.getGeneralIssuesInfoByUserID().isEmpty());
     }
 
     @Test
-    public void getIssuesGeneral_throwsProjectDoesNotExistsExceptionTest() {
+    void getGeneralIssuesInfoBySprintID_happyPathTest() {
+        Sprint sprint = sprint(true);
+        Issue issue = issue(1, TO_DO);
+        issue.setSprint(sprint);
+        when(sprintRepository.findById(SPRINT_ID)).thenReturn(Optional.of(sprint));
+        when(issueRepository.findAllBySprint(sprint)).thenReturn(List.of(issue));
 
-        //given
-        Integer fakeProjectID = defaultScrumProject.getId() + 1;
+        List<IssueGeneralDTO> issues = issueService.getGeneralIssuesInfoBySprintID(SPRINT_ID);
 
-        //when
-        Exception exception = assertThrows(RuntimeException.class, () -> issueService.getIssuesGeneral(fakeProjectID));
-
-        //then
-        assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
+        assertEquals(1, issues.size());
+        assertEquals(SPRINT_ID, issues.get(0).getSprintID());
     }
 
     @Test
-    public void getProductBacklog_happyPathTest() {
+    void getGeneralIssuesInfoBySprintID_throwsSprintDoesNotExistsExceptionTest() {
+        when(sprintRepository.findById(SPRINT_ID)).thenReturn(Optional.empty());
 
-        //given
-        Sprint sprint = SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.FALSE);
-        Issue issueInSprint = createIssueEntityWithSprint(sprint);
-        sprintRepository.save(sprint);
-        issueRepository.save(issueInSprint);
-        IssueStatus status = issueStatusRepository.findById(1).orElse(null);
-        Issue issueBeyondSprint = createIssueEntityWithIssueStatus(status);
-        issueRepository.save(issueBeyondSprint);
-
-        Backlog backlog = defaultScrumProject.getBacklog();
-        Set<Issue> backlogIssues = backlog.getIssues();
-        backlogIssues.add(issueBeyondSprint);
-        backlogIssues.add(issueInSprint);
-        backlogRepository.save(backlog);
-
-        long expectedElementsAmountInProductBacklog = 1;
-
-        //when
-        List<IssueGeneralDTO> productBacklog = issueService.getProductBacklog(defaultScrumProject.getId());
-        int actualElementsAmountInProductBacklog = productBacklog.size();
-        IssueGeneralDTO backlogElement = productBacklog.stream().findAny().isPresent() ? productBacklog.stream().findAny().get() : null;
-
-        //then
-        assertNotNull(backlogElement);
-        assertEquals(expectedElementsAmountInProductBacklog, actualElementsAmountInProductBacklog);
-        assertEquals(issueBeyondSprint.getId(), backlogElement.getId());
-        assertEquals(issueBeyondSprint.getName(), backlogElement.getName());
-        assertEquals(issueBeyondSprint.getIssueStatus().getId(), backlogElement.getIssueStatusID());
-        assertNull(issueBeyondSprint.getAssigneeID());
+        assertMessage(SPRINT_DOES_NOT_EXISTS, () -> issueService.getGeneralIssuesInfoBySprintID(SPRINT_ID));
     }
 
     @Test
-    public void getProductBacklog_throwsProjectDoesNotExistsExceptionTest() {
+    void getGeneralIssuesInfoBySprintID_throwsNullIdentifierExceptionTest() {
+        assertThrows(NullIdentifierException.class, () -> issueService.getGeneralIssuesInfoBySprintID(null));
+    }
 
-        //given
-        Integer fakeProjectID = defaultScrumProject.getId() + 1;
+    // --- creating and updating ---
 
-        //when
-        Exception exception = assertThrows(RuntimeException.class, () -> issueService.getProductBacklog(fakeProjectID));
+    @Test
+    void createIssue_happyPathTest() {
+        IssueMRO request = createDefaultIssue(PROJECT_ID);
+        stubProjectAndToDoStatus();
+        when(issueTypeRepository.findById(request.getIssueTypeID())).thenReturn(Optional.of(type(request.getIssueTypeID())));
+        when(issuePriorityRepository.findById(request.getIssuePriorityID())).thenReturn(Optional.of(priority(request.getIssuePriorityID())));
+        when(userService.getCurrentLoggedUser()).thenReturn(createCurrentLoggedInUser());
 
-        //then
-        assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
+        IssueDTO created = issueService.createIssue(request);
+
+        ArgumentCaptor<Issue> saved = ArgumentCaptor.forClass(Issue.class);
+        verify(issueRepository).save(saved.capture());
+        assertEquals(request.getName(), created.getName());
+        assertEquals(request.getEstimation(), created.getEstimation());
+        assertEquals(TO_DO.getStatusID(), created.getIssueStatusID());
+        assertEquals(request.getIssueTypeID(), created.getIssueTypeID());
+        assertEquals(request.getIssuePriorityID(), created.getIssuePriorityID());
+        assertEquals(CURRENT_USER_UUID, saved.getValue().getReporterID());
+        assertTrue(project.getBacklog().getIssues().contains(saved.getValue()));
+        verify(backlogRepository).save(project.getBacklog());
     }
 
     @Test
-    public void getIssueDetails_happyPathTest() {
+    void createIssue_withoutTypeAndPriorityTest() {
+        IssueMRO request = createDefaultIssue(PROJECT_ID);
+        request.setIssueTypeID(null);
+        request.setIssuePriorityID(null);
+        stubProjectAndToDoStatus();
+        when(userService.getCurrentLoggedUser()).thenReturn(createCurrentLoggedInUser());
 
-        //given
-        when(userService.getUserByUUID(any())).thenReturn(createCurrentLoggedInUser());
-        Issue issue = prepareIssueWithComments();
-        int expectedCommentsArraySize = 1;
+        IssueDTO created = issueService.createIssue(request);
 
-        //when
-        IssueDTO actualReturnedIssueDetails = issueService.getIssueDetails(issue.getId());
-
-        //then
-        assertEquals(issue.getName(), actualReturnedIssueDetails.getName());
-        assertEquals(issue.getDescription(), actualReturnedIssueDetails.getDescription());
-        assertEquals(issue.getEstimation(), actualReturnedIssueDetails.getEstimation());
-        assertEquals(expectedCommentsArraySize, actualReturnedIssueDetails.getComments().size());
-
-        List<CommentDTO> issueComments = actualReturnedIssueDetails.getComments();
-        CommentDTO comment = issueComments.get(0);
-
-        assertEquals(DEFAULT_COMMENT_BODY, comment.getBody());
-        assertEquals(createCurrentLoggedInUser(), comment.getAuthor());
+        assertNull(created.getIssueTypeID());
+        assertNull(created.getIssuePriorityID());
     }
 
     @Test
-    public void getIssueDetails_throwsIssueDoesNotExistsExceptionTest() {
+    void createIssue_throwsProjectDoesNotExistsExceptionTest() {
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.empty());
 
-        //given
-        Integer fakeIssueID = -10;
-
-        //when
-        Exception exception = assertThrows(RuntimeException.class, () -> issueService.getIssueDetails(fakeIssueID));
-
-        //then
-        assertEquals(ISSUE_DOES_NOT_EXISTS, exception.getMessage());
+        assertMessage(PROJECT_DOES_NOT_EXISTS, () -> issueService.createIssue(createDefaultIssue(PROJECT_ID)));
     }
 
     @Test
-    public void createIssue_happyPathTest() {
+    void createIssue_throwsIssueTypeDoesNotExistsExceptionTest() {
+        IssueMRO request = createIssueWithFakeIssueTypeID(PROJECT_ID);
+        stubProjectAndToDoStatus();
+        when(issueTypeRepository.findById(request.getIssueTypeID())).thenReturn(Optional.empty());
 
-        //given
-        Integer projectID = defaultScrumProject.getId();
-        IssueMRO issueMRO = createDefaultIssue(projectID);
-        long expectedIssueAmount = issueRepository.count() + 1;
-
-        //when
-        IssueDTO createdIssue = issueService.createIssue(issueMRO);
-        long actualIssueAmount = issueRepository.count();
-
-        //then
-        assertEquals(expectedIssueAmount, actualIssueAmount);
-        assertEquals(issueMRO.getName(), createdIssue.getName());
-        assertEquals(issueMRO.getDescription(), createdIssue.getDescription());
-        assertEquals(issueMRO.getEstimation(), createdIssue.getEstimation());
-        assertEquals(issueMRO.getIssueTypeID(), createdIssue.getIssueTypeID());
-        assertEquals(issueMRO.getIssuePriorityID(), createdIssue.getIssuePriorityID());
+        assertMessage(ISSUE_TYPE_DOES_NOT_EXISTS, () -> issueService.createIssue(request));
+        verify(issueRepository, never()).save(any());
     }
 
     @Test
-    public void createIssue_throwsProjectDoesNotExistsExceptionTest() {
+    void createIssue_throwsIssuePriorityDoesNotExistsExceptionTest() {
+        IssueMRO request = createIssueWithFakeIssuePriorityID(PROJECT_ID);
+        stubProjectAndToDoStatus();
+        when(issueTypeRepository.findById(request.getIssueTypeID())).thenReturn(Optional.of(type(request.getIssueTypeID())));
+        when(issuePriorityRepository.findById(request.getIssuePriorityID())).thenReturn(Optional.empty());
 
-        //given
-        Integer fakeProjectID = defaultScrumProject.getId() + 1;
-        IssueMRO issueMRO = createDefaultIssue(fakeProjectID);
-
-        //when
-        Exception exception = Assertions.assertThrows(RuntimeException.class, () -> issueService.createIssue(issueMRO));
-
-        //then
-        assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
+        assertMessage(ISSUE_PRIORITY_DOES_NOT_EXISTS, () -> issueService.createIssue(request));
+        verify(issueRepository, never()).save(any());
     }
 
     @Test
-    public void createIssue_throwsIssueTypeDoesNotExistsExceptionTest() {
+    void createIssue_throwsBusinessRuleException_whenMixingEstimationUnitsInProject() {
+        IssueMRO request = createDefaultIssue(PROJECT_ID);
+        request.setEstimation(Estimation.of(4, EstimationUnit.HOURS));
+        Issue existing = issue(1, TO_DO);
+        existing.setEstimation(Estimation.of(3, EstimationUnit.STORY_POINTS));
+        stubProjectAndToDoStatus();
+        when(issueRepository.findAllByProjectID(PROJECT_ID)).thenReturn(List.of(existing));
 
-        //given
-        IssueMRO issueMRO = createIssueWithFakeIssueTypeID(defaultScrumProject.getId());
-
-        //when
-        Exception exception = assertThrows(RuntimeException.class, () -> issueService.createIssue(issueMRO));
-
-        //then
-        assertEquals(ISSUE_TYPE_DOES_NOT_EXISTS, exception.getMessage());
+        assertThrows(BusinessRuleException.class, () -> issueService.createIssue(request));
+        verify(issueRepository, never()).save(any());
     }
 
     @Test
-    public void createIssue_throwsIssuePriorityDoesNotExistsExceptionTest() {
+    void updateIssue_happyPathTest() {
+        Issue existing = issue(ISSUE_ID, TO_DO);
+        existing.setProjectID(PROJECT_ID);
+        IssueMRO request = IssueMRO.builder().issueID(ISSUE_ID).name(OTHER_ISSUE_NAME)
+                .description(OTHER_ISSUE_DESCRIPTION).estimation(OTHER_ISSUE_ESTIMATION).build();
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.of(existing));
 
-        //given
-        IssueMRO issueMRO = createIssueWithFakeIssuePriorityID(defaultScrumProject.getId());
+        IssueDTO updated = issueService.updateIssue(request);
 
-        //when
-        Exception exception = assertThrows(RuntimeException.class, () -> issueService.createIssue(issueMRO));
-
-        //then
-        assertEquals(ISSUE_PRIORITY_DOES_NOT_EXISTS, exception.getMessage());
+        assertEquals(OTHER_ISSUE_NAME, updated.getName());
+        assertEquals(OTHER_ISSUE_DESCRIPTION, updated.getDescription());
+        assertEquals(OTHER_ISSUE_ESTIMATION, updated.getEstimation());
+        verify(issueRepository).save(existing);
     }
 
     @Test
-    public void updateIssue_happyPathTest() {
+    void updateIssue_keepsOwnUnitChangeWhenIssueIsTheOnlyEstimatedOneTest() {
+        Issue existing = issue(ISSUE_ID, TO_DO);
+        existing.setProjectID(PROJECT_ID);
+        existing.setEstimation(Estimation.of(3, EstimationUnit.STORY_POINTS));
+        IssueMRO request = IssueMRO.builder().issueID(ISSUE_ID).name("n").description("d")
+                .estimation(Estimation.of(5, EstimationUnit.HOURS)).build();
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.of(existing));
+        when(issueRepository.findAllByProjectID(PROJECT_ID)).thenReturn(List.of(existing));
 
-        //given
-        Issue issueToUpdate = createIssueEntity();
-        issueRepository.save(issueToUpdate);
-
-        IssueMRO updatedIssue = IssueMRO.builder()
-                .issueID(issueToUpdate.getId())
-                .name(OTHER_ISSUE_NAME)
-                .description(OTHER_ISSUE_DESCRIPTION)
-                .estimation(OTHER_ISSUE_ESTIMATION)
-                .issuePriorityID(IssuePriorityID.TRIVIAL.getPriorityID())
-                .build();
-
-        //when
-        IssueDTO issueAfterUpdate = issueService.updateIssue(updatedIssue);
-
-        //then
-        assertEquals(OTHER_ISSUE_NAME, issueAfterUpdate.getName());
-        assertEquals(OTHER_ISSUE_DESCRIPTION, issueAfterUpdate.getDescription());
-        assertEquals(OTHER_ISSUE_ESTIMATION, issueAfterUpdate.getEstimation());
-        assertEquals(IssuePriorityID.TRIVIAL.getPriorityID(), issueAfterUpdate.getIssuePriorityID());
+        assertEquals(EstimationUnit.HOURS, issueService.updateIssue(request).getEstimation().unit());
     }
 
     @Test
-    public void updateIssue_throwsNullIdentifierExceptionTest() {
+    void updateIssue_throwsNullIdentifierExceptionTest() {
+        IssueMRO request = IssueMRO.builder().name(OTHER_ISSUE_NAME).build();
 
-        //given
-        IssueMRO issueWithNullIdentifier = new IssueMRO();
-
-        //when
-        Exception exception = assertThrows(IllegalArgumentException.class, () -> issueService.updateIssue(issueWithNullIdentifier));
-
-        //then
-        assertEquals(NULL_IDENTIFIER, exception.getMessage());
+        assertMessage(NULL_IDENTIFIER, () -> issueService.updateIssue(request));
     }
 
     @Test
-    public void updateIssue_throwsIssueDoesNotExistsExceptionTest() {
+    void updateIssue_throwsIssueDoesNotExistsExceptionTest() {
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.empty());
 
-        //given
-        Issue issueToUpdate = createIssueEntity();
-        issueRepository.save(issueToUpdate);
-
-        Integer fakeIssueID = issueToUpdate.getId() + 1;
-
-        IssueMRO updatedIssueWithFakeIssueID = IssueMRO.builder()
-                .issueID(fakeIssueID)
-                .build();
-
-        //when
-        Exception exception = assertThrows(RuntimeException.class, () -> issueService.updateIssue(updatedIssueWithFakeIssueID));
-
-        //then
-        assertEquals(ISSUE_DOES_NOT_EXISTS, exception.getMessage());
+        assertMessage(ISSUE_DOES_NOT_EXISTS, () -> issueService.updateIssue(IssueMRO.builder().issueID(ISSUE_ID).build()));
     }
 
     @Test
-    public void updateIssue_throwsIssuePriorityDoesNotExistsExceptionTest() {
+    void updateIssue_throwsIssuePriorityDoesNotExistsExceptionTest() {
+        Issue existing = issue(ISSUE_ID, TO_DO);
+        IssueMRO request = IssueMRO.builder().issueID(ISSUE_ID).name("n").description("d").issuePriorityID(-10).build();
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.of(existing));
+        when(issuePriorityRepository.findById(-10)).thenReturn(Optional.empty());
 
-        //given
-        Issue issueToUpdate = createIssueEntity();
-        issueRepository.save(issueToUpdate);
-
-        Integer fakeIssuePriorityID = 6;
-
-        IssueMRO updatedIssueWithFakeIssuePriorityID = IssueMRO.builder()
-                .issueID(issueToUpdate.getId())
-                .issuePriorityID(fakeIssuePriorityID)
-                .build();
-
-        //when
-        Exception exception = assertThrows(RuntimeException.class, () -> issueService.updateIssue(updatedIssueWithFakeIssuePriorityID));
-
-        //then
-        assertEquals(ISSUE_PRIORITY_DOES_NOT_EXISTS, exception.getMessage());
+        assertMessage(ISSUE_PRIORITY_DOES_NOT_EXISTS, () -> issueService.updateIssue(request));
+        verify(issueRepository, never()).save(any());
     }
 
     @Test
-    public void deleteIssue_happyPathTest() {
+    void updateIssue_throwsBusinessRuleException_whenMixingEstimationUnitsInProject() {
+        Issue existing = issue(ISSUE_ID, TO_DO);
+        existing.setProjectID(PROJECT_ID);
+        Issue other = issue(1, TO_DO);
+        other.setEstimation(Estimation.of(3, EstimationUnit.STORY_POINTS));
+        IssueMRO request = IssueMRO.builder().issueID(ISSUE_ID).name("n").description("d")
+                .estimation(Estimation.of(5, EstimationUnit.HOURS)).build();
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.of(existing));
+        when(issueRepository.findAllByProjectID(PROJECT_ID)).thenReturn(List.of(existing, other));
 
-        //given
-        Issue issue = createIssueEntity();
-        issue.setProjectID(defaultScrumProject.getId());
-        issueRepository.save(issue);
-        long expectedIssuesAmount = issueRepository.count() - 1;
+        assertThrows(BusinessRuleException.class, () -> issueService.updateIssue(request));
+        verify(issueRepository, never()).save(any());
+    }
 
-        //when
-        issueService.deleteIssue(issue.getId());
-        long actualIssuesAmount = issueRepository.count();
+    // --- deleting and assignment ---
 
-        //then
-        assertEquals(expectedIssuesAmount, actualIssuesAmount);
+    @Test
+    void deleteIssue_happyPathTest() {
+        Issue existing = issue(ISSUE_ID, TO_DO);
+        existing.setProjectID(PROJECT_ID);
+        project.getBacklog().getIssues().add(existing);
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.of(existing));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+
+        issueService.deleteIssue(ISSUE_ID);
+
+        assertTrue(project.getBacklog().getIssues().isEmpty());
+        verify(backlogRepository).save(project.getBacklog());
+        verify(issueRepository).deleteById(ISSUE_ID);
     }
 
     @Test
-    public void assignCurrentUserToIssue_happyPathTest() {
+    void deleteIssue_throwsProjectIdEmptyExceptionTest() {
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.of(issue(ISSUE_ID, TO_DO)));
 
-        //given
-        Issue issue = createIssueEntity();
-        issueRepository.save(issue);
-        Integer issueID = issue.getId();
-        String uuid = UUID.randomUUID().toString();
-        when(userService.getCurrentLoggedUser()).thenReturn(UserBuilder.createAnotherCurrentLoggedInUser(uuid));
-
-        //when
-        issueService.assignCurrentUserToIssue(issueID);
-        Issue actualIssueAfterAssignment = issueRepository.findById(issueID).isPresent() ? issueRepository.findById(issueID).get() : null;
-
-        //then
-        assertNotNull(actualIssueAfterAssignment);
-        assertEquals(uuid, actualIssueAfterAssignment.getAssigneeID());
+        assertMessage(PROJECT_ID_EMPTY, () -> issueService.deleteIssue(ISSUE_ID));
+        verify(issueRepository, never()).deleteById(any());
     }
 
     @Test
-    public void assignCurrentUserToIssue_throwsIssueDoesNotExistsExceptionTest() {
+    void deleteIssue_throwsIssueDoesNotExistsExceptionTest() {
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.empty());
 
-        //given
-        Integer fakeIssueID = -10;
-
-        //when
-        Exception exception = assertThrows(RuntimeException.class, () -> issueService.assignCurrentUserToIssue(fakeIssueID));
-
-        //then
-        assertEquals(ISSUE_DOES_NOT_EXISTS, exception.getMessage());
+        assertMessage(ISSUE_DOES_NOT_EXISTS, () -> issueService.deleteIssue(ISSUE_ID));
     }
 
     @Test
-    public void deleteUserToIssueAssignment_happyPathTest() {
+    void assignCurrentUserToIssue_happyPathTest() {
+        Issue existing = issue(ISSUE_ID, TO_DO);
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.of(existing));
+        when(userService.getCurrentLoggedUser()).thenReturn(createCurrentLoggedInUser());
 
-        //given
-        Issue issue = createIssueEntity();
-        issueRepository.save(issue);
-        Integer issueID = issue.getId();
-        String uuid = UUID.randomUUID().toString();
-        when(userService.getCurrentLoggedUser()).thenReturn(UserBuilder.createAnotherCurrentLoggedInUser(uuid));
-        issueService.assignCurrentUserToIssue(issueID);
+        issueService.assignCurrentUserToIssue(ISSUE_ID);
 
-        //when
-        issueService.deleteUserToIssueAssignment(issueID);
-        Issue actualIssueAfterAssignmentRemoval = issueRepository.findById(issueID).isPresent() ? issueRepository.findById(issueID).get() : null;
-
-        //then
-        assertNotNull(actualIssueAfterAssignmentRemoval);
-        assertNull(actualIssueAfterAssignmentRemoval.getAssigneeID());
+        assertEquals(CURRENT_USER_UUID, existing.getAssigneeID());
+        verify(issueRepository).save(existing);
     }
 
     @Test
-    public void deleteUserToIssueAssignment_throwsIssueDoesNotExistsExceptionTest() {
+    void assignCurrentUserToIssue_throwsIssueDoesNotExistsExceptionTest() {
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.empty());
 
-        //given
-        Integer fakeIssueID = -10;
-
-        //when
-        Exception exception = assertThrows(RuntimeException.class, () -> issueService.deleteUserToIssueAssignment(fakeIssueID));
-
-        //then
-        assertEquals(ISSUE_DOES_NOT_EXISTS, exception.getMessage());
+        assertMessage(ISSUE_DOES_NOT_EXISTS, () -> issueService.assignCurrentUserToIssue(ISSUE_ID));
     }
 
     @Test
-    public void getGeneralIssuesInfoBySprintID_happyPathTest() {
+    void deleteUserToIssueAssignment_happyPathTest() {
+        Issue existing = issue(ISSUE_ID, TO_DO);
+        existing.setAssigneeID(CURRENT_USER_UUID);
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.of(existing));
 
-        //given
-        long expectedIssuesInSprintAmount = 1;
-        Sprint sprint = SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.FALSE);
-        Issue issue = IssueBuilder.createIssueEntityWithSprint(sprint);
+        issueService.deleteUserToIssueAssignment(ISSUE_ID);
 
-        sprintRepository.save(sprint);
-        issueRepository.save(issue);
-
-        //when
-        List<IssueGeneralDTO> sprintIssues = issueService.getGeneralIssuesInfoBySprintID(sprint.getId());
-        int actualSprintIssuesAmount = sprintIssues.size();
-
-        //then
-        assertEquals(expectedIssuesInSprintAmount, actualSprintIssuesAmount);
+        assertNull(existing.getAssigneeID());
+        verify(issueRepository).save(existing);
     }
 
     @Test
-    public void getGeneralIssuesInfoBySprintID_throwsSprintDoesNotExistsExceptionTest() {
+    void deleteUserToIssueAssignment_throwsIssueDoesNotExistsExceptionTest() {
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.empty());
 
-        //given
-        Integer fakeSprintID = -10;
+        assertMessage(ISSUE_DOES_NOT_EXISTS, () -> issueService.deleteUserToIssueAssignment(ISSUE_ID));
+    }
 
-        //when
-        Exception exception = assertThrows(RuntimeException.class, () -> issueService.getGeneralIssuesInfoBySprintID(fakeSprintID));
+    // --- status flow ---
 
-        //then
-        assertEquals(SPRINT_DOES_NOT_EXISTS, exception.getMessage());
+    @Test
+    void changeIssueStatus_happyPathTest() {
+        assertStatusChangeAllowed(TO_DO, IN_PROGRESS);
     }
 
     @Test
-    public void changeIssueStatus_happyPathTest() {
-
-        //given
-        Sprint sprint = SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.TRUE);
-        Issue issue = createIssueEntityWithSprint(sprint);
-        issue.setIssueStatus(issueStatusRepository.findById(IssueStatusID.TO_DO.getStatusID()).orElse(null));
-
-        sprintRepository.save(sprint);
-        issueRepository.save(issue);
-
-        Integer inProgressStatusID = IssueStatusID.IN_PROGRESS.getStatusID();
-
-        //when
-        issueService.changeIssueStatus(issue.getId(), inProgressStatusID);
-        Issue issueStateAfterStatusChange = issueRepository.findById(issue.getId()).orElse(null);
-
-        //then
-        assertNotNull(issueStateAfterStatusChange);
-        assertEquals(inProgressStatusID, issueStateAfterStatusChange.getIssueStatus().getId());
+    void changeIssueStatus_throwsStatusFlowOrderViolation_happyPath_IssueComesBackFromCodeReviewToInProgress() {
+        assertStatusChangeAllowed(CODE_REVIEW, IN_PROGRESS);
     }
 
     @Test
-    public void changeIssueStatus_throwsIssueDoesNotExistsExceptionTest() {
-
-        //given
-        Integer fakeIssueID = -10;
-
-        //when
-        Exception exception = assertThrows(RuntimeException.class, () -> issueService.changeIssueStatus(fakeIssueID, null));
-
-        //then
-        assertEquals(ISSUE_DOES_NOT_EXISTS, exception.getMessage());
+    void changeIssueStatus_throwsStatusFlowOrderViolation_happyPath_IssueComesBackFromTestsToInProgress() {
+        assertStatusChangeAllowed(IN_TESTS, IN_PROGRESS);
     }
 
     @Test
-    public void changeIssueStatus_throwsStatusChangeImpossibleSprintUnassignedExceptionTest() {
-
-        //given
-        Issue issue = createIssueEntity();
-        issueRepository.save(issue);
-
-        //when
-        Exception exception = assertThrows(RuntimeException.class, () -> issueService.changeIssueStatus(issue.getId(), null));
-
-        //then
-        assertEquals(IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_EMPTY, exception.getMessage());
+    void changeIssueStatus_throwsStatusFlowOrderViolation_StatusChangeOfDONEIssue() {
+        assertStatusChangeRejected(DONE, IN_PROGRESS);
     }
 
     @Test
-    public void changeIssueStatus_throwsStatusChangeImpossibleSprintNotActiveExceptionTest() {
-
-        //given
-        Sprint sprint = SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.FALSE);
-        Issue issue = createIssueEntityWithSprint(sprint);
-        issue.setIssueStatus(issueStatusRepository.findById(IssueStatusID.TO_DO.getStatusID()).orElse(null));
-
-        sprintRepository.save(sprint);
-        issueRepository.save(issue);
-
-        //when
-        Exception exception = assertThrows(RuntimeException.class, () -> issueService.changeIssueStatus(issue.getId(), null));
-
-        //then
-        assertEquals(IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_NOT_ACTIVE, exception.getMessage());
+    void changeIssueStatus_throwsStatusFlowOrderViolation_UnnaturalStatusFlowOrder() {
+        assertStatusChangeRejected(TO_DO, DONE);
     }
 
     @Test
-    public void changeIssueStatus_throwsStatusChangeImpossibleGivenStatusDoesNotExistsExceptionTest() {
+    void changeIssueStatus_throwsIssueDoesNotExistsExceptionTest() {
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.empty());
 
-        //given
-        Sprint sprint = SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.TRUE);
-        Issue issue = createIssueEntityWithSprint(sprint);
-        issue.setIssueStatus(issueStatusRepository.findById(IssueStatusID.TO_DO.getStatusID()).orElse(null));
-
-        sprintRepository.save(sprint);
-        issueRepository.save(issue);
-
-        Integer fakeIssueStatusID = 6;
-
-        //when
-        Exception exception = assertThrows(RuntimeException.class, () -> issueService.changeIssueStatus(issue.getId(), fakeIssueStatusID));
-
-        //then
-        assertEquals(STATUS_DOES_NOT_EXISTS, exception.getMessage());
+        assertMessage(ISSUE_DOES_NOT_EXISTS, () -> issueService.changeIssueStatus(ISSUE_ID, IN_PROGRESS.getStatusID()));
     }
 
     @Test
-    public void changeIssueStatus_throwsStatusFlowOrderViolation_StatusChangeOfDONEIssue() {
-
-        //given
-        Sprint sprint = SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.TRUE);
-        Issue issue = createIssueEntityWithSprint(sprint);
-        issue.setIssueStatus(issueStatusRepository.findById(IssueStatusID.DONE.getStatusID()).orElse(null));
-
-        sprintRepository.save(sprint);
-        issueRepository.save(issue);
-
-        Integer toDOStatusID = IssueStatusID.TO_DO.getStatusID();
-
-        //when
-        Exception exception = assertThrows(RuntimeException.class, () -> issueService.changeIssueStatus(issue.getId(), toDOStatusID));
-
-        //then
-        assertEquals(STATUS_FLOW_ORDER_VIOLATION, exception.getMessage());
+    void changeIssueStatus_throwsNullIdentifierExceptionTest() {
+        assertThrows(NullIdentifierException.class, () -> issueService.changeIssueStatus(null, IN_PROGRESS.getStatusID()));
     }
 
     @Test
-    public void changeIssueStatus_throwsStatusFlowOrderViolation_UnnaturalStatusFlowOrder() {
+    void changeIssueStatus_throwsStatusChangeImpossibleSprintUnassignedExceptionTest() {
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.of(issue(ISSUE_ID, TO_DO)));
 
-        //given
-        Sprint sprint = SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.TRUE);
-        Issue issue = createIssueEntityWithSprint(sprint);
-        issue.setIssueStatus(issueStatusRepository.findById(IssueStatusID.IN_PROGRESS.getStatusID()).orElse(null));
-
-        sprintRepository.save(sprint);
-        issueRepository.save(issue);
-
-        Integer doneStatusID = IssueStatusID.DONE.getStatusID();
-
-        //when
-        Exception exception = assertThrows(RuntimeException.class, () -> issueService.changeIssueStatus(issue.getId(), doneStatusID));
-
-        //then
-        assertEquals(STATUS_FLOW_ORDER_VIOLATION, exception.getMessage());
+        assertMessage(IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_EMPTY, () -> issueService.changeIssueStatus(ISSUE_ID, IN_PROGRESS.getStatusID()));
     }
 
     @Test
-    public void changeIssueStatus_throwsStatusFlowOrderViolation_happyPath_IssueComesBackFromCodeReviewToInProgress() {
+    void changeIssueStatus_throwsStatusChangeImpossibleSprintNotActiveExceptionTest() {
+        Issue existing = issue(ISSUE_ID, TO_DO);
+        existing.setSprint(sprint(false));
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.of(existing));
 
-        //given
-        Sprint sprint = SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.TRUE);
-        Issue issue = createIssueEntityWithSprint(sprint);
-        issue.setIssueStatus(issueStatusRepository.findById(IssueStatusID.CODE_REVIEW.getStatusID()).orElse(null));
-
-        sprintRepository.save(sprint);
-        issueRepository.save(issue);
-
-        Integer inProgressStatusID = IssueStatusID.IN_PROGRESS.getStatusID();
-
-        //when
-        issueService.changeIssueStatus(issue.getId(), inProgressStatusID);
-        Issue issueStateAfterStatusChange = issueRepository.findById(issue.getId()).orElse(null);
-
-        //then
-        assertNotNull(issueStateAfterStatusChange);
-        assertEquals(inProgressStatusID, issueStateAfterStatusChange.getIssueStatus().getId());
+        assertMessage(IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_NOT_ACTIVE, () -> issueService.changeIssueStatus(ISSUE_ID, IN_PROGRESS.getStatusID()));
     }
 
     @Test
-    public void changeIssueStatus_throwsStatusFlowOrderViolation_happyPath_IssueComesBackFromTestsToInProgress() {
+    void changeIssueStatus_throwsStatusChangeImpossibleGivenStatusDoesNotExistsExceptionTest() {
+        Issue existing = issue(ISSUE_ID, TO_DO);
+        existing.setSprint(sprint(true));
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.of(existing));
+        when(issueStatusRepository.findById(99)).thenReturn(Optional.empty());
 
-        //given
-        Sprint sprint = SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.TRUE);
-        Issue issue = createIssueEntityWithSprint(sprint);
-        issue.setIssueStatus(issueStatusRepository.findById(IssueStatusID.IN_TESTS.getStatusID()).orElse(null));
-
-        sprintRepository.save(sprint);
-        issueRepository.save(issue);
-
-        Integer inProgressStatusID = IssueStatusID.IN_PROGRESS.getStatusID();
-
-        //when
-        issueService.changeIssueStatus(issue.getId(), inProgressStatusID);
-        Issue issueStateAfterStatusChange = issueRepository.findById(issue.getId()).orElse(null);
-
-        //then
-        assertNotNull(issueStateAfterStatusChange);
-        assertEquals(inProgressStatusID, issueStateAfterStatusChange.getIssueStatus().getId());
+        assertMessage(STATUS_DOES_NOT_EXISTS, () -> issueService.changeIssueStatus(ISSUE_ID, 99));
     }
 
-    @Test
-    public void getGeneralIssuesInfoByUserID_returnsUserIssuesTest() {
+    private void assertStatusChangeAllowed(IssueStatusID from, IssueStatusID to) {
+        Issue existing = issueInActiveSprint(from);
+        when(issueStatusRepository.findById(to.getStatusID())).thenReturn(Optional.of(status(to)));
 
-        //given
-        when(userService.getUserByUUID(any())).thenReturn(createCurrentLoggedInUser());
-        Issue userIssue = issueRepository.save(createIssueEntityWithAssignee(CURRENT_USER_UUID));
-        issueRepository.save(createIssueEntity());
-        int expectedReturnedListSize = 1;
+        issueService.changeIssueStatus(ISSUE_ID, to.getStatusID());
 
-        //when
-        List<IssueGeneralDTO> returedList = issueService.getGeneralIssuesInfoByUserID();
-        int actualReturnedListSize = returedList.size();
-        IssueGeneralDTO actualElement = returedList.get(0);
-
-        //then
-        assertEquals(expectedReturnedListSize, actualReturnedListSize);
-        assertEquals(userIssue.getId(), actualElement.getId());
-        assertEquals(userIssue.getName(), actualElement.getName());
-        assertEquals(createCurrentLoggedInUser(), actualElement.getAssignee());
+        assertEquals(to.getStatusID(), existing.getIssueStatus().getId());
+        verify(issueRepository).save(existing);
     }
 
-    @Test
-    public void getGeneralIssuesInfoByUserID_returnsEmptyListTest() {
+    private void assertStatusChangeRejected(IssueStatusID from, IssueStatusID to) {
+        Issue existing = issueInActiveSprint(from);
+        when(issueStatusRepository.findById(to.getStatusID())).thenReturn(Optional.of(status(to)));
 
-        //given
-        List<IssueGeneralDTO> emptyList = Collections.emptyList();
-        when(userService.getUserByUUID(any())).thenReturn(createCurrentLoggedInUser());
-
-        //when
-        List<IssueGeneralDTO> returnedList = issueService.getGeneralIssuesInfoByUserID();
-
-        //then
-        assertArrayEquals(emptyList.toArray(), returnedList.toArray());
+        assertMessage(STATUS_FLOW_ORDER_VIOLATION, () -> issueService.changeIssueStatus(ISSUE_ID, to.getStatusID()));
+        assertEquals(from.getStatusID(), existing.getIssueStatus().getId());
+        verify(issueRepository, never()).save(any());
     }
 
-    @Test
-    public void createIssue_throwsBusinessRuleException_whenMixingEstimationUnitsInProject() {
-        IssueMRO firstIssue = createDefaultIssue(defaultScrumProject.getId());
-        firstIssue.setEstimation(Estimation.of(5, EstimationUnit.STORY_POINTS));
-        issueService.createIssue(firstIssue);
+    // --- helpers ---
 
-        IssueMRO secondIssueWithHours = createDefaultIssue(defaultScrumProject.getId());
-        secondIssueWithHours.setEstimation(Estimation.of(3, EstimationUnit.HOURS));
-
-        assertThrows(BusinessRuleException.class, () -> issueService.createIssue(secondIssueWithHours));
+    private Issue issueInActiveSprint(IssueStatusID statusID) {
+        Issue existing = issue(ISSUE_ID, statusID);
+        existing.setSprint(sprint(true));
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.of(existing));
+        return existing;
     }
 
-    @Test
-    public void updateIssue_throwsBusinessRuleException_whenMixingEstimationUnitsInProject() {
-        IssueMRO firstIssue = createDefaultIssue(defaultScrumProject.getId());
-        firstIssue.setEstimation(Estimation.of(5, EstimationUnit.STORY_POINTS));
-        issueService.createIssue(firstIssue);
-
-        IssueMRO secondIssue = createDefaultIssue(defaultScrumProject.getId());
-        secondIssue.setEstimation(Estimation.of(3, EstimationUnit.STORY_POINTS));
-        IssueDTO createdSecond = issueService.createIssue(secondIssue);
-
-        IssueMRO updateWithHours = IssueMRO.builder()
-                .issueID(createdSecond.getIssueID())
-                .name(OTHER_ISSUE_NAME)
-                .description(OTHER_ISSUE_DESCRIPTION)
-                .estimation(Estimation.of(4, EstimationUnit.HOURS))
-                .build();
-
-        assertThrows(BusinessRuleException.class, () -> issueService.updateIssue(updateWithHours));
+    private void stubProjectAndToDoStatus() {
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(issueStatusRepository.findById(TO_DO.getStatusID())).thenReturn(Optional.of(status(TO_DO)));
     }
 
-    private Issue prepareIssueWithComments() {
+    private static Issue issue(int id, IssueStatusID statusID) {
+        return Issue.builder().id(id).name("Issue " + id).description("d").issueStatus(status(statusID)).comments(new HashSet<>()).build();
+    }
 
-        Date NOW = new Date();
-        Comment comment = Comment.builder()
-                .body(DEFAULT_COMMENT_BODY)
-                .build();
-        comment.setCreatedBy(CURRENT_USER_UUID);
-        comment.setCreatedDate(NOW);
-        comment.setLastModifiedBy(CURRENT_USER_UUID);
-        comment.setLastModifiedDate(NOW);
-        commentRepository.save(comment);
+    private static IssueStatus status(IssueStatusID statusID) {
+        IssueStatus status = new IssueStatus();
+        status.setId(statusID.getStatusID());
+        return status;
+    }
 
-        Issue issueWithComment = createIssueEntity();
-        Set<Comment> issueComments = issueWithComment.getComments();
-        issueComments.add(comment);
-        issueWithComment.setComments(issueComments);
-        issueRepository.save(issueWithComment);
+    private static IssueType type(Integer id) {
+        IssueType type = new IssueType();
+        type.setId(id);
+        return type;
+    }
 
-        return issueWithComment;
+    private static IssuePriority priority(Integer id) {
+        IssuePriority priority = new IssuePriority();
+        priority.setId(id);
+        return priority;
+    }
+
+    private static Sprint sprint(boolean active) {
+        return Sprint.builder().id(SPRINT_ID).name("Sprint").active(active).build();
+    }
+
+    private static void assertMessage(String expected, org.junit.jupiter.api.function.Executable call) {
+        assertEquals(expected, assertThrows(RuntimeException.class, call).getMessage());
     }
 }

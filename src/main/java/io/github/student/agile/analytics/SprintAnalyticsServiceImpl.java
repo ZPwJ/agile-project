@@ -2,7 +2,6 @@ package io.github.student.agile.analytics;
 
 import io.github.student.agile.common.exception.BusinessRuleException;
 import io.github.student.agile.common.exception.ResourceNotFoundException;
-import io.github.student.agile.issue.AuditRevisionEntity;
 import io.github.student.agile.issue.Estimation;
 import io.github.student.agile.issue.EstimationUnit;
 import io.github.student.agile.issue.Issue;
@@ -11,12 +10,7 @@ import io.github.student.agile.project.Project;
 import io.github.student.agile.project.ProjectRepository;
 import io.github.student.agile.sprint.Sprint;
 import io.github.student.agile.sprint.SprintRepository;
-import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
-import org.hibernate.envers.AuditReader;
-import org.hibernate.envers.AuditReaderFactory;
-import org.hibernate.envers.RevisionType;
-import org.hibernate.envers.query.AuditEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,7 +42,7 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
     private final SprintRepository sprintRepository;
     private final IssueRepository issueRepository;
     private final ProjectRepository projectRepository;
-    private final EntityManager entityManager;
+    private final SprintHistoryReader sprintHistoryReader;
 
     @Override
     public SprintReportDTO getSprintReport(Integer sprintId) {
@@ -68,7 +62,7 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
         }
 
         ZonedDateTime closedAt = sprint.getClosedAt();
-        List<IssueSnapshot> history = loadSprintHistory(sprintId);
+        List<IssueSnapshot> history = sprintHistoryReader.load(sprintId);
 
         if (history.isEmpty()) {
             List<Estimation> currentEstimations = issueRepository.findAllBySprint(sprint).stream()
@@ -112,7 +106,7 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
         }
 
         ZonedDateTime closedAt = sprint.getClosedAt();
-        List<IssueSnapshot> history = loadSprintHistory(sprintId);
+        List<IssueSnapshot> history = sprintHistoryReader.load(sprintId);
 
         if (history.isEmpty()) {
             List<Issue> current = issueRepository.findAllBySprint(sprint);
@@ -230,52 +224,6 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
         return sb.toString();
     }
 
-    private List<IssueSnapshot> loadSprintHistory(Integer sprintId) {
-        AuditReader auditReader = AuditReaderFactory.get(entityManager);
-        @SuppressWarnings("unchecked")
-        List<Integer> issueIds = auditReader.createQuery()
-                .forRevisionsOfEntity(Issue.class, false, true)
-                .addProjection(AuditEntity.id())
-                .add(AuditEntity.relatedId("sprint").eq(sprintId))
-                .getResultList()
-                .stream()
-                .map(id -> (Integer) id)
-                .distinct()
-                .toList();
-
-        if (issueIds.isEmpty()) {
-            return List.of();
-        }
-
-        @SuppressWarnings("unchecked")
-        List<Object[]> rows = auditReader.createQuery()
-                .forRevisionsOfEntity(Issue.class, false, true)
-                .add(AuditEntity.id().in(issueIds))
-                .addOrder(AuditEntity.revisionNumber().asc())
-                .getResultList();
-
-        List<IssueSnapshot> snapshots = new ArrayList<>(rows.size());
-        for (Object[] row : rows) {
-            Issue issue = (Issue) row[0];
-            AuditRevisionEntity rev = (AuditRevisionEntity) row[1];
-            RevisionType revType = (RevisionType) row[2];
-
-            Integer revSprintId = (revType == RevisionType.DEL || issue.getSprint() == null)
-                    ? null
-                    : issue.getSprint().getId();
-            Integer statusId = issue.getIssueStatus() == null ? null : issue.getIssueStatus().getId();
-
-            snapshots.add(new IssueSnapshot(
-                    issue.getId(),
-                    revSprintId,
-                    statusId,
-                    issue.getEstimation(),
-                    rev.getChangedAt()
-            ));
-        }
-        return snapshots;
-    }
-
     private SprintComparisonItemDTO toComparisonItem(Sprint sprint) {
         SprintReportDTO report = buildSprintReport(sprint);
         int totalIssues = report.getDoneCount() + report.getNotDoneCount();
@@ -323,7 +271,7 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
 
     private SprintReportDTO buildSprintReport(Sprint sprint) {
         Integer sprintId = sprint.getId();
-        List<IssueSnapshot> history = loadSprintHistory(sprintId);
+        List<IssueSnapshot> history = sprintHistoryReader.load(sprintId);
         if (history.isEmpty()) {
             return reportFromCurrentIssues(sprint);
         }

@@ -15,7 +15,7 @@
 ## Nowe funkcjonalności
 
 ### WF-1. Raport podsumowujący sprint
-GET /api/report/{sprintID}
+`GET /api/report/{sprintID}`
 - Działa dla sprintów aktywnych lub ukończonych, dla nierozpoczętych zwraca błąd 400.
 - Dla nieistniejącego sprintu zwraca błąd 404.
 - Oprócz pól wymaganych w projekcie raport zawiera też: 
@@ -26,6 +26,7 @@ GET /api/report/{sprintID}
 - Lista zadań należących do sprintu i stan ich ukończenia jest pobierana dla momentu zakończenia sprintu (jeśli jej nie ma, to dla obecnej chwili). Wartości estymacji są aktualne, ponieważ historia zmian estymacji nie jest przechowywana.
 
 ### WF-2. Obliczanie velocity (issue #124)
+`GET /api/report/velocity/{sprintID}`
 - Dodany serwis `VelocityService` z metodą `calculateVelocity(Integer sprintId)`, obliczającą sumę estymacji ukończonych zadań w danym sprincie.
 - Za ukończone uznawane są zadania o statusie `DONE`.
 - Zadania nieukończone oraz zadania bez estymacji nie są uwzględniane w obliczeniach.
@@ -33,16 +34,6 @@ GET /api/report/{sprintID}
 - W przypadku nieistniejącego sprintu zgłaszany jest wyjątek.
 - Obliczenia wykorzystują aktualne wartości estymacji, ponieważ historia zmian estymacji nie jest przechowywana.
 - Obliczanie velocity działa zarówno dla aktywnych, jak i zakończonych sprintów.
-
-#### Testy
-- Dodano 7 testów jednostkowych oraz 1 test integracyjny.
-- Test integracyjny sprawdza poprawność obliczania velocity przed zakończeniem sprintu i po jego zakończeniu.
-- Wszystkie testy zakończyły się poprawnie.
-- Pokrycie instrukcji i gałęzi klasy `VelocityService` według JaCoCo wyniosło 100%.
-
-Uruchomienie testów jednostkowych: `mvn -Dtest=VelocityServiceTest test`
-Uruchomienie testu integracyjnego: `mvn -Dtest=VelocityIntegrationTest test`
-Generowanie raportu pokrycia: `mvn clean test jacoco:report`
 
 ### WF-3. Wykres Burndown
 `GET /api/analytics/sprints/{sprintId}/burndown`
@@ -61,10 +52,18 @@ Generowanie raportu pokrycia: `mvn clean test jacoco:report`
 - Uwzględnia dynamiczne zmiany zakresu sprintu (`totalScope`) w poszczególnych dniach na podstawie `SprintHistoryService` oraz narastającą sumę ukończonych punktów (`completed`).
 - Zakres czasowy liczony od `startDate` do `endDate` (lub do bieżącej daty dla aktywnego sprintu).
 
-### Testy (WF-3 i WF-4)
-- Dodano 7 testów jednostkowych serwisu (`SprintAnalyticsServiceImplTest`) oraz 4 testy warstwy kontrolera (`SprintAnalyticsRestControllerTest`), pokrywających m.in. brak sprintu (`404`), brak `startDate`, pusty sprint, respektowanie `endDate` oraz dynamiczne zmiany zakresu.
-- Wszystkie testy zakończyły się poprawnie.
-- Uruchomienie testów: `mvn -Dtest=SprintAnalyticsServiceImplTest,SprintAnalyticsRestControllerTest test`
+### WF-5 i WF-6. Porównanie sprintów z filtrowaniem
+`GET /api/reports/sprints`
+- parametry do filtrowania należy umieścić w query stringu:
+  - projectId - int
+  - from, to - daty w formacie ISO
+- Sposób filtrowania po datach: zaliczane wszystkie sprinty nachodzące na przedział.
+- Dla nieistniejącego projektu zwraca status 404.
+- Dla przedziału dat bez sprintów zwraca pustą listę raportów.
+
+## WF-7. Eksport raportu do CSV
+`GET /api/reports/sprints/csv`
+- Wszystkie szczegóły jak wyżej
 
 ## Migracja bazy danych do nowej wersji
 Po uruchomieniu nowej wersi aplikacja spróbuje uzupełnić brakujące dane historyczne:
@@ -72,7 +71,11 @@ Po uruchomieniu nowej wersi aplikacja spróbuje uzupełnić brakujące dane hist
 - Dla każdego ukończonego zadania data ukończenia zostanie uzupełniona LAST_MODIFIED_DATE zadania.
 Statystyki będą generowane poprawnie od momentu przejścia na nową wersję.
 
-# uwagi do grupy
-- Zaleca się dodawanie/usuwanie zadań ze sprintów za pomocą SprintHistoryService, a nie bezpośrednio przez repozytorium, żeby nie zapomnieć o zapisie do historii.
-- PostgreSql przechowuje czas z mniejszą dokładnościa, niż Java. W związku z tym wyszukiwanie w bazie danych dat z jakiegoś przedziału może nie zwrócić wiersza z datą równą końcowi przedziału. Z tego powodu przy pobieraniu historii z SprintHistoryRepository zaleca się zaokrąglanie dat do mikrosekund lub pobieranie z SprintHistoryService.
+## Testy 
+Uruchomienie testów z generowaniem raportu pokrycia: `mvn clean test jacoco:report`.
+Z wykorzystaniem kontenera Sonarqube: `mvn clean verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar`. Wymaga wygenerowania tokena dla projektu i umieszczenia go w pom.xml.
+Wszystkie testy kończą się sukcesem, pokrycie kodu 75,4%.
+
+## Demo
+Przygotowano bazę demową dla nowych funkcjonalności. Aby ją uruchomić, w application.yml należy zmienić spring.sql.init.platform na "demo" zamiast "prod" i uruchomić Docker Compose jak przy zwykłym uruchamianiu projektu. Uwaga: nadpisuje istniejącaą bazę danych.
 

@@ -20,7 +20,7 @@ does not create duplicate demonstration projects.
 
 ## Running with Docker Compose
 
-Configure the local `.env` file before starting the services.
+Create the local `.env` file from `.env.example` before starting the services (see [README.md](README.md)).
 Do not commit passwords or client secrets.
 
 Start the required services:

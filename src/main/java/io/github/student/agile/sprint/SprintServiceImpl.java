@@ -1,19 +1,21 @@
 package io.github.student.agile.sprint;
 
-import io.github.student.agile.issue.IssueHistoryService;
-import io.github.student.agile.issue.MonotonicClock;
-
+import io.github.student.agile.common.CollectionsUtils;
+import io.github.student.agile.common.DateUtils;
 import io.github.student.agile.common.exception.BusinessRuleException;
 import io.github.student.agile.common.exception.NullIdentifierException;
 import io.github.student.agile.common.exception.ResourceNotFoundException;
-import io.github.student.agile.issue.Issue;
-import io.github.student.agile.project.Project;
-import io.github.student.agile.issue.IssueRepository;
 import io.github.student.agile.dictionary.IssueStatusRepository;
+import io.github.student.agile.issue.AuditRevisionEntity;
+import io.github.student.agile.issue.Issue;
+import io.github.student.agile.issue.IssueRepository;
+import io.github.student.agile.project.Project;
 import io.github.student.agile.project.ProjectRepository;
+import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.tuple.Pair;
+import org.hibernate.envers.AuditReaderFactory;
 import org.springframework.stereotype.Service;
 
 import java.time.ZonedDateTime;
@@ -37,8 +39,6 @@ import static io.github.student.agile.common.exception.ExceptionMessages.SPRINT_
 import static io.github.student.agile.common.exception.ExceptionMessages.SPRINT_START_DATE_IN_THE_FUTURE;
 import static io.github.student.agile.dictionary.IssueStatusID.DONE;
 import static io.github.student.agile.dictionary.IssueStatusID.TO_DO;
-import static io.github.student.agile.common.DateUtils.reduceTimeFromZonedDateTime;
-import static io.github.student.agile.common.CollectionsUtils.splitSetIntoTwoSubSets;
 import static java.lang.Boolean.FALSE;
 import static java.lang.Boolean.TRUE;
 import static java.util.Objects.isNull;
@@ -56,7 +56,7 @@ class SprintServiceImpl implements SprintService {
     private final ProjectRepository projectRepository;
     private final IssueStatusRepository issueStatusRepository;
     private final SprintDTOMapper sprintDTOMapper;
-    private final IssueHistoryService issueHistoryService;
+    private final EntityManager entityManager;
 
     @Override
     public SprintDTO getActiveSprint(Integer projectID) {
@@ -182,7 +182,6 @@ class SprintServiceImpl implements SprintService {
 
         issue.setSprint(sprint);
         issueRepository.save(issue);
-        issueHistoryService.recordSnapshot(issue);
     }
 
     @Override
@@ -200,7 +199,6 @@ class SprintServiceImpl implements SprintService {
 
         issue.setSprint(null);
         issueRepository.save(issue);
-        issueHistoryService.recordSnapshot(issue);
     }
 
     @Override
@@ -223,7 +221,7 @@ class SprintServiceImpl implements SprintService {
         }
 
         if (isNull(updated.getStartDate())) {
-            updated.setStartDate(ZonedDateTime.now());
+            updated.setStartDate(AuditRevisionEntity.nextTimestamp());
         }
 
         validateSprintDatesOrder(updated.getStartDate(), updated.getEndDate());
@@ -241,17 +239,20 @@ class SprintServiceImpl implements SprintService {
         Sprint updated = sprintRepository.findByActiveAndProject(TRUE, project)
                 .orElseThrow(() -> new BusinessRuleException(NO_ACTIVE_SPRINT_IN_PROJECT));
 
-        Pair<Set<Issue>, Set<Issue>> dividedSet = splitSetIntoTwoSubSets(updated.getSprintIssues(), issue -> issue.getIssueStatus().getId().equals(DONE.getStatusID()));
+        Pair<Set<Issue>, Set<Issue>> dividedSet = CollectionsUtils.splitSetIntoTwoSubSets(
+                updated.getSprintIssues(),
+                issue -> issue.getIssueStatus().getId().equals(DONE.getStatusID()));
         Set<Issue> doneIssues = dividedSet.getKey();
         Set<Issue> uncompletedIssues = dividedSet.getValue();
-        // same instant on the sprint and on the close snapshots lets reports tell close-time removals apart
-        ZonedDateTime closedAt = MonotonicClock.now();
+
+        AuditRevisionEntity rev = AuditReaderFactory.get(entityManager)
+                .getCurrentRevision(AuditRevisionEntity.class, true);
+        ZonedDateTime closedAt = rev.getChangedAt();
 
         uncompletedIssues.forEach(issue -> {
             issue.setSprint(null);
             issue.setIssueStatus(issueStatusRepository.findById(TO_DO.getStatusID()).orElseThrow());
             issueRepository.save(issue);
-            issueHistoryService.recordSnapshot(issue, closedAt);
         });
 
         updated.setSprintIssues(new HashSet<>(doneIssues));
@@ -272,7 +273,7 @@ class SprintServiceImpl implements SprintService {
 
     private Pair<Boolean, String> validateSprintDatesForStart(Sprint sprint) {
 
-        ZonedDateTime currentSystemDate = reduceTimeFromZonedDateTime(ZonedDateTime.now());
+        ZonedDateTime currentSystemDate = DateUtils.reduceTimeFromZonedDateTime(ZonedDateTime.now());
         Optional<ZonedDateTime> startSprintDate = ofNullable(sprint.getStartDate());
         boolean isSprintActive = sprint.getActive();
 
@@ -284,7 +285,7 @@ class SprintServiceImpl implements SprintService {
             return Pair.of(TRUE, DATES_VALID);
         }
 
-        ZonedDateTime startSprintDateReduced = reduceTimeFromZonedDateTime(startSprintDate.get());
+        ZonedDateTime startSprintDateReduced = DateUtils.reduceTimeFromZonedDateTime(startSprintDate.get());
         boolean isLaterThanCurrentSystemDate = startSprintDateReduced.isAfter(currentSystemDate);
         if (isLaterThanCurrentSystemDate) {
             return Pair.of(FALSE, SPRINT_START_DATE_IN_THE_FUTURE);

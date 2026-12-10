@@ -82,7 +82,7 @@ The code in `io.github.student.agile` is split by feature, not by layer. Each pa
 
 | Package | Contents |
 |---|---|
-| `issue` | issues, their history and issue endpoints |
+| `issue` | issues, their Envers audit history (`issue_aud`) and issue endpoints |
 | `sprint` | sprints and sprint endpoints |
 | `analytics` | sprint report, burndown, burnup, comparison and CSV export |
 | `project` | projects, backlogs and project members |
@@ -270,13 +270,13 @@ Errors: unknown sprint → `404`, non-numeric id → `400` (body: `status`, `mes
 
 - **Done** means status `DONE` only; every other status counts as not done.
 - **Issues without estimation** are counted in `doneCount` / `notDoneCount` but add `0` points.
-- **Source of data:** the report is computed from `issue_history` (every change of an issue's sprint, status or estimation is recorded).
-  - Start state = each issue's latest history entry at or before `startDate`.
-  - End state = latest entry at or before `closedAt` for a closed sprint, or now for an active one.
+- **Source of data:** the report is computed from Hibernate Envers audit history (`issue_aud` and `revinfo` — every change of an issue's sprint, status or estimation creates a revision).
+  - Start state = each issue's latest revision at or before `startDate`.
+  - End state = latest revision at or before `closedAt` for a closed sprint, or now for an active one.
 - **Closing a sprint** (`stopSprint`) stores its closing moment in `sprint.closed_at`. Unfinished issues moved back to the backlog at that moment still count as `notDone`.
 - **Scope changes during the sprint:** issues added after the start are counted in the result but not in `initialIssueCount`; issues removed before closing are not counted at all.
-- **Estimation changes after closing** do not change the report of a closed sprint (estimations are taken from history at `closedAt`).
-- **Sprints without history** (data from before migration `V3`) are reported from the issues currently assigned to the sprint, and `initialIssueCount` equals their number.
+- **Estimation changes after closing** do not change the report of a closed sprint (estimations are taken from audit history at `closedAt`).
+- **Sprints without history** (data from before migration `V5`, when Envers auditing replaced manual `issue_history` without migrating legacy rows) are reported from the issues currently assigned to the sprint, and `initialIssueCount` equals their number.
 - **Planned start date:** if `startDate` was set before the sprint was actually started, the start state is taken at that planned date.
 
 ### Burndown
@@ -296,71 +296,41 @@ Errors: unknown sprint → `404`, non-numeric id → `400` (body: `status`, `mes
 Rules:
 
 - `remaining` = sum of estimations of issues that are in the sprint and not `DONE` (equivalent to start − done, adjusted by scope changes). It is never below `0`; issues without estimation add `0`.
-- The first point (day of `startDate`) is the **start point**: the state at `startDate` taken from `issue_history`. Each following day shows the state at the end of that day.
+- The first point (day of `startDate`) is the **start point**: the state at `startDate` taken from Envers audit history (`issue_aud`). Each following day shows the state at the end of that day.
 - One point per day, up to `endDate`, or up to today if the sprint has no `endDate` or is still running before it. A closed sprint ends at `closedAt`.
 - **Scope changes** (`addIssueToSprint` / `deleteIssueFromSprint`) change `remaining` from the day of the change onward. Unfinished issues moved back to the backlog on close still count on the last day.
-- Sprint not started (no `startDate`) → empty `points`. Sprint without history (data from before `V3`) → flat line equal to the sum of current estimations.
+- Sprint not started (no `startDate`) → empty `points`. Sprint without history (data from before `V5`) → flat line equal to the sum of current estimations.
 - Unknown sprint → `404`, non-numeric id → `400`.
-
 
 ### Burnup
 
-
-
 `GET /api/analytics/sprints/{sprintId}/burnup` returns data for a burnup chart:
 
-
-
 ```json
-
 {
-
   "unit": "STORY_POINTS",
-
   "points": [
-
     { "date": "2026-11-17", "completed": 0, "totalScope": 21 },
-
     { "date": "2026-11-18", "completed": 5, "totalScope": 21 },
-
     { "date": "2026-11-19", "completed": 8, "totalScope": 29 }
-
   ]
-
 }
-
 ```
 
-
-
 | Field | Meaning |
-
 |---|---|
-
 | `completed` | sum of estimations of `DONE` issues of this sprint, cumulative up to that day |
-
 | `totalScope` | sum of estimations of all issues in the sprint on that day (done and not done) |
-
-
 
 Rules:
 
-
-
 - **Only issues of this sprint** are counted. An issue assigned to another sprint (or moved there) does not affect the result.
-
 - **Days** are the same as in the burndown (shared code): the first point is the start point (state at `startDate`), each following day shows the state at the end of that day; the last day is `endDate`, today, or `closedAt` for a closed sprint.
-
-- **`totalScope` comes from `issue_history`**, so it includes scope changes: issues added with `addIssueToSprint` raise it from the day of the change, issues removed with `deleteIssueFromSprint` lower it from that day. Unfinished issues moved back to the backlog on close still count on the last day.
-
+- **`totalScope` comes from Envers audit history (`issue_aud`)**, so it includes scope changes: issues added with `addIssueToSprint` raise it from the day of the change, issues removed with `deleteIssueFromSprint` lower it from that day. Unfinished issues moved back to the backlog on close still count on the last day.
 - `completed` grows as issues become `DONE`. It is computed from the state of each day, so it would drop only if a done issue was reopened or removed from the sprint. Issues without estimation add `0`; neither value is ever below `0`.
-
 - `completed + remaining` (from the burndown) always equals `totalScope` for the same day.
-
-- **No history** (sprint with data from before migration `V3`): the scope over time is unknown, so `totalScope` is `null` in every point. `completed` is then a flat line equal to the sum of estimations of the currently `DONE` issues of the sprint, because completion dates are unknown.
-
+- **No history** (sprint with data from before migration `V5`): the scope over time is unknown, so `totalScope` is `null` in every point. `completed` is then a flat line equal to the sum of estimations of the currently `DONE` issues of the sprint, because completion dates are unknown.
 - Sprint not started (no `startDate`) → empty `points`. Unknown sprint → `404`, non-numeric id → `400`.
-
 
 ### Sprint comparison
 
@@ -404,7 +374,7 @@ Rules:
 
 - **Date filtering (`from`, `to`):** both parameters are optional ISO dates (`YYYY-MM-DD`). When at least one filter is provided, sprints without `startDate` are excluded and only sprints that overlap `[from, to]` (inclusive) are returned. A sprint runs from the day of its `startDate` to the day of its `closedAt`, or of its `endDate` if it was not closed; with neither, it covers only its start day. For example, a sprint from 2026-11-25 to 2026-12-05 is returned for `from=2026-12-01`.
 - Unknown project → `404`, `from > to` or invalid date format → `400`.
-- Performance: the sprints of a project are loaded in one query, and the issue history in one query per sprint, never one per issue. The response time grows with the number of sprints in the project, which is fine for typical projects with tens of sprints.
+- Performance: the sprints of a project are loaded in one query, and the issue audit history in one query per sprint, never one per issue. The response time grows with the number of sprints in the project, which is fine for typical projects with tens of sprints.
 
 ### CSV export
 
@@ -432,4 +402,4 @@ Tests run on in-memory H2 and need neither Docker nor the `.env` file:
 - **Report:** `target/site/jacoco/index.html` (also `jacoco.xml` and `jacoco.csv` in the same folder).
 - **Threshold:** `jacoco:check` in `pom.xml` fails the build when **instruction coverage** of the whole project (`BUNDLE`) drops below **75%**.
 - **Scope:** production classes in `src/main/java`, except the packages `config` (auditing, OpenAPI) and `security` (Keycloak JWT setup). They hold Spring configuration only, with no project logic, and are excluded in the JaCoCo plugin configuration in `pom.xml`.
-- **Result:** 161 tests, 0 failures; instruction coverage **80.6%** (3458 / 4292 instructions).
+- **Result:** 157 tests, 0 failures; instruction coverage **80.6%** (3484 / 4323 instructions).

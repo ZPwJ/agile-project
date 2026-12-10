@@ -22,8 +22,13 @@ spring:
             ddl-auto: validate
         open-in-view: true
         properties:
+            properties:
             hibernate:
                 format_sql: true
+            org:
+                hibernate:
+                    envers:
+                        store_data_at_delete: true
         show-sql: true
     flyway:
         baseline-on-migrate: true

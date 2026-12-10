@@ -23,6 +23,10 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.envers.AuditOverride;
+import org.hibernate.envers.Audited;
+import org.hibernate.envers.NotAudited;
+import org.hibernate.envers.RelationTargetAuditMode;
 
 import java.io.Serializable;
 import java.util.HashSet;
@@ -34,6 +38,8 @@ import java.util.Set;
 @Entity
 @AllArgsConstructor
 @NoArgsConstructor
+@Audited
+@AuditOverride(forClass = Auditable.class, isAudited = false)
 public class Issue extends Auditable implements Serializable {
 
     @Id
@@ -42,34 +48,44 @@ public class Issue extends Auditable implements Serializable {
     @SequenceGenerator(name = "issue_seq_gen", sequenceName = "issue_seq")
     private Integer id;
 
+    @NotAudited
     private String name;
 
+    @NotAudited
     private String description;
 
     private Integer estimation;
 
+    @NotAudited
     private String reporterID;
 
+    @NotAudited
     private String assigneeID;
 
+    @NotAudited
     private Integer projectID;
 
+    @NotAudited
     @Builder.Default
     @OneToMany(cascade = CascadeType.ALL, fetch = FetchType.EAGER)
     private Set<Comment> comments = new HashSet<>();
 
+    @Audited(targetAuditMode = RelationTargetAuditMode.NOT_AUDITED)
     @ManyToOne
     @JoinColumn(name = "SprintID")
     private Sprint sprint;
 
+    @Audited(targetAuditMode = RelationTargetAuditMode.NOT_AUDITED)
     @ManyToOne
     @JoinColumn(name = "Issue_StatusID")
     private IssueStatus issueStatus;
 
+    @NotAudited
     @ManyToOne
     @JoinColumn(name = "Issue_TypeID")
     private IssueType issueType;
 
+    @NotAudited
     @ManyToOne
     @JoinColumn(name = "Issue_PriorityID")
     private IssuePriority issuePriority;

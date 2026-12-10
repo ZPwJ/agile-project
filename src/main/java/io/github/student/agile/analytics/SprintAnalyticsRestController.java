@@ -32,7 +32,7 @@ class SprintAnalyticsRestController {
     }
 
     @Operation(summary = "Sprint burndown data",
-            description = "One point per sprint day: remaining story points (estimations of issues in the sprint "
+            description = "One point per sprint day: remaining estimation (estimations of issues in the sprint "
                     + "that are not DONE), computed from issue history. Unknown sprint returns 404.")
     @GetMapping("/sprints/{sprintId}/burndown")
     public ResponseEntity<BurndownDTO> getSprintBurndown(@PathVariable Integer sprintId) {
@@ -43,7 +43,7 @@ class SprintAnalyticsRestController {
             description = "One point per sprint day: cumulative completed work (estimations of DONE issues of this sprint) "
                     + "and total scope (estimations of all issues in the sprint that day, including issues added or removed "
                     + "during the sprint), computed from issue history. totalScope is null when the sprint has no history "
-                    + "(data from before migration V3). Unknown sprint returns 404.")
+                    + "(data from before migration V5). Unknown sprint returns 404.")
     @GetMapping("/sprints/{sprintId}/burnup")
     public ResponseEntity<BurnupDTO> getSprintBurnup(@PathVariable Integer sprintId) {
         return ResponseEntity.ok(sprintAnalyticsService.getSprintBurnup(sprintId));

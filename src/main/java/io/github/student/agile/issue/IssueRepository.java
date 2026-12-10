@@ -11,6 +11,7 @@ import java.util.List;
 public interface IssueRepository extends JpaRepository<Issue, Integer> {
 
     List<Issue> findAllBySprint(Sprint sprint);
+    List<Issue> findAllByProjectID(Integer projectID);
     List<Issue> findAllByAssigneeID(String assigneeID);
     Issue findByCommentsContaining(Comment comment);
 }

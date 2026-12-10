@@ -26,9 +26,12 @@ public final class Estimation implements Serializable {
 
     @JsonCreator
     public Estimation(
-            @JsonProperty("value") int value,
+            @JsonProperty("value") Integer value,
             @JsonProperty("unit") EstimationUnit unit
     ) {
+        if (value == null) {
+            throw new IllegalArgumentException("Estimation value is required");
+        }
         if (value < 0) {
             throw new IllegalArgumentException("Estimation value cannot be negative");
         }
@@ -61,7 +64,7 @@ public final class Estimation implements Serializable {
         return new Estimation(this.value + other.value, this.unit);
     }
 
-    public static Estimation of(int value, EstimationUnit unit) {
+    public static Estimation of(Integer value, EstimationUnit unit) {
         return new Estimation(value, unit);
     }
 

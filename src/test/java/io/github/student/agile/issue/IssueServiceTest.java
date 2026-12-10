@@ -143,6 +143,22 @@ class IssueServiceTest {
     }
 
     @Test
+    void getBacklogHistory_returnsOnlyDoneIssuesTest() {
+        Issue done = issue(1, DONE);
+        done.setIssueType(type(TO_DO.getStatusID())); // type id equal to another status id must not matter
+        Issue todo = issue(2, TO_DO);
+        todo.setIssueType(type(DONE.getStatusID()));
+        Issue withoutStatus = issue(3, TO_DO);
+        withoutStatus.setIssueStatus(null);
+        project.getBacklog().getIssues().addAll(Set.of(done, todo, withoutStatus));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+
+        List<IssueGeneralDTO> history = issueService.getBacklogHistory(PROJECT_ID);
+
+        assertEquals(List.of(1), history.stream().map(IssueGeneralDTO::getId).toList());
+    }
+
+    @Test
     void getBacklogHistory_throwsProjectDoesNotExistsExceptionTest() {
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.empty());
 

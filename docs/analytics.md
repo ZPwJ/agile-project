@@ -1,6 +1,6 @@
 # Analityka sprintów — ustalenia domenowe i kontrakt API
 
-Zespół i1s-7_2-g2. Dokument jest wspólną specyfikacją dla WF-1…WF-7: raport, wykresy, porównanie i CSV liczą metryki według tych samych reguł. Opisuje zachowanie **docelowe**; implementacja powstaje w kolejnych issues (#134–#147). Zmiana reguły wymaga zmiany tego dokumentu w tym samym Pull Requeście.
+Zespół i1s-7_2-g2. Dokument jest wspólną specyfikacją dla WF-1…WF-7: raport, wykresy, porównanie i CSV liczą metryki według tych samych reguł. Opisuje zachowanie zaimplementowane w pakiecie `io.github.student.agile.analytics` (issues #133–#148). Zmiana reguły wymaga zmiany tego dokumentu w tym samym Pull Requeście.
 
 ## 1. Definicje
 
@@ -148,7 +148,7 @@ Zdarzenia i zadania wszystkich sprintów zestawienia są pobierane zbiorczo (`sp
 
 ### 4.2. Konwencje
 
-- Moduł w pakiecie `io.github.student.agile.analytics`, DTO w `analytics.dto`. `TestConfiguration` skanuje dziś tylko `...agile.resource` — trzeba ją rozszerzyć.
+- Moduł w pakiecie `io.github.student.agile.analytics`, DTO w `analytics.dto`.
 - Znaczniki czasu: ISO-8601 w UTC (`2026-03-02T09:00:00Z`). Daty w parametrach: `yyyy-MM-dd`.
 - Pola bez wartości są obecne w JSON jako `null`. Listy nigdy nie są `null`.
 
@@ -256,9 +256,9 @@ Endpointy analityki wymagają tokenu JWT, a użytkownik (`preferred_username`) m
 | 401 | — | Brak lub błędny token. Odpowiedź generuje Spring Security, bez treści `ApiErrorDTO`. |
 | 403 | `ACCESS_DENIED` | Użytkownik nie należy do projektu. |
 | 404 | `SPRINT_NOT_FOUND`, `PROJECT_NOT_FOUND` | Zasób nie istnieje (sprawdzane przed dostępem). |
-| 409 | `SPRINT_STATE_CONFLICT` | Operacja niedozwolona w danym stanie sprintu, np. edycja zamkniętego. |
+| 409 | `CONFLICT` | Operacja niedozwolona w danym stanie sprintu, np. edycja zamkniętego. Zwracają ją endpointy `/api/sprint` w formacie `ApiError` ([error-handling.md](error-handling.md)). |
 
-Kodu 422 nie używamy. `ApiErrorDTO` nie zawiera stack trace ani szczegółów wewnętrznych:
+Endpointy analityki nie używają kodu 422. `ApiErrorDTO` nie zawiera stack trace ani szczegółów wewnętrznych:
 
 ```json
 {

@@ -22,10 +22,10 @@
 - [Getting Started](#getting-started)
 - [Sprint Analytics](#sprint-analytics)
 - [Authentication](#authentication)
-- [API Documentation](#api-documentation)
-- [Useful URLs](#useful-urls)
-- [Project Structure](#project-structure)
-- [Security Notes](#security-notes)
+- [Testing](#testing)
+- [Code Coverage](#code-coverage)
+
+---
 
 ## Overview
 
@@ -94,70 +94,96 @@ The services and databases are orchestrated through Docker Compose.
 
 ## Prerequisites
 
-Before starting, ensure you have:
+To run the application:
 
-- [Docker](https://docs.docker.com/get-docker/)
-- [Docker Compose](https://docs.docker.com/compose/)
+- [Docker](https://docs.docker.com/get-docker/) with [Docker Compose](https://docs.docker.com/compose/)
 
-**Java 21 is only required if you want to run the Spring Boot module directly on your machine rather than inside Docker.**
+To build and test it on your machine:
+
+- JDK 21
+- Maven 3.9 or newer (the repository does not ship the `mvnw` wrapper scripts)
 
 ## Getting Started
 
 ### 1. Clone the repository
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/ZPwJ/agile-project.git
 cd agile-project
 ```
 
-Replace `<repository-url>` with the URL of your Git repository.
+### 2. Create the `.env` file
 
-### 2. Start the application
+Docker Compose reads the passwords from a local `.env` file, which is ignored by Git. Copy the template:
+
+```bash
+cp .env.example .env
+```
+
+and replace the placeholder values. Two pairs must be equal: `SPRING_DATASOURCE_PASSWORD` with `POSTGRES_PASSWORD`, and `KC_DB_PASSWORD` with `AUTH_DB_POSTGRES_PASSWORD`.
+
+### 3. Start the application
 
 Run the following command from the repository root:
 
 ```bash
-docker compose -f compose.yaml up --build
+docker compose up --build agile-server
 ```
 
-Docker Compose builds and starts the application services and their database containers.
+This builds the application and starts it together with the services it depends on (application database, Keycloak and its database). Add `-d` to run in the background.
 
-To run the stack in the background:
+`compose.yaml` also defines SonarQube. The application does not need it; it starts only with `docker compose up` without a service name.
 
-```bash
-docker compose -f compose.yaml up --build -d
-```
+The database schema is created and updated by Hibernate (`ddl-auto: update`) on startup, and the dictionary tables are filled from `data-postgres.sql`. No manual migration steps are needed.
 
-### 3. Verify the services
+To start with demonstration data for sprint analytics, see [DEMO.md](DEMO.md).
 
-Once the services have started, the main endpoints are:
+### 4. Verify the services
 
 | Service | URL |
 |---|---|
 | Resource server | [http://localhost:8081](http://localhost:8081) |
 | Authentication server | [http://localhost:8080](http://localhost:8080) |
-| OpenAPI UI | [http://localhost:8081/docs.html](http://localhost:8081/docs.html) |
+| Swagger UI | [http://localhost:8081/swagger-ui/index.html](http://localhost:8081/swagger-ui/index.html) |
 | OpenAPI specification | [http://localhost:8081/api-docs](http://localhost:8081/api-docs) |
 
-The API may require authentication for protected endpoints.
+The API endpoints require a JWT access token (see [Authentication](#authentication)).
 
-### 4. Stop the application
+### 5. Stop the application
 
 ```bash
-docker compose -f compose.yaml down
+docker compose down
 ```
 
 To remove the containers and associated Compose-managed volumes, use:
 
 ```bash
-docker compose -f compose.yaml down -v
+docker compose down -v
 ```
 
 **Warning:** The `-v` option removes associated volumes and can permanently delete locally stored database data.
 
 ## Sprint Analytics
 
-Sprint reports, burndown and burnup data, sprint comparison and CSV export are specified in [docs/analytics.md](docs/analytics.md) (in Polish): domain rules, calculation rules and the API contract. The sprint report (`GET /api/sprint/{sprintId}/report`) is implemented; the other endpoints described there are being implemented.
+| Method | Endpoint | Returns |
+|---|---|---|
+| GET | `/api/sprint/{sprintId}/report` | Sprint summary and velocity |
+| GET | `/api/sprint/{sprintId}/burndown` | Burndown chart points |
+| GET | `/api/sprint/{sprintId}/burnup` | Burnup chart points |
+| GET | `/api/scrum-project/{projectId}/sprint-comparison` | Comparison of the project's sprints |
+| GET | `/api/scrum-project/{projectId}/sprint-comparison/csv` | The same comparison as a CSV file |
+
+- Only the project owner and project members have access.
+- Both comparison endpoints accept the optional `from` and `to` parameters (`yyyy-MM-dd`, UTC, inclusive). A sprint matches when its period overlaps the range; planned sprints are skipped when a date filter is used.
+- Velocity is the sum of estimations of the sprint's `DONE` issues. An issue without an estimation counts as an issue and adds 0 story points.
+- Closing a sprint keeps it (with `endDate`) so that it can be reported; a closed sprint can no longer be changed.
+
+Documentation:
+
+- [docs/analytics.md](docs/analytics.md) (in Polish): domain rules, calculation rules and the API contract,
+- [docs/error-handling.md](docs/error-handling.md) (in Polish): error responses,
+- [DEMO.md](DEMO.md): demonstration data,
+- [client/http/client.http](client/http/client.http): example requests.
 
 ## Authentication
 
@@ -181,8 +207,24 @@ The imported configuration defines the following realm and client:
 
 ### Sample accounts
 
-The realm
+The imported realm contains two accounts for local use only:
 
+| Username | Roles |
+|---|---|
+| `admin@agile.local` | `sm`, `client_user` |
+| `developer@agile.local` | `dev`, `client_user` |
+
+Their passwords and the client secret are defined in `infrastructure/auth-server/realm-export.json`. The request that obtains a token is the first one in [client/http/client.http](client/http/client.http).
+
+---
+
+## Testing
+
+```bash
+mvn clean verify
+```
+
+Tests use an in-memory H2 database, so they need neither Docker nor a `.env` file.
 
 ---
 
@@ -213,10 +255,10 @@ The local verification performed on December 10, 2026 reported:
 
 | Metric | Result |
 |---|---:|
-| Instruction coverage | **94.62%** |
+| Instruction coverage | **94.75%** |
 | Covered instructions | 4,764 |
-| Missed instructions | 271 |
-| Total instructions | 5,035 |
+| Missed instructions | 264 |
+| Total instructions | 5,028 |
 | Required minimum | 75% |
 
 ### Running coverage verification

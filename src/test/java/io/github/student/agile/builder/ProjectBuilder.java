@@ -1,8 +1,8 @@
 package io.github.student.agile.builder;
 
-import io.github.student.agile.resource.domain.Backlog;
-import io.github.student.agile.resource.domain.Project;
-import io.github.student.agile.resource.dto.ProjectDTO;
+import io.github.student.agile.project.Backlog;
+import io.github.student.agile.project.Project;
+import io.github.student.agile.project.ProjectDTO;
 
 import java.util.HashSet;
 import java.util.List;

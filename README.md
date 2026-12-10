@@ -76,6 +76,25 @@ flowchart TB
 
 The services and databases are orchestrated through Docker Compose.
 
+### Package structure
+
+The code in `io.github.student.agile` is split by feature, not by layer. Each package holds the entity, repository, service, controller, DTOs and mappers of one feature:
+
+| Package | Contents |
+|---|---|
+| `issue` | issues, their history and issue endpoints |
+| `sprint` | sprints and sprint endpoints |
+| `analytics` | sprint report, burndown, burnup, comparison and CSV export |
+| `project` | projects, backlogs and project members |
+| `comment` | issue comments |
+| `commitment` | Definition of Done rules |
+| `dictionary` | issue types, statuses and priorities |
+| `user` | current user and user lookup |
+| `common` | shared base entity (`Auditable`), utilities and `common.exception` (API errors and their handler) |
+| `config`, `security` | Spring configuration (auditing, OpenAPI, Keycloak JWT) |
+
+Classes are package-private by default. `public` stays only on what another package uses: entities in relations, repositories and services called from other features, DTOs those services return, and exceptions.
+
 ## Technology Stack
 
 | Technology | Purpose |

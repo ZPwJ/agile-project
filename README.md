@@ -253,7 +253,8 @@ CSV exports write timestamps in the same format as JSON, such as `2026-11-17T09:
   "doneCount": 4,
   "notDoneCount": 2,
   "velocity": 21,
-  "remainingEstimation": 8
+  "remainingEstimation": 8,
+  "unit": "STORY_POINTS"
 }
 ```
 
@@ -263,12 +264,14 @@ CSV exports write timestamps in the same format as JSON, such as `2026-11-17T09:
 | `doneCount` / `notDoneCount` | issues in the sprint at its end, split by status |
 | `velocity` | sum of estimations of done issues |
 | `remainingEstimation` | sum of estimations of issues not done |
+| `unit` | estimation unit used in the project (`STORY_POINTS` or `HOURS`) |
 
 Errors: unknown sprint → `404`, non-numeric id → `400` (body: `status`, `message`, `timestamp`).
 
 ### Report rules
 
 - **Done** means status `DONE` only; every other status counts as not done.
+- **Estimation unit:** issue estimations use `{ "value": 5, "unit": "STORY_POINTS" }` (`STORY_POINTS` or `HOURS`); the first estimated issue in a project sets the unit for the entire project and cannot be mixed later.
 - **Issues without estimation** are counted in `doneCount` / `notDoneCount` but add `0` points.
 - **Source of data:** the report is computed from Hibernate Envers audit history (`issue_aud` and `revinfo` — every change of an issue's sprint, status or estimation creates a revision).
   - Start state = each issue's latest revision at or before `startDate`.
@@ -356,6 +359,7 @@ Rules:
       "totalIssues": 5,
       "velocity": 21,
       "remainingEstimation": 3,
+      "unit": "STORY_POINTS",
       "completionRate": 80.0
     }
   ]
@@ -384,7 +388,7 @@ Rules:
 Rules:
 
 - `format` defaults to `csv`; any other value returns `400`.
-- The comparison export has the columns `sprintId,sprintName,projectId,startDate,endDate,closedAt,active,isDone,initialIssueCount,doneCount,notDoneCount,velocity,remainingEstimation,completionRate`, one row per sprint, in the same order as the JSON comparison.
+- The comparison export has the columns `sprintId,sprintName,projectId,startDate,endDate,closedAt,active,isDone,initialIssueCount,doneCount,notDoneCount,velocity,remainingEstimation,estimationUnit,completionRate`, one row per sprint, in the same order as the JSON comparison.
 - `from` and `to` filter the export the same way as `/sprint-comparison`. A project with no matching sprints gives a file with the header row only.
 - Values containing commas, quotes, or newlines are escaped according to RFC 4180.
 - Unknown sprint / project → `404`, `from > to` → `400`.

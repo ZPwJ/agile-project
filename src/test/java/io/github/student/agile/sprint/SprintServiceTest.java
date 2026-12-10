@@ -1,5 +1,6 @@
 package io.github.student.agile.sprint;
 
+import io.github.student.agile.common.exception.BusinessRuleException;
 import io.github.student.agile.builder.SprintBuilder;
 import io.github.student.agile.config.TestConfiguration;
 import io.github.student.agile.project.Backlog;
@@ -262,6 +263,21 @@ public class SprintServiceTest {
 
         // then
         assertEquals(ISSUE_ALREADY_HAS_SPRINT, exception.getMessage());
+    }
+
+    @Test
+    public void addIssueToSprint_throwsBusinessRuleExceptionWhenIssueBelongsToDifferentProjectTest() {
+
+        // given
+        Project otherProject = projectRepository.save(createProjectEntity());
+        Sprint sprint = sprintRepository.save(createSprintEntity(defaultScrumProject, Boolean.FALSE));
+        Issue issueFromOtherProject = createIssueEntity();
+        issueFromOtherProject.setProjectID(otherProject.getId());
+        issueRepository.save(issueFromOtherProject);
+
+        // when + then
+        assertThrows(BusinessRuleException.class,
+                () -> sprintService.addIssueToSprint(issueFromOtherProject.getId(), sprint.getId()));
     }
 
     @Test

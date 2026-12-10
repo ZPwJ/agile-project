@@ -22,6 +22,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -168,6 +169,10 @@ class SprintServiceImpl implements SprintService {
                 .orElseThrow(() -> new ResourceNotFoundException(SPRINT_DOES_NOT_EXISTS));
         if (!isNull(issue.getSprint())) {
             throw new BusinessRuleException(ISSUE_ALREADY_HAS_SPRINT);
+        }
+        Integer sprintProjectId = sprint.getProject() != null ? sprint.getProject().getId() : null;
+        if (issue.getProjectID() != null && !Objects.equals(issue.getProjectID(), sprintProjectId)) {
+            throw new BusinessRuleException("Issue does not belong to the sprint's project");
         }
 
         Set<Issue> sprintIssues;

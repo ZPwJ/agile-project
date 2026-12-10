@@ -19,7 +19,7 @@ public class IssueDTO {
     private Integer issueID;
     private String name;
     private String description;
-    private Integer estimation;
+    private Estimation estimation;
     private UserDTO reporter;
     private UserDTO assignee;
     private Integer issueTypeID;

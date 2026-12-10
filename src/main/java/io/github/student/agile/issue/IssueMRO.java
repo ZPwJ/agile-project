@@ -14,7 +14,7 @@ public class IssueMRO {
     private Integer issueID;
     private String name;
     private String description;
-    private Integer estimation;
+    private Estimation estimation;
     private Integer projectID;
     private Integer issueTypeID;
     private Integer issuePriorityID;

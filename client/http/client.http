@@ -1,9 +1,89 @@
+
+@apiUrl = http://localhost:8081
+@projectId = 1
+@finishedSprintId = 1
+@activeSprintId = 2
+@plannedSprintId = 3
+
 ### Get access token
 POST {{serverUrl}}/realms/agile-project/protocol/openid-connect/token
 Content-Type: application/x-www-form-urlencoded
 
-grant_type=password
-&client_id={{clientId}}
-&client_secret={{clientSecret}}
-&username={{username}}
-&password= {{password}}
+grant_type=password&client_id={{clientId}}&client_secret={{clientSecret}}&username={{username}}&password={{password}}
+
+> {%
+    client.test("Access token received", function () {
+        client.assert(response.status === 200, "Authentication failed");
+        client.assert(response.body.access_token, "Access token is missing");
+    });
+
+    if (response.status === 200 && response.body.access_token) {
+        client.global.set("accessToken", response.body.access_token);
+    }
+%}
+
+
+### WF-15 - Finished sprint report
+GET {{apiUrl}}/api/sprint/{{finishedSprintId}}/report
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+
+### WF-15 - Active sprint report
+GET {{apiUrl}}/api/sprint/{{activeSprintId}}/report
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+
+### WF-15 - Empty planned sprint report
+GET {{apiUrl}}/api/sprint/{{plannedSprintId}}/report
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+
+### WF-15 - Finished sprint burndown
+GET {{apiUrl}}/api/sprint/{{finishedSprintId}}/burndown
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+
+### WF-15 - Active sprint burndown
+GET {{apiUrl}}/api/sprint/{{activeSprintId}}/burndown
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+
+### WF-15 - Finished sprint burnup
+GET {{apiUrl}}/api/sprint/{{finishedSprintId}}/burnup
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+
+### WF-15 - Active sprint burnup
+GET {{apiUrl}}/api/sprint/{{activeSprintId}}/burnup
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+
+### WF-15 - Planned sprint burndown without history
+GET {{apiUrl}}/api/sprint/{{plannedSprintId}}/burndown
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+
+### WF-15 - Planned sprint burnup without history
+GET {{apiUrl}}/api/sprint/{{plannedSprintId}}/burnup
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+
+### WF-15 - Sprint comparison
+GET {{apiUrl}}/api/scrum-project/{{projectId}}/sprint-comparison
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+
+### WF-15 - Sprint comparison CSV export
+GET {{apiUrl}}/api/scrum-project/{{projectId}}/sprint-comparison/csv
+Authorization: Bearer {{accessToken}}
+Accept: text/csv

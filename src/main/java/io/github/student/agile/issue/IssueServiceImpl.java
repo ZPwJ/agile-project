@@ -48,7 +48,7 @@ import static java.util.Optional.ofNullable;
 @Service
 @Transactional
 @RequiredArgsConstructor
-class IssueServiceImpl implements IssueService{
+class IssueServiceImpl implements IssueService {
 
     private final IssueRepository issueRepository;
     private final ProjectRepository projectRepository;
@@ -60,7 +60,6 @@ class IssueServiceImpl implements IssueService{
     private final UserService userService;
     private final IssueDTOMapper issueDTOMapper;
     private final IssueGeneralDTOMapper issueGeneralDTOMapper;
-    private final IssueHistoryService issueHistoryService;
 
     @Override
     public IssueDTO createIssue(IssueMRO issueDTO) {
@@ -101,7 +100,6 @@ class IssueServiceImpl implements IssueService{
         Set<Issue> backlogIssues = backlog.getIssues();
         backlogIssues.add(issue);
         backlogRepository.save(backlog);
-        issueHistoryService.recordSnapshot(issue);
 
         return issueDTOMapper.map(issue);
     }
@@ -128,7 +126,6 @@ class IssueServiceImpl implements IssueService{
         updated.setEstimation(issueDTO.getEstimation());
         updated.setIssuePriority(isNull(priority) ? null : priority);
         issueRepository.save(updated);
-        issueHistoryService.recordSnapshot(updated);
 
         return issueDTOMapper.map(updated);
     }
@@ -147,17 +144,12 @@ class IssueServiceImpl implements IssueService{
         Project project = projectRepository.findById(projectID)
                 .orElseThrow(() -> new ResourceNotFoundException(PROJECT_DOES_NOT_EXISTS));
 
-
         Backlog backlog = project.getBacklog();
 
         Set<Issue> backlogIssues = backlog.getIssues();
         backlogIssues.remove(issue);
         backlog.setIssues(backlogIssues);
         backlogRepository.save(backlog);
-        if (!isNull(issue.getSprint())) {   // burndown must see the issue leave the sprint
-            Integer statusID = isNull(issue.getIssueStatus()) ? null : issue.getIssueStatus().getId();
-            issueHistoryService.recordExplicitSnapshot(issueID, null, statusID, issue.getEstimation());
-        }
         issueRepository.deleteById(issueID);
     }
 
@@ -272,13 +264,12 @@ class IssueServiceImpl implements IssueService{
         }
         updated.setIssueStatus(newStatus);
         issueRepository.save(updated);
-        issueHistoryService.recordSnapshot(updated);
     }
 
     private boolean isStatusChangeFlowCorrect(IssueStatus current, IssueStatus changeRequested) {
 
         boolean isIssueDone = DONE.getStatusID().equals(current.getId());
-        boolean isNaturalFlow = current.getId().equals(changeRequested.getId()-1);
+        boolean isNaturalFlow = current.getId().equals(changeRequested.getId() - 1);
         boolean isBackFromCodeReviewToInProgress = CODE_REVIEW.getStatusID().equals(current.getId()) && IN_PROGRESS.getStatusID().equals(changeRequested.getId());
         boolean isBackFromTestsToInProgress = IN_TESTS.getStatusID().equals(current.getId()) && IN_PROGRESS.getStatusID().equals(changeRequested.getId());
 

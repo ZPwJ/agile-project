@@ -1,34 +1,35 @@
 package io.github.student.agile.analytics;
 
-import io.github.student.agile.config.TestConfiguration;
 import io.github.student.agile.common.exception.BusinessRuleException;
 import io.github.student.agile.common.exception.ResourceNotFoundException;
-import io.github.student.agile.issue.Issue;
-import io.github.student.agile.issue.IssueHistory;
-import io.github.student.agile.project.Project;
-import io.github.student.agile.sprint.Sprint;
-import io.github.student.agile.issue.IssueHistoryRepository;
-import io.github.student.agile.issue.IssueRepository;
+import io.github.student.agile.config.TestConfiguration;
 import io.github.student.agile.dictionary.IssueStatusRepository;
-import io.github.student.agile.project.ProjectRepository;
-import io.github.student.agile.sprint.SprintRepository;
+import io.github.student.agile.issue.AuditRevisionEntity;
+import io.github.student.agile.issue.Issue;
 import io.github.student.agile.issue.IssueMRO;
-import io.github.student.agile.issue.IssueHistoryService;
+import io.github.student.agile.issue.IssueRepository;
 import io.github.student.agile.issue.IssueService;
+import io.github.student.agile.project.Project;
+import io.github.student.agile.project.ProjectRepository;
+import io.github.student.agile.sprint.Sprint;
+import io.github.student.agile.sprint.SprintRepository;
 import io.github.student.agile.sprint.SprintService;
 import io.github.student.agile.user.UserService;
-import jakarta.transaction.Transactional;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.function.Supplier;
 
 import static io.github.student.agile.builder.IssueBuilder.createDefaultIssue;
 import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWithSprint;
@@ -47,13 +48,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest(classes = TestConfiguration.class)
-@Transactional
 class SprintAnalyticsServiceTest {
 
     @Autowired
     private SprintAnalyticsService sprintAnalyticsService;
-    @Autowired
-    private IssueHistoryService issueHistoryService;
     @Autowired
     private IssueService issueService;
     @Autowired
@@ -67,7 +65,9 @@ class SprintAnalyticsServiceTest {
     @Autowired
     private IssueStatusRepository issueStatusRepository;
     @Autowired
-    private IssueHistoryRepository issueHistoryRepository;
+    private TransactionTemplate tx;
+    @Autowired
+    private EntityManager entityManager;
     @MockBean
     private UserService userService;
 
@@ -80,11 +80,33 @@ class SprintAnalyticsServiceTest {
         sprint = sprintRepository.save(createSprintEntity(project, Boolean.TRUE));
     }
 
+    @AfterEach
+    void tearDown() {
+        inTx(() -> {
+            entityManager.createNativeQuery("DELETE FROM issue_aud").executeUpdate();
+            entityManager.createNativeQuery("DELETE FROM revinfo").executeUpdate();
+            entityManager.createNativeQuery("DELETE FROM backlog_issues").executeUpdate();
+            issueRepository.deleteAll();
+            sprintRepository.deleteAll();
+            projectRepository.deleteAll();
+        });
+    }
+
+    private void inTx(Runnable action) {
+        tx.executeWithoutResult(status -> action.run());
+    }
+
+    private <T> T inTxGet(Supplier<T> action) {
+        return tx.execute(status -> action.get());
+    }
+
     private Issue issue(Integer statusId, Integer estimation) {
-        Issue issue = createIssueEntityWithSprint(sprint);
-        issue.setIssueStatus(issueStatusRepository.findById(statusId).orElseThrow());
-        issue.setEstimation(estimation);
-        return issueRepository.save(issue);
+        return inTxGet(() -> {
+            Issue issue = createIssueEntityWithSprint(sprint);
+            issue.setIssueStatus(issueStatusRepository.findById(statusId).orElseThrow());
+            issue.setEstimation(estimation);
+            return issueRepository.save(issue);
+        });
     }
 
     @Test
@@ -98,8 +120,20 @@ class SprintAnalyticsServiceTest {
 
     @Test
     void onlyUnfinished_velocityZero() {
-        issue(TO_DO.getStatusID(), 3);
-        issue(TO_DO.getStatusID(), 5);
+        inTx(() -> {
+            Issue i1 = createIssueEntityWithSprint(sprint);
+            i1.setIssueStatus(issueStatusRepository.findById(TO_DO.getStatusID()).orElseThrow());
+            i1.setEstimation(3);
+            Issue i2 = createIssueEntityWithSprint(sprint);
+            i2.setIssueStatus(issueStatusRepository.findById(TO_DO.getStatusID()).orElseThrow());
+            i2.setEstimation(5);
+            issueRepository.saveAll(List.of(i1, i2));
+        });
+        // wyczyść audyt, żeby test sprawdzał fallback bez historii (lub z historią — wynik ten sam)
+        inTx(() -> {
+            entityManager.createNativeQuery("DELETE FROM issue_aud").executeUpdate();
+            entityManager.createNativeQuery("DELETE FROM revinfo").executeUpdate();
+        });
 
         SprintReportDTO r = sprintAnalyticsService.getSprintReport(sprint.getId());
         assertEquals(0, r.getVelocity());
@@ -121,6 +155,8 @@ class SprintAnalyticsServiceTest {
         issue(DONE.getStatusID(), 5);
         issue(DONE.getStatusID(), 3);
         issue(TO_DO.getStatusID(), 2);
+        sprint.setStartDate(AuditRevisionEntity.nextTimestamp());
+        sprintRepository.save(sprint);
 
         SprintReportDTO r = sprintAnalyticsService.getSprintReport(sprint.getId());
         assertEquals(2, r.getDoneCount());
@@ -132,10 +168,8 @@ class SprintAnalyticsServiceTest {
 
     @Test
     void closedSprint_unfinishedIssueStillCountedFromHistory() {
-        Issue unfinished = issue(TO_DO.getStatusID(), 4);
-        issueHistoryService.recordSnapshot(unfinished);   // był w sprincie
-        unfinished.setSprint(null);                        // stopSprint odpiął go
-        issueRepository.save(unfinished);
+        issue(TO_DO.getStatusID(), 4);
+        inTx(() -> sprintService.stopSprint(sprint.getProject().getId()));
 
         SprintReportDTO r = sprintAnalyticsService.getSprintReport(sprint.getId());
         assertEquals(1, r.getNotDoneCount());
@@ -152,15 +186,17 @@ class SprintAnalyticsServiceTest {
         Sprint sprint = startedSprint(project, done, unfinished);
 
         Integer removedMidSprint = newIssue(project, 8);
-        sprintService.addIssueToSprint(removedMidSprint, sprint.getId());
-        sprintService.deleteIssueFromSprint(sprint.getId(), removedMidSprint);
+        inTx(() -> sprintService.addIssueToSprint(removedMidSprint, sprint.getId()));
+        inTx(() -> sprintService.deleteIssueFromSprint(sprint.getId(), removedMidSprint));
         markDone(done);
-        sprintService.stopSprint(project.getId());
+        inTx(() -> sprintService.stopSprint(project.getId()));
 
-        IssueMRO reestimated = createDefaultIssue(project.getId());
-        reestimated.setIssueID(done);
-        reestimated.setEstimation(13);
-        issueService.updateIssue(reestimated);   // after close: must not change the report
+        inTx(() -> {
+            IssueMRO reestimated = createDefaultIssue(project.getId());
+            reestimated.setIssueID(done);
+            reestimated.setEstimation(13);
+            issueService.updateIssue(reestimated);   // after close: must not change the report
+        });
 
         SprintReportDTO r = sprintAnalyticsService.getSprintReport(sprint.getId());
         assertEquals(2, r.getInitialIssueCount());
@@ -174,7 +210,7 @@ class SprintAnalyticsServiceTest {
     void closedSprint_onlyUnfinished_velocityZero() {
         Project project = newProject();
         Sprint sprint = startedSprint(project, newIssue(project, 3), newIssue(project, 5));
-        sprintService.stopSprint(project.getId());
+        inTx(() -> sprintService.stopSprint(project.getId()));
 
         SprintReportDTO r = sprintAnalyticsService.getSprintReport(sprint.getId());
         assertEquals(2, r.getInitialIssueCount());
@@ -190,7 +226,7 @@ class SprintAnalyticsServiceTest {
         Integer withoutEstimation = newIssue(project, null);
         Sprint sprint = startedSprint(project, withoutEstimation);
         markDone(withoutEstimation);
-        sprintService.stopSprint(project.getId());
+        inTx(() -> sprintService.stopSprint(project.getId()));
 
         SprintReportDTO r = sprintAnalyticsService.getSprintReport(sprint.getId());
         assertEquals(1, r.getDoneCount());
@@ -201,8 +237,9 @@ class SprintAnalyticsServiceTest {
     void issueAddedAfterStart_notInitialButCounted() {
         Project project = newProject();
         Sprint sprint = startedSprint(project, newIssue(project, 2));
-        sprintService.addIssueToSprint(newIssue(project, 4), sprint.getId());
-        sprintService.stopSprint(project.getId());
+        Integer extra = newIssue(project, 4);
+        inTx(() -> sprintService.addIssueToSprint(extra, sprint.getId()));
+        inTx(() -> sprintService.stopSprint(project.getId()));
 
         SprintReportDTO r = sprintAnalyticsService.getSprintReport(sprint.getId());
         assertEquals(1, r.getInitialIssueCount());
@@ -226,29 +263,34 @@ class SprintAnalyticsServiceTest {
     }
 
     private Project newProject() {
-        return projectRepository.save(createProjectEntity());   // own project: setUp already has an active sprint
+        return projectRepository.save(createProjectEntity());
     }
 
     private Integer newIssue(Project project, Integer estimation) {
-        IssueMRO mro = createDefaultIssue(project.getId());
-        mro.setEstimation(estimation);
-        return issueService.createIssue(mro).getIssueID();
+        return inTxGet(() -> {
+            IssueMRO mro = createDefaultIssue(project.getId());
+            mro.setEstimation(estimation);
+            return issueService.createIssue(mro).getIssueID();
+        });
     }
 
     private Sprint startedSprint(Project project, Integer... issueIds) {
-        Sprint sprint = createSprintEntity(project, Boolean.FALSE);
-        sprint.setStartDate(null);   // startSprint sets it to now, after the issues were added
-        sprint = sprintRepository.save(sprint);
-        for (Integer issueId : issueIds) {
-            sprintService.addIssueToSprint(issueId, sprint.getId());
-        }
-        sprintService.startSprint(sprint.getId());
-        return sprint;
+        Sprint created = inTxGet(() -> {
+            Sprint s = createSprintEntity(project, Boolean.FALSE);
+            s.setStartDate(null);
+            s = sprintRepository.save(s);
+            for (Integer issueId : issueIds) {
+                sprintService.addIssueToSprint(issueId, s.getId());
+            }
+            return s;
+        });
+        inTx(() -> sprintService.startSprint(created.getId()));
+        return sprintRepository.findById(created.getId()).orElseThrow();
     }
 
     private void markDone(Integer issueId) {
         for (Integer statusId : List.of(IN_PROGRESS.getStatusID(), CODE_REVIEW.getStatusID(), IN_TESTS.getStatusID(), DONE.getStatusID())) {
-            issueService.changeIssueStatus(issueId, statusId);
+            inTx(() -> issueService.changeIssueStatus(issueId, statusId));
         }
     }
 
@@ -266,7 +308,7 @@ class SprintAnalyticsServiceTest {
     private static final int ISSUE_D = 9004;
     private static final int ISSUE_E = 9005;
 
-    private ZonedDateTime day0;   // sprint start (12:00), the sprint is closed on day 3 at 20:00
+    private ZonedDateTime day0;
     private ZonedDateTime closedAt;
 
     private Sprint closedSprintOverFourDays() {
@@ -281,12 +323,27 @@ class SprintAnalyticsServiceTest {
     }
 
     private void snapshot(int issueId, Integer sprintId, Integer statusId, Integer estimation, ZonedDateTime at) {
-        issueHistoryRepository.save(IssueHistory.builder()
-                .issueId(issueId).sprintId(sprintId).statusId(statusId).estimation(estimation).changedAt(at).build());
+        inTx(() -> {
+            AuditRevisionEntity rev = new AuditRevisionEntity();
+            rev.setRevtstmp(at.toInstant().toEpochMilli());
+            rev.setChangedAt(at);
+            entityManager.persist(rev);
+            entityManager.flush();
+
+            entityManager.createNativeQuery(
+                            "INSERT INTO issue_aud (issueid, rev, revtype, sprintid, issue_statusid, estimation) VALUES (?, ?, ?, ?, ?, ?)")
+                    .setParameter(1, issueId)
+                    .setParameter(2, rev.getRev())
+                    .setParameter(3, 1)
+                    .setParameter(4, sprintId)
+                    .setParameter(5, statusId)
+                    .setParameter(6, estimation)
+                    .executeUpdate();
+        });
     }
 
     private List<Integer> remaining(BurndownDTO burndown) {
-        return burndown.getPoints().stream().map(p -> p.getRemaining()).toList();
+        return burndown.getPoints().stream().map(BurndownPointDTO::getRemaining).toList();
     }
 
     @Test
@@ -296,10 +353,10 @@ class SprintAnalyticsServiceTest {
         int todo = TO_DO.getStatusID();
         snapshot(ISSUE_A, id, todo, 5, day0.minusHours(3));
         snapshot(ISSUE_B, id, todo, 3, day0.minusHours(3));
-        snapshot(ISSUE_B, id, DONE.getStatusID(), 3, day0.plusDays(1).plusHours(1));   // done on day 1
-        snapshot(ISSUE_C, id, todo, 8, day0.plusDays(2).plusHours(1));                 // added on day 2
-        snapshot(ISSUE_C, null, todo, 8, day0.plusDays(3).plusHours(3));               // removed on day 3
-        snapshot(ISSUE_A, null, todo, 5, closedAt);                                    // unfinished, moved back on close
+        snapshot(ISSUE_B, id, DONE.getStatusID(), 3, day0.plusDays(1).plusHours(1));
+        snapshot(ISSUE_C, id, todo, 8, day0.plusDays(2).plusHours(1));
+        snapshot(ISSUE_C, null, todo, 8, day0.plusDays(3).plusHours(3));
+        snapshot(ISSUE_A, null, todo, 5, closedAt);
 
         BurndownDTO b = sprintAnalyticsService.getSprintBurndown(id);
 
@@ -314,7 +371,7 @@ class SprintAnalyticsServiceTest {
         Sprint s = closedSprintOverFourDays();
         int id = s.getId();
         snapshot(ISSUE_A, id, TO_DO.getStatusID(), 5, day0.minusHours(3));
-        snapshot(ISSUE_C, id, TO_DO.getStatusID(), 8, day0.plusDays(2).plusHours(1));   // added on day 2
+        snapshot(ISSUE_C, id, TO_DO.getStatusID(), 8, day0.plusDays(2).plusHours(1));
 
         BurndownDTO b = sprintAnalyticsService.getSprintBurndown(id);
 
@@ -327,7 +384,7 @@ class SprintAnalyticsServiceTest {
         int id = s.getId();
         snapshot(ISSUE_A, id, TO_DO.getStatusID(), 5, day0.minusHours(3));
         snapshot(ISSUE_C, id, TO_DO.getStatusID(), 8, day0.minusHours(3));
-        snapshot(ISSUE_C, null, TO_DO.getStatusID(), 8, day0.plusDays(2).plusHours(1));   // removed on day 2
+        snapshot(ISSUE_C, null, TO_DO.getStatusID(), 8, day0.plusDays(2).plusHours(1));
 
         BurndownDTO b = sprintAnalyticsService.getSprintBurndown(id);
 
@@ -340,7 +397,7 @@ class SprintAnalyticsServiceTest {
         snapshot(ISSUE_A, s.getId(), TO_DO.getStatusID(), 5, day0.minusHours(3));
 
         List<LocalDate> dates = sprintAnalyticsService.getSprintBurndown(s.getId()).getPoints().stream()
-                .map(p -> p.getDate()).toList();
+                .map(BurndownPointDTO::getDate).toList();
 
         assertEquals(4, dates.size());
         assertEquals(day0.toLocalDate(), dates.get(0));
@@ -353,7 +410,7 @@ class SprintAnalyticsServiceTest {
     void burndown_remainingNeverNegative() {
         Sprint s = closedSprintOverFourDays();
         int id = s.getId();
-        snapshot(ISSUE_A, id, TO_DO.getStatusID(), -4, day0.minusHours(3));   // invalid data must not push the chart below 0
+        snapshot(ISSUE_A, id, TO_DO.getStatusID(), -4, day0.minusHours(3));
         snapshot(ISSUE_B, id, DONE.getStatusID(), 3, day0.minusHours(3));
 
         BurndownDTO b = sprintAnalyticsService.getSprintBurndown(id);
@@ -375,8 +432,19 @@ class SprintAnalyticsServiceTest {
 
     @Test
     void burndown_sprintWithoutHistory_flatLineFromCurrentIssues() {
-        issue(TO_DO.getStatusID(), 3);
-        issue(DONE.getStatusID(), 5);
+        inTx(() -> {
+            Issue i1 = createIssueEntityWithSprint(sprint);
+            i1.setIssueStatus(issueStatusRepository.findById(TO_DO.getStatusID()).orElseThrow());
+            i1.setEstimation(3);
+            Issue i2 = createIssueEntityWithSprint(sprint);
+            i2.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
+            i2.setEstimation(5);
+            issueRepository.saveAll(List.of(i1, i2));
+        });
+        inTx(() -> {
+            entityManager.createNativeQuery("DELETE FROM issue_aud").executeUpdate();
+            entityManager.createNativeQuery("DELETE FROM revinfo").executeUpdate();
+        });
 
         BurndownDTO b = sprintAnalyticsService.getSprintBurndown(sprint.getId());
 
@@ -403,11 +471,11 @@ class SprintAnalyticsServiceTest {
     // --- burnup ---
 
     private List<Integer> completed(BurnupDTO burnup) {
-        return burnup.getPoints().stream().map(p -> p.getCompleted()).toList();
+        return burnup.getPoints().stream().map(BurnupPointDTO::getCompleted).toList();
     }
 
     private List<Integer> totalScope(BurnupDTO burnup) {
-        return burnup.getPoints().stream().map(p -> p.getTotalScope()).toList();
+        return burnup.getPoints().stream().map(BurnupPointDTO::getTotalScope).toList();
     }
 
     @Test
@@ -417,10 +485,10 @@ class SprintAnalyticsServiceTest {
         int todo = TO_DO.getStatusID();
         snapshot(ISSUE_A, id, todo, 5, day0.minusHours(3));
         snapshot(ISSUE_B, id, todo, 3, day0.minusHours(3));
-        snapshot(ISSUE_B, id, DONE.getStatusID(), 3, day0.plusDays(1).plusHours(1));   // done on day 1
-        snapshot(ISSUE_C, id, todo, 8, day0.plusDays(2).plusHours(1));                 // added on day 2
-        snapshot(ISSUE_C, null, todo, 8, day0.plusDays(3).plusHours(3));               // removed on day 3
-        snapshot(ISSUE_A, null, todo, 5, closedAt);                                    // unfinished, moved back on close
+        snapshot(ISSUE_B, id, DONE.getStatusID(), 3, day0.plusDays(1).plusHours(1));
+        snapshot(ISSUE_C, id, todo, 8, day0.plusDays(2).plusHours(1));
+        snapshot(ISSUE_C, null, todo, 8, day0.plusDays(3).plusHours(3));
+        snapshot(ISSUE_A, null, todo, 5, closedAt);
 
         BurnupDTO b = sprintAnalyticsService.getSprintBurnup(id);
 
@@ -436,7 +504,7 @@ class SprintAnalyticsServiceTest {
         Sprint s = closedSprintOverFourDays();
         int id = s.getId();
         snapshot(ISSUE_A, id, TO_DO.getStatusID(), 5, day0.minusHours(3));
-        snapshot(ISSUE_C, id, TO_DO.getStatusID(), 8, day0.plusDays(2).plusHours(1));   // added on day 2
+        snapshot(ISSUE_C, id, TO_DO.getStatusID(), 8, day0.plusDays(2).plusHours(1));
 
         BurnupDTO b = sprintAnalyticsService.getSprintBurnup(id);
 
@@ -450,7 +518,7 @@ class SprintAnalyticsServiceTest {
         int id = s.getId();
         snapshot(ISSUE_A, id, TO_DO.getStatusID(), 5, day0.minusHours(3));
         snapshot(ISSUE_C, id, TO_DO.getStatusID(), 8, day0.minusHours(3));
-        snapshot(ISSUE_C, null, TO_DO.getStatusID(), 8, day0.plusDays(2).plusHours(1));   // removed on day 2
+        snapshot(ISSUE_C, null, TO_DO.getStatusID(), 8, day0.plusDays(2).plusHours(1));
 
         BurnupDTO b = sprintAnalyticsService.getSprintBurnup(id);
 
@@ -465,8 +533,8 @@ class SprintAnalyticsServiceTest {
         int todo = TO_DO.getStatusID();
         snapshot(ISSUE_A, id, todo, 5, day0.minusHours(3));
         snapshot(ISSUE_B, id, todo, 3, day0.minusHours(3));
-        snapshot(ISSUE_A, id, DONE.getStatusID(), 5, day0.plusDays(1).plusHours(1));   // done on day 1
-        snapshot(ISSUE_B, id, DONE.getStatusID(), 3, day0.plusDays(2).plusHours(1));   // done on day 2
+        snapshot(ISSUE_A, id, DONE.getStatusID(), 5, day0.plusDays(1).plusHours(1));
+        snapshot(ISSUE_B, id, DONE.getStatusID(), 3, day0.plusDays(2).plusHours(1));
 
         BurnupDTO b = sprintAnalyticsService.getSprintBurnup(id);
 
@@ -481,9 +549,9 @@ class SprintAnalyticsServiceTest {
         Sprint other = sprintRepository.save(createSprintEntity(s.getProject(), Boolean.FALSE));
         int todo = TO_DO.getStatusID();
         snapshot(ISSUE_A, id, todo, 5, day0.minusHours(3));
-        snapshot(ISSUE_D, other.getId(), DONE.getStatusID(), 20, day0.minusHours(3));   // only ever in the other sprint
+        snapshot(ISSUE_D, other.getId(), DONE.getStatusID(), 20, day0.minusHours(3));
         snapshot(ISSUE_E, id, todo, 3, day0.minusHours(3));
-        snapshot(ISSUE_E, other.getId(), DONE.getStatusID(), 3, day0.plusDays(1).plusHours(1));   // moved to the other sprint and done there
+        snapshot(ISSUE_E, other.getId(), DONE.getStatusID(), 3, day0.plusDays(1).plusHours(1));
 
         BurnupDTO b = sprintAnalyticsService.getSprintBurnup(id);
 
@@ -497,7 +565,7 @@ class SprintAnalyticsServiceTest {
         snapshot(ISSUE_A, s.getId(), TO_DO.getStatusID(), 5, day0.minusHours(3));
 
         List<LocalDate> dates = sprintAnalyticsService.getSprintBurnup(s.getId()).getPoints().stream()
-                .map(p -> p.getDate()).toList();
+                .map(BurnupPointDTO::getDate).toList();
 
         assertEquals(4, dates.size());
         assertEquals(day0.toLocalDate(), dates.get(0));
@@ -521,14 +589,14 @@ class SprintAnalyticsServiceTest {
     @Test
     void burnup_sharesDaysWithBurndown() {
         Sprint s = closedSprintOverFourDays();
-        s.setEndDate(day0.plusDays(1).withHour(18));   // planned end before the sprint was closed
+        s.setEndDate(day0.plusDays(1).withHour(18));
         sprintRepository.save(s);
         snapshot(ISSUE_A, s.getId(), TO_DO.getStatusID(), 5, day0.minusHours(3));
 
         List<LocalDate> burnupDates = sprintAnalyticsService.getSprintBurnup(s.getId()).getPoints().stream()
-                .map(p -> p.getDate()).toList();
+                .map(BurnupPointDTO::getDate).toList();
         List<LocalDate> burndownDates = sprintAnalyticsService.getSprintBurndown(s.getId()).getPoints().stream()
-                .map(p -> p.getDate()).toList();
+                .map(BurndownPointDTO::getDate).toList();
 
         assertEquals(2, burnupDates.size());
         assertEquals(burndownDates, burnupDates);
@@ -536,8 +604,19 @@ class SprintAnalyticsServiceTest {
 
     @Test
     void burnup_sprintWithoutHistory_scopeIsNull_completedFromCurrentIssues() {
-        issue(TO_DO.getStatusID(), 3);
-        issue(DONE.getStatusID(), 5);
+        inTx(() -> {
+            Issue i1 = createIssueEntityWithSprint(sprint);
+            i1.setIssueStatus(issueStatusRepository.findById(TO_DO.getStatusID()).orElseThrow());
+            i1.setEstimation(3);
+            Issue i2 = createIssueEntityWithSprint(sprint);
+            i2.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
+            i2.setEstimation(5);
+            issueRepository.saveAll(List.of(i1, i2));
+        });
+        inTx(() -> {
+            entityManager.createNativeQuery("DELETE FROM issue_aud").executeUpdate();
+            entityManager.createNativeQuery("DELETE FROM revinfo").executeUpdate();
+        });
 
         BurnupDTO b = sprintAnalyticsService.getSprintBurnup(sprint.getId());
 
@@ -575,39 +654,48 @@ class SprintAnalyticsServiceTest {
         s1.setEndDate(base.plusDays(7));
         s1.setClosedAt(base.plusDays(7));
         s1.setIsDone(Boolean.TRUE);
-        s1 = sprintRepository.save(s1);
+        Sprint savedS1 = sprintRepository.save(s1);
 
-        Issue s1Done = createIssueEntityWithSprint(s1);
-        s1Done.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
-        s1Done.setEstimation(8);
-        issueRepository.save(s1Done);
-
-        Issue s1Todo = createIssueEntityWithSprint(s1);
-        s1Todo.setIssueStatus(issueStatusRepository.findById(TO_DO.getStatusID()).orElseThrow());
-        s1Todo.setEstimation(2);
-        issueRepository.save(s1Todo);
+        inTx(() -> {
+            Issue s1Done = createIssueEntityWithSprint(savedS1);
+            s1Done.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
+            s1Done.setEstimation(8);
+            Issue s1Todo = createIssueEntityWithSprint(savedS1);
+            s1Todo.setIssueStatus(issueStatusRepository.findById(TO_DO.getStatusID()).orElseThrow());
+            s1Todo.setEstimation(2);
+            issueRepository.saveAll(List.of(s1Done, s1Todo));
+        });
 
         Sprint s2 = createSprintEntity(project, Boolean.TRUE);
         s2.setName("Sprint 2");
         s2.setStartDate(base.plusDays(8));
         s2.setEndDate(base.plusDays(15));
-        s2 = sprintRepository.save(s2);
+        Sprint savedS2 = sprintRepository.save(s2);
 
-        Issue s2Done = createIssueEntityWithSprint(s2);
-        s2Done.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
-        s2Done.setEstimation(4);
-        issueRepository.save(s2Done);
+        inTx(() -> {
+            Issue s2Done = createIssueEntityWithSprint(savedS2);
+            s2Done.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
+            s2Done.setEstimation(4);
+            issueRepository.save(s2Done);
+        });
 
-        // a sprint of another project in the same date range must not leak into the result
         Sprint foreign = createSprintEntity(newProject(), Boolean.FALSE);
         foreign.setName("Foreign");
         foreign.setStartDate(base.plusDays(1));
         foreign.setEndDate(base.plusDays(6));
-        foreign = sprintRepository.save(foreign);
-        Issue foreignDone = createIssueEntityWithSprint(foreign);
-        foreignDone.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
-        foreignDone.setEstimation(100);
-        issueRepository.save(foreignDone);
+        Sprint savedForeign = sprintRepository.save(foreign);
+
+        inTx(() -> {
+            Issue foreignDone = createIssueEntityWithSprint(savedForeign);
+            foreignDone.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
+            foreignDone.setEstimation(100);
+            issueRepository.save(foreignDone);
+        });
+
+        inTx(() -> {
+            entityManager.createNativeQuery("DELETE FROM issue_aud").executeUpdate();
+            entityManager.createNativeQuery("DELETE FROM revinfo").executeUpdate();
+        });
 
         SprintComparisonDTO comparison = sprintAnalyticsService.compareProjectSprints(project.getId(), null, null);
 
@@ -644,7 +732,6 @@ class SprintAnalyticsServiceTest {
         early.setEndDate(base.plusDays(5));
         sprintRepository.save(early);
 
-        // starts before `from` but ends inside the range, so it overlaps and must be returned
         Sprint straddling = createSprintEntity(project, Boolean.FALSE);
         straddling.setName("Straddling");
         straddling.setStartDate(base.plusDays(4));
@@ -699,10 +786,11 @@ class SprintAnalyticsServiceTest {
 
     @Test
     void exportSprintReportCsv_returnsHeaderAndEscapedValues() {
-        sprint.setName("Sprint \"Alpha\", Q2");
-        sprintRepository.save(sprint);
         issue(DONE.getStatusID(), 5);
         issue(TO_DO.getStatusID(), 3);
+        sprint.setName("Sprint \"Alpha\", Q2");
+        sprint.setStartDate(AuditRevisionEntity.nextTimestamp());
+        sprintRepository.save(sprint);
 
         String csv = sprintAnalyticsService.exportSprintReportCsv(sprint.getId());
         String[] lines = csv.split("\n");
@@ -721,7 +809,6 @@ class SprintAnalyticsServiceTest {
 
         String row = sprintAnalyticsService.exportSprintReportCsv(sprint.getId()).split("\n")[1];
 
-        // seconds always present, offset instead of a [Region/Zone] suffix, empty field for a missing date
         assertTrue(row.matches(".*,2026-11-17T\\d{2}:00:00(Z|[+-]\\d{2}:\\d{2}),,.*"), row);
         assertFalse(row.contains("["), row);
     }
@@ -731,19 +818,24 @@ class SprintAnalyticsServiceTest {
         Project project = newProject();
         Sprint s = createSprintEntity(project, Boolean.TRUE);
         s.setName("Sprint CSV");
-        s = sprintRepository.save(s);
+        Sprint saved = sprintRepository.save(s);
 
-        Issue done = createIssueEntityWithSprint(s);
-        done.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
-        done.setEstimation(7);
-        issueRepository.save(done);
+        inTx(() -> {
+            Issue done = createIssueEntityWithSprint(saved);
+            done.setIssueStatus(issueStatusRepository.findById(DONE.getStatusID()).orElseThrow());
+            done.setEstimation(7);
+            issueRepository.save(done);
+        });
+
+        saved.setStartDate(AuditRevisionEntity.nextTimestamp());
+        sprintRepository.save(saved);
 
         String csv = sprintAnalyticsService.exportProjectSprintsComparisonCsv(project.getId(), null, null);
         String[] lines = csv.split("\n");
 
         assertEquals(2, lines.length);
         assertTrue(lines[0].startsWith("sprintId,sprintName,projectId,startDate,endDate,closedAt,active,isDone,"));
-        assertTrue(lines[1].startsWith(s.getId() + ",Sprint CSV," + project.getId() + ","), lines[1]);
+        assertTrue(lines[1].startsWith(saved.getId() + ",Sprint CSV," + project.getId() + ","), lines[1]);
         assertTrue(lines[1].endsWith(",1,1,0,7,0,100.00"));
     }
 

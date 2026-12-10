@@ -2,16 +2,21 @@ package io.github.student.agile.analytics;
 
 import io.github.student.agile.common.exception.BusinessRuleException;
 import io.github.student.agile.common.exception.ResourceNotFoundException;
+import io.github.student.agile.issue.AuditRevisionEntity;
 import io.github.student.agile.issue.Issue;
-import io.github.student.agile.issue.IssueHistory;
-import io.github.student.agile.project.Project;
-import io.github.student.agile.sprint.Sprint;
-import io.github.student.agile.issue.IssueHistoryRepository;
 import io.github.student.agile.issue.IssueRepository;
+import io.github.student.agile.project.Project;
 import io.github.student.agile.project.ProjectRepository;
+import io.github.student.agile.sprint.Sprint;
 import io.github.student.agile.sprint.SprintRepository;
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.envers.AuditReader;
+import org.hibernate.envers.AuditReaderFactory;
+import org.hibernate.envers.RevisionType;
+import org.hibernate.envers.query.AuditEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
@@ -34,14 +39,15 @@ import static java.util.stream.Collectors.partitioningBy;
 import static java.util.stream.Collectors.toList;
 
 @Service
+@Transactional(readOnly = true)
 @RequiredArgsConstructor
 class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
     private static final String UNIT = "STORY_POINTS";
 
     private final SprintRepository sprintRepository;
     private final IssueRepository issueRepository;
-    private final IssueHistoryRepository issueHistoryRepository;
     private final ProjectRepository projectRepository;
+    private final EntityManager entityManager;
 
     @Override
     public SprintReportDTO getSprintReport(Integer sprintId) {
@@ -61,7 +67,7 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
         }
 
         ZonedDateTime closedAt = sprint.getClosedAt();
-        List<IssueHistory> history = issueHistoryRepository.findAllForIssuesEverInSprint(sprintId);
+        List<IssueSnapshot> history = loadSprintHistory(sprintId);
         List<Issue> current = history.isEmpty() ? issueRepository.findAllBySprint(sprint) : List.of();
         int flatRemaining = sumEstimation(current.stream().map(Issue::getEstimation).toList());
 
@@ -88,7 +94,7 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
         }
 
         ZonedDateTime closedAt = sprint.getClosedAt();
-        List<IssueHistory> history = issueHistoryRepository.findAllForIssuesEverInSprint(sprintId);
+        List<IssueSnapshot> history = loadSprintHistory(sprintId);
 
         int flatCompleted = 0;
         if (history.isEmpty()) {
@@ -104,7 +110,7 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
                 points.add(BurnupPointDTO.builder().date(day.date()).completed(flatCompleted).totalScope(null).build());
                 continue;
             }
-            List<IssueHistory> inSprint = inSprintAt(history, sprintId, closedAt, day.moment());
+            List<IssueSnapshot> inSprint = inSprintAt(history, sprintId, closedAt, day.moment());
             points.add(BurnupPointDTO.builder()
                     .date(day.date())
                     .completed(nonNegative(inSprint.stream().filter(h -> isDone(h, sprintId))))
@@ -193,6 +199,52 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
         return sb.toString();
     }
 
+    private List<IssueSnapshot> loadSprintHistory(Integer sprintId) {
+        AuditReader auditReader = AuditReaderFactory.get(entityManager);
+        @SuppressWarnings("unchecked")
+        List<Integer> issueIds = auditReader.createQuery()
+                .forRevisionsOfEntity(Issue.class, false, true)
+                .addProjection(AuditEntity.id())
+                .add(AuditEntity.relatedId("sprint").eq(sprintId))
+                .getResultList()
+                .stream()
+                .map(id -> (Integer) id)
+                .distinct()
+                .toList();
+
+        if (issueIds.isEmpty()) {
+            return List.of();
+        }
+
+        @SuppressWarnings("unchecked")
+        List<Object[]> rows = auditReader.createQuery()
+                .forRevisionsOfEntity(Issue.class, false, true)
+                .add(AuditEntity.id().in(issueIds))
+                .addOrder(AuditEntity.revisionNumber().asc())
+                .getResultList();
+
+        List<IssueSnapshot> snapshots = new ArrayList<>(rows.size());
+        for (Object[] row : rows) {
+            Issue issue = (Issue) row[0];
+            AuditRevisionEntity rev = (AuditRevisionEntity) row[1];
+            RevisionType revType = (RevisionType) row[2];
+
+            Integer revSprintId = (revType == RevisionType.DEL || issue.getSprint() == null)
+                    ? null
+                    : issue.getSprint().getId();
+            Integer statusId = issue.getIssueStatus() == null ? null : issue.getIssueStatus().getId();
+
+            snapshots.add(new IssueSnapshot(
+                    issue.getId(),
+                    revSprintId,
+                    statusId,
+                    issue.getEstimation(),
+                    rev.getChangedAt()
+            ));
+        }
+        return snapshots;
+    }
+
     private SprintComparisonItemDTO toComparisonItem(Sprint sprint) {
         SprintReportDTO report = buildSprintReport(sprint);
         int totalIssues = report.getDoneCount() + report.getNotDoneCount();
@@ -239,7 +291,7 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
 
     private SprintReportDTO buildSprintReport(Sprint sprint) {
         Integer sprintId = sprint.getId();
-        List<IssueHistory> history = issueHistoryRepository.findAllForIssuesEverInSprint(sprintId);
+        List<IssueSnapshot> history = loadSprintHistory(sprintId);
         if (history.isEmpty()) {
             return reportFromCurrentIssues(sprint);
         }
@@ -249,12 +301,12 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
         ZonedDateTime start = sprint.getStartDate() != null ? sprint.getStartDate() : end;
 
         int initialIssueCount = (int) stateAt(history, start).stream()
-                .filter(h -> sprintId.equals(h.getSprintId()))
+                .filter(h -> sprintId.equals(h.sprintId()))
                 .count();
 
         Map<Boolean, List<Integer>> estimationsByDone = stateAt(history, end).stream()
                 .filter(h -> wasInSprintAtEnd(h, sprintId, closedAt))
-                .collect(partitioningBy(h -> isDone(h, sprintId), mapping(IssueHistory::getEstimation, toList())));
+                .collect(partitioningBy(h -> isDone(h, sprintId), mapping(IssueSnapshot::estimation, toList())));
 
         return report(sprint, initialIssueCount, estimationsByDone);
     }
@@ -278,18 +330,18 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
         return BurnupDTO.builder().unit(UNIT).points(points).build();
     }
 
-    private int remainingAt(List<IssueHistory> history, Integer sprintId, ZonedDateTime closedAt, ZonedDateTime moment) {
+    private int remainingAt(List<IssueSnapshot> history, Integer sprintId, ZonedDateTime closedAt, ZonedDateTime moment) {
         return nonNegative(inSprintAt(history, sprintId, closedAt, moment).stream().filter(h -> !isDone(h, sprintId)));
     }
 
-    private List<IssueHistory> inSprintAt(List<IssueHistory> history, Integer sprintId, ZonedDateTime closedAt, ZonedDateTime moment) {
+    private List<IssueSnapshot> inSprintAt(List<IssueSnapshot> history, Integer sprintId, ZonedDateTime closedAt, ZonedDateTime moment) {
         return stateAt(history, moment).stream()
                 .filter(h -> wasInSprintAtEnd(h, sprintId, closedAt))
                 .toList();
     }
 
-    private int nonNegative(Stream<IssueHistory> issues) {
-        return Math.max(0, sumEstimation(issues.map(IssueHistory::getEstimation).toList()));
+    private int nonNegative(Stream<IssueSnapshot> issues) {
+        return Math.max(0, sumEstimation(issues.map(IssueSnapshot::estimation).toList()));
     }
 
     private SprintReportDTO reportFromCurrentIssues(Sprint sprint) {
@@ -316,23 +368,23 @@ class SprintAnalyticsServiceImpl implements SprintAnalyticsService {
                 .build();
     }
 
-    private Collection<IssueHistory> stateAt(List<IssueHistory> history, ZonedDateTime moment) {
-        Map<Integer, IssueHistory> state = new HashMap<>();
-        for (IssueHistory h : history) {
-            if (!h.getChangedAt().isAfter(moment)) {
-                state.put(h.getIssueId(), h);
+    private Collection<IssueSnapshot> stateAt(List<IssueSnapshot> history, ZonedDateTime moment) {
+        Map<Integer, IssueSnapshot> state = new HashMap<>();
+        for (IssueSnapshot h : history) {
+            if (!h.changedAt().isAfter(moment)) {
+                state.put(h.issueId(), h);
             }
         }
         return state.values();
     }
 
-    private boolean wasInSprintAtEnd(IssueHistory h, Integer sprintId, ZonedDateTime closedAt) {
-        return sprintId.equals(h.getSprintId())
-                || (closedAt != null && h.getSprintId() == null && h.getChangedAt().isEqual(closedAt));
+    private boolean wasInSprintAtEnd(IssueSnapshot h, Integer sprintId, ZonedDateTime closedAt) {
+        return sprintId.equals(h.sprintId())
+                || (closedAt != null && h.sprintId() == null && h.changedAt().isEqual(closedAt));
     }
 
-    private boolean isDone(IssueHistory h, Integer sprintId) {
-        return sprintId.equals(h.getSprintId()) && DONE.getStatusID().equals(h.getStatusId());
+    private boolean isDone(IssueSnapshot h, Integer sprintId) {
+        return sprintId.equals(h.sprintId()) && DONE.getStatusID().equals(h.statusId());
     }
 
     private boolean isDone(Issue issue) {

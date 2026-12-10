@@ -1,311 +1,269 @@
 package io.github.student.agile.project;
 
-import io.github.student.agile.builder.ProjectBuilder;
-import io.github.student.agile.builder.UserBuilder;
-import io.github.student.agile.config.TestConfiguration;
-import io.github.student.agile.issue.Issue;
 import io.github.student.agile.user.UserDTO;
-import io.github.student.agile.issue.IssueRepository;
 import io.github.student.agile.user.UserService;
-import jakarta.transaction.Transactional;
-import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
-import static io.github.student.agile.builder.ProjectBuilder.createAnotherProject;
+import static io.github.student.agile.builder.ProjectBuilder.ANOTHER_PROJECT_DESCRIPTION;
+import static io.github.student.agile.builder.ProjectBuilder.ANOTHER_PROJECT_GOAL;
+import static io.github.student.agile.builder.ProjectBuilder.ANOTHER_PROJECT_NAME;
+import static io.github.student.agile.builder.ProjectBuilder.PROJECT_NAME;
 import static io.github.student.agile.builder.ProjectBuilder.createProject;
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
 import static io.github.student.agile.builder.UserBuilder.CURRENT_USER_UUID;
 import static io.github.student.agile.builder.UserBuilder.SECOND_USER_UUID;
+import static io.github.student.agile.builder.UserBuilder.createCurrentLoggedInUser;
 import static io.github.student.agile.builder.UserBuilder.prepareAnotherUserMock;
 import static io.github.student.agile.common.exception.ExceptionMessages.ACTION_NOT_ALLOWED;
 import static io.github.student.agile.common.exception.ExceptionMessages.PROJECT_DOES_NOT_EXISTS;
 import static io.github.student.agile.common.exception.ExceptionMessages.PROJECT_NAME_NOT_UNIQUE;
+import static io.github.student.agile.common.exception.ExceptionMessages.USERS_NUMBER_EXCEEDED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-@SpringBootTest(classes = TestConfiguration.class)
-@Transactional
-public class ProjectServiceTest {
+@ExtendWith(MockitoExtension.class)
+class ProjectServiceTest {
 
-    @Autowired
-    private ProjectService projectService;
+    private static final int PROJECT_ID = 5;
 
-    @Autowired
+    @Mock
     private ProjectRepository projectRepository;
-
-    @Autowired
-    private IssueRepository issueRepository;
-
-    @Autowired
+    @Mock
     private BacklogRepository backlogRepository;
-
-    @MockBean
+    @Mock
     private UserService userService;
 
+    private ProjectServiceImpl projectService;
+    private Project project;
+
     @BeforeEach
-    public void setUp() {
-        when(userService.getCurrentLoggedUser()).thenReturn(UserBuilder.createCurrentLoggedInUser());
+    void setUp() {
+        projectService = new ProjectServiceImpl(projectRepository, new ProjectDTOMapper(), backlogRepository, userService);
+        project = createProjectEntity();
+        project.setId(PROJECT_ID);
     }
 
     @Test
-    public void getAllProjectsTest() {
+    void getProjectDetailsTest() {
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(userService.getUserByUUID(CURRENT_USER_UUID)).thenReturn(createCurrentLoggedInUser());
+        when(userService.getUserSafely(CURRENT_USER_UUID)).thenReturn(createCurrentLoggedInUser());
 
-        //given
-        ProjectDTO exampleProject = createProject();
-        long expectedProjectsAmount = 3;
-        List<ProjectDTO> projects = new ArrayList<>(Collections.nCopies(3, exampleProject));
+        ProjectDetailsDTO details = projectService.getProjectDetails(PROJECT_ID);
 
-        //when
-        int nameLength = 10;
-        projects.forEach(pro -> {
-            pro.setName(RandomStringUtils.random(nameLength));
-            projectService.createProject(pro);
-        });
-        long actualProjectsAmount = projectRepository.count();
-
-        //then
-        assertEquals(expectedProjectsAmount, actualProjectsAmount);
+        assertEquals(PROJECT_ID, details.getProjectID());
+        assertEquals(PROJECT_NAME, details.getName());
+        assertEquals(createCurrentLoggedInUser(), details.getOwner());
+        assertEquals(List.of(createCurrentLoggedInUser()), details.getMembers());
     }
 
     @Test
-    public void createProject_happyPathTest() {
+    void getProjectDetails_throwsProjectDoesNotExistExceptionTest() {
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.empty());
 
-        //given
-        ProjectDTO expected = createProject();
-        long expectedProjectAmount = projectRepository.count() + 1;
+        Exception exception = assertThrows(RuntimeException.class, () -> projectService.getProjectDetails(PROJECT_ID));
 
-        //when
-        ProjectDTO actual = projectService.createProject(expected);
-        long actualProjectsAmount = projectRepository.count();
-
-        //then
-        assertNotNull(actual.getProjectID());
-        assertEquals(expected.getName(), actual.getName());
-        assertEquals(expected.getDescription(), actual.getDescription());
-        assertEquals(expectedProjectAmount, actualProjectsAmount);
+        assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
     }
 
     @Test
-    public void createProject_throwsNotUniqueProjectNameExceptionTest() {
+    void getAllProjectsTest() {
+        when(userService.getCurrentLoggedUser()).thenReturn(createCurrentLoggedInUser());
+        when(projectRepository.findAllByUserIDsContains(CURRENT_USER_UUID)).thenReturn(List.of(project));
 
-        //given
-        ProjectDTO duplicatedProjectName = createProject();
+        List<ProjectDTO> projects = projectService.getAllProjects();
 
-        //when
-        projectService.createProject(duplicatedProjectName);
-        Exception exception = assertThrows(RuntimeException.class, () -> projectService.createProject(duplicatedProjectName));
+        assertEquals(1, projects.size());
+        assertEquals(PROJECT_ID, projects.get(0).getProjectID());
+    }
 
-        //then
+    @Test
+    void createProject_happyPathTest() {
+        ProjectDTO request = createProject();
+        when(userService.getCurrentLoggedUser()).thenReturn(createCurrentLoggedInUser());
+        when(projectRepository.existsByNameAndProjectOwner(request.getName(), CURRENT_USER_UUID)).thenReturn(false);
+
+        ProjectDTO created = projectService.createProject(request);
+
+        ArgumentCaptor<Project> saved = ArgumentCaptor.forClass(Project.class);
+        verify(projectRepository).save(saved.capture());
+        Project savedProject = saved.getValue();
+        assertEquals(request.getName(), created.getName());
+        assertEquals(request.getDescription(), created.getDescription());
+        assertEquals(CURRENT_USER_UUID, savedProject.getProjectOwner());
+        assertEquals(Set.of(CURRENT_USER_UUID), savedProject.getUserIDs());
+        assertSame(savedProject, savedProject.getBacklog().getProject());
+        verify(backlogRepository).save(savedProject.getBacklog());
+    }
+
+    @Test
+    void createProject_throwsNotUniqueProjectNameExceptionTest() {
+        ProjectDTO request = createProject();
+        when(userService.getCurrentLoggedUser()).thenReturn(createCurrentLoggedInUser());
+        when(projectRepository.existsByNameAndProjectOwner(request.getName(), CURRENT_USER_UUID)).thenReturn(true);
+
+        Exception exception = assertThrows(RuntimeException.class, () -> projectService.createProject(request));
+
         assertEquals(PROJECT_NAME_NOT_UNIQUE, exception.getMessage());
+        verify(projectRepository, never()).save(any());
     }
 
     @Test
-    public void deleteProject_happyPathTest() {
+    void deleteProject_happyPathTest() {
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
 
-        //given
-        ProjectDTO project = createProject();
+        ProjectDTO deleted = projectService.deleteProject(PROJECT_ID);
 
-        //when
-        ProjectDTO projectToBeDeleted = projectService.createProject(project);
-        long expectedProjectsAmount = projectRepository.count() - 1;
-        projectService.deleteProject(projectToBeDeleted.getProjectID());
-        long actualProjectsAmount = projectRepository.count();
-
-        //then
-        assertEquals(expectedProjectsAmount, actualProjectsAmount);
+        assertEquals(PROJECT_ID, deleted.getProjectID());
+        verify(projectRepository).deleteById(PROJECT_ID);
     }
 
     @Test
-    public void deleteProject_containingIssuesTest() {
+    void deleteProject_throwsProjectDoesNotExistExceptionTest() {
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.empty());
 
-        //given
-        Project project = ProjectBuilder.createProjectEntity();
-        projectRepository.save(project);
+        Exception exception = assertThrows(RuntimeException.class, () -> projectService.deleteProject(PROJECT_ID));
 
-        Issue issue = Issue.builder()
-                .name("Test name")
-                .build();
-        issueRepository.save(issue);
-
-        Backlog backlog = project.getBacklog();
-        backlog.setIssues(new HashSet<>(Set.of(issue)));
-        backlogRepository.save(backlog);
-
-        long expectedIssuesAmount = 0;
-
-        //when
-        projectService.deleteProject(project.getId());
-        long actualIssuesAmount = issueRepository.count();
-
-        //then
-        assertEquals(expectedIssuesAmount, actualIssuesAmount);
+        assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
+        verify(projectRepository, never()).deleteById(any());
     }
 
     @Test
-    public void deleteProject_throwsProjectDoesNotExistExceptionTest() {
+    void updateProject_happyPathTest() {
+        ProjectDTO request = new ProjectDTO(PROJECT_ID, ANOTHER_PROJECT_NAME, ANOTHER_PROJECT_DESCRIPTION, ANOTHER_PROJECT_GOAL);
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
 
-        //given
-        ProjectDTO project = createProject();
+        ProjectDTO updated = projectService.updateProject(request);
 
-        //when
-        ProjectDTO createdProject = projectService.createProject(project);
-        Integer notExistingProjectID = createdProject.getProjectID() + 1;
-        Exception exception = assertThrows(RuntimeException.class, () -> projectService.deleteProject(notExistingProjectID));
+        assertEquals(request, updated);
+        assertEquals(ANOTHER_PROJECT_GOAL, project.getProjectGoal());
+        verify(projectRepository).save(project);
+    }
 
-        //then
+    @Test
+    void updateProject_throwsProjectDoesNotExistsExceptionTest() {
+        ProjectDTO request = new ProjectDTO(PROJECT_ID, ANOTHER_PROJECT_NAME, ANOTHER_PROJECT_DESCRIPTION, ANOTHER_PROJECT_GOAL);
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.empty());
+
+        Exception exception = assertThrows(RuntimeException.class, () -> projectService.updateProject(request));
+
         assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
     }
 
     @Test
-    public void updateProject_happyPathTest() {
+    void associateUserWithProject_happyPathTest() {
+        String email = "gallus.anonimus@test.com";
+        UserDTO user = prepareAnotherUserMock();
+        when(userService.isProjectOwner(PROJECT_ID)).thenReturn(true);
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(userService.getUserByEmail(email)).thenReturn(user);
 
-        //given
-        ProjectDTO baseProject = createProject();
-        ProjectDTO expectedUpdatedProject = createAnotherProject();
+        projectService.associateUserWithProject(email, PROJECT_ID);
 
-        //when
-        Integer projectID = projectService.createProject(baseProject).getProjectID();
-        expectedUpdatedProject.setProjectID(projectID);
-        ProjectDTO actualUpdatedProject = projectService.updateProject(expectedUpdatedProject);
-
-        //then
-        assertEquals(expectedUpdatedProject.getProjectID(), actualUpdatedProject.getProjectID());
-        assertEquals(expectedUpdatedProject.getName(), actualUpdatedProject.getName());
-        assertEquals(expectedUpdatedProject.getDescription(), actualUpdatedProject.getDescription());
+        assertTrue(project.getUserIDs().contains(SECOND_USER_UUID));
+        verify(projectRepository).save(project);
     }
 
     @Test
-    public void updateProject_throwsProjectDoesNotExistsExceptionTest() {
+    void associateUserWithProject_throwsUsersNumberExceededExceptionTest() {
+        project.setUserIDs(IntStream.range(0, 10).mapToObj(i -> "user-" + i).collect(Collectors.toCollection(HashSet::new)));
+        when(userService.isProjectOwner(PROJECT_ID)).thenReturn(true);
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(userService.getUserByEmail(any())).thenReturn(prepareAnotherUserMock());
 
-        //given
-        ProjectDTO baseProject = createProject();
-        ProjectDTO updatedProject = createAnotherProject();
+        Exception exception = assertThrows(RuntimeException.class, () -> projectService.associateUserWithProject("x@test.com", PROJECT_ID));
 
-        //when
-        Integer fakeProjectID = projectService.createProject(baseProject).getProjectID() + 1;
-        updatedProject.setProjectID(fakeProjectID);
-        Exception exception = assertThrows(RuntimeException.class, () -> projectService.updateProject(updatedProject));
-
-        //then
-        assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
+        assertEquals(USERS_NUMBER_EXCEEDED, exception.getMessage());
+        assertFalse(project.getUserIDs().contains(SECOND_USER_UUID));
     }
 
     @Test
-    @Transactional
-    public void associateUserWithProject_happyPathTest() {
-
-        //given
-        ProjectDTO project = createProject();
-        String userEmail = "gallus.anonimus@test.com";
-        String userUUID = UUID.randomUUID().toString();
-        UserDTO userReturnedObject = new UserDTO();
-        userReturnedObject.setEmail(userEmail);
-        userReturnedObject.setUuid(userUUID);
-        when(userService.isProjectOwner(any())).thenReturn(true);
-        when(userService.getUserByEmail(userEmail)).thenReturn(userReturnedObject);
-
-        //when
-        Integer projectID = projectService.createProject(project).getProjectID();
-        projectService.associateUserWithProject(userEmail, projectID);
-        Project actualReturnedProject = projectRepository.getReferenceById(projectID);
-
-        //then
-        assertTrue(actualReturnedProject.getUserIDs().contains(userUUID));
-    }
-
-    @Test
-    public void associateUserWithProject_throwsActionNotAllowedExceptionTest() {
-
-        //given
+    void associateUserWithProject_throwsActionNotAllowedExceptionTest() {
         when(userService.isProjectOwner(any())).thenReturn(false);
 
-        //when
         Exception exception = assertThrows(RuntimeException.class, () -> projectService.associateUserWithProject(null, null));
 
-        //then
         assertEquals(ACTION_NOT_ALLOWED, exception.getMessage());
     }
 
     @Test
-    public void associateUserWithProject_throwsProjectDoesNotExistsExceptionTest() {
+    void associateUserWithProject_throwsProjectDoesNotExistsExceptionTest() {
+        when(userService.isProjectOwner(PROJECT_ID)).thenReturn(true);
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.empty());
 
-        //given
-        when(userService.isProjectOwner(any())).thenReturn(true);
-        Integer fakeProjectID = 1;
+        Exception exception = assertThrows(RuntimeException.class, () -> projectService.associateUserWithProject(null, PROJECT_ID));
 
-        //when
-        Exception exception = assertThrows(RuntimeException.class, () -> projectService.associateUserWithProject(null, fakeProjectID));
-
-        //then
         assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
     }
 
     @Test
-    public void deleteUserFromProject_happyPathTest() {
-
-        //given
-        when(userService.isProjectOwner(any())).thenReturn(true);
+    void deleteUserFromProject_happyPathTest() {
+        project.getUserIDs().add(SECOND_USER_UUID);
+        when(userService.isProjectOwner(PROJECT_ID)).thenReturn(true);
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
         when(userService.getUserByUUID(SECOND_USER_UUID)).thenReturn(prepareAnotherUserMock());
-        Project project = prepareProjectWithTwoCollaborators();
-        int expectedUsersAmount = project.getUserIDs().size() - 1;
 
-        //when
-        projectService.deleteUserFromProject(SECOND_USER_UUID, project.getId());
-        int actualUsersAmount = project.getUserIDs().size();
+        projectService.deleteUserFromProject(SECOND_USER_UUID, PROJECT_ID);
 
-        //then
-        assertEquals(expectedUsersAmount, actualUsersAmount);
-        assertTrue(project.getUserIDs().contains(CURRENT_USER_UUID));
+        assertEquals(Set.of(CURRENT_USER_UUID), project.getUserIDs());
+        verify(projectRepository).save(project);
     }
 
     @Test
-    public void deleteUserFromProject_throwsActionNotAllowedExceptionTest() {
-
-        //given
+    void deleteUserFromProject_throwsActionNotAllowedExceptionTest() {
         when(userService.isProjectOwner(any())).thenReturn(false);
 
-        //when
         Exception exception = assertThrows(RuntimeException.class, () -> projectService.deleteUserFromProject(null, null));
 
-        //then
         assertEquals(ACTION_NOT_ALLOWED, exception.getMessage());
     }
 
     @Test
-    public void deleteUserFromProject_throwsProjectDoesNotExistsExceptionTest() {
+    void deleteUserFromProject_throwsProjectDoesNotExistsExceptionTest() {
+        when(userService.isProjectOwner(PROJECT_ID)).thenReturn(true);
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.empty());
 
-        //given
-        when(userService.isProjectOwner(any())).thenReturn(true);
-        Integer fakeProjectID = 1;
+        Exception exception = assertThrows(RuntimeException.class, () -> projectService.deleteUserFromProject(null, PROJECT_ID));
 
-        //when
-        Exception exception = assertThrows(RuntimeException.class, () -> projectService.deleteUserFromProject(null, fakeProjectID));
-
-        //then
         assertEquals(PROJECT_DOES_NOT_EXISTS, exception.getMessage());
     }
 
-    private Project prepareProjectWithTwoCollaborators() {
-        Project project = createProjectEntity();
-        Set<String> usersAssociatedWithProject = project.getUserIDs();
-        usersAssociatedWithProject.add(SECOND_USER_UUID);
-        project.setUserIDs(usersAssociatedWithProject);
-        projectRepository.save(project);
-        return project;
+    @Test
+    void deleteUserFromAllProjectsTest() {
+        project.getUserIDs().add(SECOND_USER_UUID);
+        when(projectRepository.findAllByUserIDsContains(SECOND_USER_UUID)).thenReturn(List.of(project));
+
+        projectService.deleteUserFromAllProjects(SECOND_USER_UUID);
+
+        assertEquals(Set.of(CURRENT_USER_UUID), project.getUserIDs());
+        verify(projectRepository).save(project);
+    }
+
+    @Test
+    void deleteUserFromAllProjects_noProjectsTest() {
+        when(projectRepository.findAllByUserIDsContains(SECOND_USER_UUID)).thenReturn(List.of());
+
+        projectService.deleteUserFromAllProjects(SECOND_USER_UUID);
+
+        verify(projectRepository, never()).save(any());
     }
 }

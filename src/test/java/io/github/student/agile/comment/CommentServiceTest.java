@@ -1,20 +1,17 @@
 package io.github.student.agile.comment;
 
-import io.github.student.agile.builder.IssueBuilder;
-import io.github.student.agile.config.TestConfiguration;
 import io.github.student.agile.issue.Issue;
 import io.github.student.agile.issue.IssueRepository;
 import io.github.student.agile.user.UserService;
-import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
+import java.util.Optional;
 
 import static io.github.student.agile.builder.CommentBuilder.RANDOM_COMMENT_BODY;
 import static io.github.student.agile.builder.CommentBuilder.createCommentMROWithCommentID;
@@ -26,202 +23,165 @@ import static io.github.student.agile.common.exception.ExceptionMessages.COMMENT
 import static io.github.student.agile.common.exception.ExceptionMessages.FORBIDDEN_COMMENT_ACCESS;
 import static io.github.student.agile.common.exception.ExceptionMessages.ISSUE_DOES_NOT_EXISTS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-@SpringBootTest(classes = TestConfiguration.class)
-@Transactional
-public class CommentServiceTest {
+@ExtendWith(MockitoExtension.class)
+class CommentServiceTest {
 
-    @Autowired
+    private static final int ISSUE_ID = 1;
+    private static final int COMMENT_ID = 10;
+
+    @Mock
+    private UserService userService;
+    @Mock
+    private CommentRepository commentRepository;
+    @Mock
     private IssueRepository issueRepository;
 
-    @Autowired
-    private CommentService commentService;
-
-    @Autowired
-    private CommentRepository commentRepository;
-
-    @MockBean
-    private UserService userService;
-
-    private Issue issueEntity;
+    private CommentServiceImpl commentService;
+    private Issue issue;
 
     @BeforeEach
     void setUp() {
+        commentService = new CommentServiceImpl(userService, new CommentDTOMapper(userService), commentRepository, issueRepository);
+        issue = Issue.builder().id(ISSUE_ID).comments(new HashSet<>()).build();
+    }
+
+    @Test
+    void getAllCommentsForIssueID_happyPathTest() {
+        issue.getComments().add(comment(CURRENT_USER_UUID));
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.of(issue));
+        when(userService.getUserByUUID(CURRENT_USER_UUID)).thenReturn(createCurrentLoggedInUser());
+
+        List<CommentDTO> comments = commentService.getAllCommentsForIssueID(ISSUE_ID);
+
+        assertEquals(1, comments.size());
+        assertEquals(COMMENT_ID, comments.get(0).getCommentID());
+        assertEquals(RANDOM_COMMENT_BODY, comments.get(0).getBody());
+        assertEquals(createCurrentLoggedInUser(), comments.get(0).getAuthor());
+    }
+
+    @Test
+    void getAllCommentsForIssueID_throwsIssueDoesNotExistsExceptionTest() {
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.empty());
+
+        Exception exception = assertThrows(RuntimeException.class, () -> commentService.getAllCommentsForIssueID(ISSUE_ID));
+
+        assertEquals(ISSUE_DOES_NOT_EXISTS, exception.getMessage());
+    }
+
+    @Test
+    void addCommentToIssue_happyPathTest() {
+        CommentMRO mro = createDefaultCommentMRO(ISSUE_ID);
         when(userService.getCurrentLoggedUser()).thenReturn(createCurrentLoggedInUser());
-        issueEntity = IssueBuilder.createIssueEntity();
-        issueRepository.save(issueEntity);
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.of(issue));
+
+        CommentDTO created = commentService.addCommentToIssue(mro);
+
+        assertEquals(mro.getBody(), created.getBody());
+        assertEquals(createCurrentLoggedInUser(), created.getAuthor());
+        assertEquals(1, issue.getComments().size());
+        verify(commentRepository).save(issue.getComments().iterator().next());
+        verify(issueRepository).save(issue);
     }
 
     @Test
-    public void getAllCommentsForIssueID_happyPathTest() {
+    void addCommentToIssue_throwsIssueDoesNotExistsExceptionTest() {
+        when(userService.getCurrentLoggedUser()).thenReturn(createCurrentLoggedInUser());
+        when(issueRepository.findById(ISSUE_ID)).thenReturn(Optional.empty());
 
-        //given
-        when(userService.getUserByUUID(any())).thenReturn(createCurrentLoggedInUser());
-        Integer commentID = createDefaultCommentForIssue();
-        int expectedListSize = 1;
+        Exception exception = assertThrows(RuntimeException.class, () -> commentService.addCommentToIssue(createDefaultCommentMRO(ISSUE_ID)));
 
-        //when
-        List<CommentDTO> returnedCommentsList = commentService.getAllCommentsForIssueID(issueEntity.getId());
-        int actualListSize = returnedCommentsList.size();
-        CommentDTO commentDTO = returnedCommentsList.get(0);
-
-        //then
-        assertEquals(expectedListSize, actualListSize);
-        assertEquals(commentID, commentDTO.getCommentID());
-        assertEquals(RANDOM_COMMENT_BODY, commentDTO.getBody());
-        assertEquals(createCurrentLoggedInUser(), commentDTO.getAuthor());
-    }
-
-    @Test
-    public void getAllCommentsForIssueID_throwsIssueDoesNotExistsExceptionTest() {
-
-        //given
-        Integer fakeIssueID = issueEntity.getId() + 1;
-
-        //when
-        Exception exception = assertThrows(RuntimeException.class, () -> commentService.getAllCommentsForIssueID(fakeIssueID));
-
-        //then
         assertEquals(ISSUE_DOES_NOT_EXISTS, exception.getMessage());
     }
 
     @Test
-    public void addCommentToIssue_happyPathTest() {
+    void updateComment_happyPathTest() {
+        Comment comment = comment(CURRENT_USER_UUID);
+        CommentMRO mro = createCommentMROWithCommentID(ISSUE_ID, COMMENT_ID);
+        when(userService.getCurrentLoggedUser()).thenReturn(createCurrentLoggedInUser());
+        when(commentRepository.findById(COMMENT_ID)).thenReturn(Optional.of(comment));
 
-        //given
-        CommentMRO mro = createDefaultCommentMRO(issueEntity.getId());
-        long expectedCommentsAmount = commentRepository.count() + 1;
+        CommentDTO updated = commentService.updateComment(mro);
 
-        //when
-        CommentDTO createdComment = commentService.addCommentToIssue(mro);
-        long actualCommentsAmount = commentRepository.count();
-
-        //then
-        assertEquals(expectedCommentsAmount, actualCommentsAmount);
-        assertEquals(mro.getBody(), createdComment.getBody());
-        assertEquals(userService.getCurrentLoggedUser(), createdComment.getAuthor());
+        assertEquals(COMMENT_ID, updated.getCommentID());
+        assertEquals(mro.getBody(), updated.getBody());
+        assertEquals(createCurrentLoggedInUser(), updated.getAuthor());
+        verify(commentRepository).save(comment);
     }
 
     @Test
-    public void addCommentToIssue_throwsIssueDoesNotExistsExceptionTest() {
+    void updateComment_throwsCommentDoesNotExistsExceptionTest() {
+        when(userService.getCurrentLoggedUser()).thenReturn(createCurrentLoggedInUser());
+        when(commentRepository.findById(COMMENT_ID)).thenReturn(Optional.empty());
 
-        //given
-        Integer fakeIssueID = issueEntity.getId() + 1;
-        CommentMRO mro = createDefaultCommentMRO(fakeIssueID);
+        Exception exception = assertThrows(RuntimeException.class,
+                () -> commentService.updateComment(createCommentMROWithCommentID(ISSUE_ID, COMMENT_ID)));
 
-        //when
-        Exception exception = assertThrows(RuntimeException.class, () -> commentService.addCommentToIssue(mro));
-
-        //then
-        assertEquals(ISSUE_DOES_NOT_EXISTS, exception.getMessage());
-    }
-
-    @Test
-    public void updateComment_happyPathTest() {
-
-        //given
-        Integer commentID = createDefaultCommentForIssue();
-        CommentMRO mro = createCommentMROWithCommentID(issueEntity.getId(), commentID);
-
-        //when
-        CommentDTO updatedComment = commentService.updateComment(mro);
-
-        //then
-        assertEquals(commentID, updatedComment.getCommentID());
-        assertEquals(mro.getBody(), updatedComment.getBody());
-        assertEquals(createCurrentLoggedInUser(), updatedComment.getAuthor());
-    }
-
-    @Test
-    public void updateComment_throwsCommentDoesNotExistsExceptionTest() {
-
-        //given
-        Integer fakeCommentID = -10;
-        CommentMRO mro = createCommentMROWithCommentID(issueEntity.getId(), fakeCommentID);
-
-        //when
-        Exception exception = assertThrows(RuntimeException.class, () -> commentService.updateComment(mro));
-
-        //then
         assertEquals(COMMENT_DOES_NOT_EXISTS, exception.getMessage());
     }
 
     @Test
-    public void updateComment_throwsForbiddenCommentAccessExceptionTest() {
-
-        //given
-        Integer commentID = createDefaultCommentForIssue();
+    void updateComment_throwsForbiddenCommentAccessExceptionTest() {
+        Comment comment = comment(CURRENT_USER_UUID);
         when(userService.getCurrentLoggedUser()).thenReturn(prepareAnotherUserMock());
-        CommentMRO mro = createCommentMROWithCommentID(issueEntity.getId(), commentID);
+        when(commentRepository.findById(COMMENT_ID)).thenReturn(Optional.of(comment));
 
-        //when
-        Exception exception = assertThrows(RuntimeException.class, () -> commentService.updateComment(mro));
+        Exception exception = assertThrows(RuntimeException.class,
+                () -> commentService.updateComment(createCommentMROWithCommentID(ISSUE_ID, COMMENT_ID)));
 
-        //then
         assertEquals(FORBIDDEN_COMMENT_ACCESS, exception.getMessage());
+        assertEquals(RANDOM_COMMENT_BODY, comment.getBody());
+        verify(commentRepository, never()).save(comment);
     }
 
     @Test
-    public void deleteComment_happyPathTest() {
+    void deleteComment_happyPathTest() {
+        Comment comment = comment(CURRENT_USER_UUID);
+        issue.getComments().add(comment);
+        when(userService.getCurrentLoggedUser()).thenReturn(createCurrentLoggedInUser());
+        when(commentRepository.findById(COMMENT_ID)).thenReturn(Optional.of(comment));
+        when(issueRepository.findByCommentsContaining(comment)).thenReturn(issue);
 
-        //given
-        Integer commentID = createDefaultCommentForIssue();
-        long expectedCommentsAmount = commentRepository.count() - 1;
+        commentService.deleteComment(COMMENT_ID);
 
-        //when
-        commentService.deleteComment(commentID);
-        long actualCommentsAmount = commentRepository.count();
-
-        //then
-        assertEquals(expectedCommentsAmount, actualCommentsAmount);
+        assertTrue(issue.getComments().isEmpty());
+        verify(issueRepository).save(issue);
+        verify(commentRepository).deleteById(COMMENT_ID);
     }
 
     @Test
-    public void deleteComment_throwsCommentDoesNotExistsExceptionTest() {
+    void deleteComment_throwsCommentDoesNotExistsExceptionTest() {
+        when(userService.getCurrentLoggedUser()).thenReturn(createCurrentLoggedInUser());
+        when(commentRepository.findById(COMMENT_ID)).thenReturn(Optional.empty());
 
-        //given
-        Integer fakeCommentID = -10;
+        Exception exception = assertThrows(RuntimeException.class, () -> commentService.deleteComment(COMMENT_ID));
 
-        //when
-        Exception exception = assertThrows(RuntimeException.class, () -> commentService.deleteComment(fakeCommentID));
-
-        //then
         assertEquals(COMMENT_DOES_NOT_EXISTS, exception.getMessage());
     }
 
     @Test
-    public void deleteComment_throwsForbiddenCommentAccessExceptionTest() {
-
-        //given
-        Integer commentID = createDefaultCommentForIssue();
+    void deleteComment_throwsForbiddenCommentAccessExceptionTest() {
+        Comment comment = comment(CURRENT_USER_UUID);
+        issue.getComments().add(comment);
         when(userService.getCurrentLoggedUser()).thenReturn(prepareAnotherUserMock());
+        when(commentRepository.findById(COMMENT_ID)).thenReturn(Optional.of(comment));
 
-        //when
-        Exception exception = assertThrows(RuntimeException.class, () -> commentService.deleteComment(commentID));
+        Exception exception = assertThrows(RuntimeException.class, () -> commentService.deleteComment(COMMENT_ID));
 
-        //then
         assertEquals(FORBIDDEN_COMMENT_ACCESS, exception.getMessage());
+        assertFalse(issue.getComments().isEmpty());
+        verify(commentRepository, never()).deleteById(COMMENT_ID);
     }
 
-    private Integer createDefaultCommentForIssue() {
-
-        Comment comment = Comment.builder()
-                .body(RANDOM_COMMENT_BODY)
-                .build();
-        Date now = new Date();
-        comment.setCreatedBy(CURRENT_USER_UUID);
-        comment.setCreatedDate(now);
-        comment.setLastModifiedBy(CURRENT_USER_UUID);
-        comment.setLastModifiedDate(now);
-        commentRepository.save(comment);
-
-        Set<Comment> issueComments = issueEntity.getComments();
-        issueComments.add(comment);
-        issueRepository.save(issueEntity);
-
-        return comment.getId();
+    private Comment comment(String createdBy) {
+        Comment comment = Comment.builder().id(COMMENT_ID).body(RANDOM_COMMENT_BODY).build();
+        comment.setCreatedBy(createdBy);
+        return comment;
     }
 }

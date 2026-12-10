@@ -38,6 +38,8 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.is;
 
 @AutoConfigureMockMvc
 @EnableAutoConfiguration(exclude = SecurityAutoConfiguration.class)
@@ -99,15 +101,28 @@ class SprintBurnupIntegrationTest {
         Issue addedDuringSprint = saveIssue(2);
         sprintService.addIssueToSprint(addedDuringSprint.getId(), sprint.getId());
 
+
         getBurnup(sprint.getId())
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.sprintId").value(sprint.getId()))
-                .andExpect(jsonPath("$.unit").value("STORY_POINTS"))
-                .andExpect(jsonPath("$.historyAvailable").value(true))
-                .andExpect(jsonPath("$.points", hasSize(greaterThanOrEqualTo(1))))
-                .andExpect(jsonPath("$.points[0].timestamp").isString())
-                .andExpect(jsonPath("$.points[0].completed").value(greaterThanOrEqualTo(0)))
-                .andExpect(jsonPath("$.points[0].totalScope").value(greaterThanOrEqualTo(0)));
+                .andExpect(jsonPath("$.sprintId")
+                        .value(sprint.getId()))
+                .andExpect(jsonPath("$.unit")
+                        .value("STORY_POINTS"))
+                .andExpect(jsonPath("$.historyAvailable")
+                        .value(true))
+                .andExpect(jsonPath("$.points",
+                        hasSize(greaterThanOrEqualTo(1))))
+                .andExpect(jsonPath("$.points[0].timestamp")
+                        .isString())
+                .andExpect(jsonPath("$.points[*].completed")
+                        .value(everyItem(greaterThanOrEqualTo(0))))
+                .andExpect(jsonPath("$.points[*].totalScope")
+                        .value(everyItem(greaterThanOrEqualTo(0))))
+                .andExpect(jsonPath("$.points[-1].completed")
+                        .value(5))
+                .andExpect(jsonPath("$.points[-1].totalScope")
+                        .value(10));
+
     }
 
     @Test
@@ -124,6 +139,58 @@ class SprintBurnupIntegrationTest {
     }
 
     @Test
+    void activeSprintWithoutEstimations_returnsZeroBurnupPoints()
+            throws Exception {
+
+        Sprint sprint = saveSprint("Burnup without estimations");
+
+        Issue completed = saveIssue(null);
+        Issue incomplete = saveIssue(null);
+
+        sprintService.addIssueToSprint(
+                completed.getId(), sprint.getId());
+
+        sprintService.addIssueToSprint(
+                incomplete.getId(), sprint.getId());
+
+        sprintService.startSprint(sprint.getId());
+
+        complete(completed);
+
+        getBurnup(sprint.getId())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sprintId")
+                        .value(sprint.getId()))
+                .andExpect(jsonPath("$.unit")
+                        .value("STORY_POINTS"))
+                .andExpect(jsonPath("$.historyAvailable")
+                        .value(true))
+                .andExpect(jsonPath("$.points",
+                        hasSize(greaterThanOrEqualTo(1))))
+                .andExpect(jsonPath("$.points[*].completed")
+                        .value(everyItem(is(0))))
+                .andExpect(jsonPath("$.points[*].totalScope")
+                        .value(everyItem(is(0))));
+    }
+
+    @Test
+    void emptyPlannedSprint_returnsNoBurnupHistory()
+            throws Exception {
+
+        Sprint sprint = saveSprint("Empty planned burnup");
+
+        getBurnup(sprint.getId())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sprintId")
+                        .value(sprint.getId()))
+                .andExpect(jsonPath("$.unit")
+                        .value("STORY_POINTS"))
+                .andExpect(jsonPath("$.historyAvailable")
+                        .value(false))
+                .andExpect(jsonPath("$.points", hasSize(0)));
+    }
+
+
     void missingSprint_returns404() throws Exception {
         getBurnup(Integer.MAX_VALUE)
                 .andExpect(status().isNotFound())

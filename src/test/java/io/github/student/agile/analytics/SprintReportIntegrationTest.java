@@ -133,6 +133,76 @@ class SprintReportIntegrationTest {
     }
 
     @Test
+    void emptyPlannedSprint_returnsZeroMetrics() throws Exception {
+
+        Sprint sprint = saveSprint("Empty planned sprint");
+
+        getReport(sprint.getId())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sprintId")
+                        .value(sprint.getId()))
+                .andExpect(jsonPath("$.projectId")
+                        .value(project.getId()))
+                .andExpect(jsonPath("$.state")
+                        .value("PLANNED"))
+                .andExpect(jsonPath("$.unit")
+                        .value("STORY_POINTS"))
+                .andExpect(jsonPath("$.historyAvailable")
+                        .value(false))
+                .andExpect(jsonPath("$.initialIssueCount")
+                        .value(nullValue()))
+                .andExpect(jsonPath("$.completedIssueCount")
+                        .value(0))
+                .andExpect(jsonPath("$.incompleteIssueCount")
+                        .value(0))
+                .andExpect(jsonPath("$.velocity")
+                        .value(0))
+                .andExpect(jsonPath("$.incompletePoints")
+                        .value(0));
+    }
+
+    @Test
+    void activeSprintWithoutEstimations_countsIssuesButNotPoints()
+            throws Exception {
+
+        Sprint sprint = saveSprint("Active without estimations");
+
+        Issue completed = saveIssue(null);
+        Issue incomplete = saveIssue(null);
+
+        sprintService.addIssueToSprint(
+                completed.getId(), sprint.getId());
+
+        sprintService.addIssueToSprint(
+                incomplete.getId(), sprint.getId());
+
+        sprintService.startSprint(sprint.getId());
+
+        complete(completed);
+
+        getReport(sprint.getId())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sprintId")
+                        .value(sprint.getId()))
+                .andExpect(jsonPath("$.state")
+                        .value("ACTIVE"))
+                .andExpect(jsonPath("$.unit")
+                        .value("STORY_POINTS"))
+                .andExpect(jsonPath("$.historyAvailable")
+                        .value(true))
+                .andExpect(jsonPath("$.initialIssueCount")
+                        .value(2))
+                .andExpect(jsonPath("$.completedIssueCount")
+                        .value(1))
+                .andExpect(jsonPath("$.incompleteIssueCount")
+                        .value(1))
+                .andExpect(jsonPath("$.velocity")
+                        .value(0))
+                .andExpect(jsonPath("$.incompletePoints")
+                        .value(0));
+    }
+
+
     void missingSprint_returns404() throws Exception {
 
         getReport(Integer.MAX_VALUE)

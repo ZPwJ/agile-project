@@ -61,11 +61,19 @@ public class IssueRestController {
         return ResponseEntity.ok(issueService.getIssueDetails(id));
     }
 
+    @Operation(
+            summary = "Creates an issue",
+            description = "The estimation field is expressed in story points (SP). It is a relative measure of work, not a time value."
+    )
     @PostMapping
     public ResponseEntity<IssueDTO> createIssue(@RequestBody IssueMRO issueDTO) {
         return ResponseEntity.status(HttpStatus.CREATED).body(issueService.createIssue(issueDTO));
     }
 
+    @Operation(
+            summary = "Updates an issue",
+            description = "The estimation field is expressed in story points (SP). It is a relative measure of work, not a time value."
+    )
     @PutMapping
     public ResponseEntity<IssueDTO> updateIssue(@RequestBody IssueMRO issueDTO) {
         return ResponseEntity.ok(issueService.updateIssue(issueDTO));

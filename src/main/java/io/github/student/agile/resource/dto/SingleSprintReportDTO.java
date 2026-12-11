@@ -1,5 +1,6 @@
 package io.github.student.agile.resource.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -22,6 +23,9 @@ public class SingleSprintReportDTO {
     private int currentIssues;
     private int finishedIssues;
     private int unfinishedIssues;
+    @Schema(description = "Suma estymacji ukończonych zadań, wyrażona w story points (SP).", example = "21")
     private int velocity;
+
+    @Schema(description = "Suma estymacji nieukończonych zadań, wyrażona w story points (SP).", example = "8")
     private int unfinishedEstimation;
 }

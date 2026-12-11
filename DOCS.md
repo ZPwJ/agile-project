@@ -76,6 +76,4 @@ Uruchomienie testów z generowaniem raportu pokrycia: `mvn clean test jacoco:rep
 Z wykorzystaniem kontenera Sonarqube: `mvn clean verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar`. Wymaga wygenerowania tokena dla projektu i umieszczenia go w pom.xml.
 Wszystkie testy kończą się sukcesem, pokrycie kodu 75,4%.
 
-## Demo
-Przygotowano bazę demową dla nowych funkcjonalności. Aby ją uruchomić, w application.yml należy zmienić spring.sql.init.platform na "demo" zamiast "prod" i uruchomić Docker Compose jak przy zwykłym uruchamianiu projektu. Uwaga: nadpisuje istniejącaą bazę danych.
 

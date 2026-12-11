@@ -18,7 +18,8 @@ import java.util.Set;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_DOES_NOT_EXISTS;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.SPRINT_NOT_STARTED;
 import static io.github.student.agile.resource.domain.dictionary.IssueStatusID.DONE;
-import static io.github.student.agile.resource.domain.dictionary.ReportStatus.*;
+import static io.github.student.agile.resource.domain.dictionary.ReportStatus.ACTIVE_MSG;
+import static io.github.student.agile.resource.domain.dictionary.ReportStatus.DONE_MSG;
 import static io.github.student.agile.utils.collection.CollectionsUtils.splitSetIntoTwoSubSets;
 import static java.util.Objects.isNull;
 

@@ -1,7 +1,6 @@
-package io.github.student.agile.service;
+package io.github.student.agile.resource.service;
 
 import io.github.student.agile.builder.IssueBuilder;
-import io.github.student.agile.builder.SprintBuilder;
 import io.github.student.agile.builder.UserBuilder;
 import io.github.student.agile.config.TestConfiguration;
 import io.github.student.agile.resource.domain.Backlog;
@@ -22,8 +21,6 @@ import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.IssueStatusRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
 import io.github.student.agile.resource.repository.SprintRepository;
-import io.github.student.agile.resource.service.IssueService;
-import io.github.student.agile.resource.service.UserService;
 import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +29,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 
+import java.time.ZonedDateTime;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
@@ -50,6 +48,7 @@ import static io.github.student.agile.builder.IssueBuilder.createIssueEntityWith
 import static io.github.student.agile.builder.IssueBuilder.createIssueWithFakeIssuePriorityID;
 import static io.github.student.agile.builder.IssueBuilder.createIssueWithFakeIssueTypeID;
 import static io.github.student.agile.builder.ProjectBuilder.createProjectEntity;
+import static io.github.student.agile.builder.SprintBuilder.createSprintEntity;
 import static io.github.student.agile.builder.UserBuilder.CURRENT_USER_UUID;
 import static io.github.student.agile.builder.UserBuilder.createCurrentLoggedInUser;
 import static io.github.student.agile.exception.dictionary.ExceptionMessages.IMPOSSIBLE_ISSUE_STATUS_CHANGE_SPRINT_EMPTY;
@@ -94,6 +93,9 @@ public class IssueServiceTest {
 
     @Autowired
     private CommentRepository commentRepository;
+
+    @Autowired
+    SprintHistoryService historyHelper;
 
     @MockBean
     private UserService userService;
@@ -150,7 +152,7 @@ public class IssueServiceTest {
     public void getProductBacklog_happyPathTest() {
 
         //given
-        Sprint sprint = SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.FALSE);
+        Sprint sprint = createSprintEntity(defaultScrumProject, Boolean.FALSE);
         Issue issueInSprint = createIssueEntityWithSprint(sprint);
         sprintRepository.save(sprint);
         issueRepository.save(issueInSprint);
@@ -386,6 +388,29 @@ public class IssueServiceTest {
         //then
         assertEquals(expectedIssuesAmount, actualIssuesAmount);
     }
+    @Test
+    public void deleteIssue_deletesHistory() {
+
+        //given
+        Sprint sprint = createSprintEntity(defaultScrumProject,false);
+        sprintRepository.save(sprint);
+
+        Issue issue = createIssueEntity();
+        issue.setProjectID(defaultScrumProject.getId());
+        issueRepository.save(issue);
+        issue=historyHelper.addIssueToSprint(issue,sprint,ZonedDateTime.now());
+
+        long expectedIssuesAmount = issueRepository.count() - 1;
+
+        //when
+        issueService.deleteIssue(issue.getId());
+        long actualIssuesAmount = issueRepository.count();
+        int issuesInHistoryAmount=historyHelper.getIssuesForSprint(sprint.getId(),ZonedDateTime.now()).size();
+
+        //then
+        assertEquals(expectedIssuesAmount, actualIssuesAmount);
+        assertEquals(0, issuesInHistoryAmount);
+    }
 
     @Test
     public void assignCurrentUserToIssue_happyPathTest() {
@@ -457,7 +482,7 @@ public class IssueServiceTest {
 
         //given
         long expectedIssuesInSprintAmount = 1;
-        Sprint sprint = SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.FALSE);
+        Sprint sprint = createSprintEntity(defaultScrumProject, Boolean.FALSE);
         Issue issue = IssueBuilder.createIssueEntityWithSprint(sprint);
 
         sprintRepository.save(sprint);
@@ -488,7 +513,7 @@ public class IssueServiceTest {
     public void changeIssueStatus_happyPathTest() {
 
         //given
-        Sprint sprint = SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.TRUE);
+        Sprint sprint = createSprintEntity(defaultScrumProject, Boolean.TRUE);
         Issue issue = createIssueEntityWithSprint(sprint);
         issue.setIssueStatus(issueStatusRepository.findById(IssueStatusID.TO_DO.getStatusID()).orElse(null));
 
@@ -537,7 +562,7 @@ public class IssueServiceTest {
     public void changeIssueStatus_throwsStatusChangeImpossibleSprintNotActiveExceptionTest() {
 
         //given
-        Sprint sprint = SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.FALSE);
+        Sprint sprint = createSprintEntity(defaultScrumProject, Boolean.FALSE);
         Issue issue = createIssueEntityWithSprint(sprint);
         issue.setIssueStatus(issueStatusRepository.findById(IssueStatusID.TO_DO.getStatusID()).orElse(null));
 
@@ -555,7 +580,7 @@ public class IssueServiceTest {
     public void changeIssueStatus_throwsStatusChangeImpossibleGivenStatusDoesNotExistsExceptionTest() {
 
         //given
-        Sprint sprint = SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.TRUE);
+        Sprint sprint = createSprintEntity(defaultScrumProject, Boolean.TRUE);
         Issue issue = createIssueEntityWithSprint(sprint);
         issue.setIssueStatus(issueStatusRepository.findById(IssueStatusID.TO_DO.getStatusID()).orElse(null));
 
@@ -575,7 +600,7 @@ public class IssueServiceTest {
     public void changeIssueStatus_throwsStatusFlowOrderViolation_StatusChangeOfDONEIssue() {
 
         //given
-        Sprint sprint = SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.TRUE);
+        Sprint sprint = createSprintEntity(defaultScrumProject, Boolean.TRUE);
         Issue issue = createIssueEntityWithSprint(sprint);
         issue.setIssueStatus(issueStatusRepository.findById(IssueStatusID.DONE.getStatusID()).orElse(null));
 
@@ -595,7 +620,7 @@ public class IssueServiceTest {
     public void changeIssueStatus_throwsStatusFlowOrderViolation_UnnaturalStatusFlowOrder() {
 
         //given
-        Sprint sprint = SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.TRUE);
+        Sprint sprint = createSprintEntity(defaultScrumProject, Boolean.TRUE);
         Issue issue = createIssueEntityWithSprint(sprint);
         issue.setIssueStatus(issueStatusRepository.findById(IssueStatusID.IN_PROGRESS.getStatusID()).orElse(null));
 
@@ -615,7 +640,7 @@ public class IssueServiceTest {
     public void changeIssueStatus_throwsStatusFlowOrderViolation_happyPath_IssueComesBackFromCodeReviewToInProgress() {
 
         //given
-        Sprint sprint = SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.TRUE);
+        Sprint sprint = createSprintEntity(defaultScrumProject, Boolean.TRUE);
         Issue issue = createIssueEntityWithSprint(sprint);
         issue.setIssueStatus(issueStatusRepository.findById(IssueStatusID.CODE_REVIEW.getStatusID()).orElse(null));
 
@@ -637,7 +662,7 @@ public class IssueServiceTest {
     public void changeIssueStatus_throwsStatusFlowOrderViolation_happyPath_IssueComesBackFromTestsToInProgress() {
 
         //given
-        Sprint sprint = SprintBuilder.createSprintEntity(defaultScrumProject, Boolean.TRUE);
+        Sprint sprint = createSprintEntity(defaultScrumProject, Boolean.TRUE);
         Issue issue = createIssueEntityWithSprint(sprint);
         issue.setIssueStatus(issueStatusRepository.findById(IssueStatusID.IN_TESTS.getStatusID()).orElse(null));
 
@@ -654,7 +679,27 @@ public class IssueServiceTest {
         assertNotNull(issueStateAfterStatusChange);
         assertEquals(inProgressStatusID, issueStateAfterStatusChange.getIssueStatus().getId());
     }
+    @Test
+    public void changeIssueStatus_changesDoneDateOnDone(){
+        //given
+        Sprint sprint = createSprintEntity(defaultScrumProject, Boolean.TRUE);
+        Issue issue = createIssueEntityWithSprint(sprint);
+        issue.setIssueStatus(issueStatusRepository.findById(IssueStatusID.IN_TESTS.getStatusID()).orElse(null));
 
+        sprintRepository.save(sprint);
+        issueRepository.save(issue);
+
+        Integer doneStatusID = IssueStatusID.DONE.getStatusID();
+
+        //when
+        issueService.changeIssueStatus(issue.getId(), doneStatusID);
+        Issue issueStateAfterStatusChange = issueRepository.findById(issue.getId()).orElse(null);
+
+        //then
+        assertNotNull(issueStateAfterStatusChange);
+        assertEquals(doneStatusID, issueStateAfterStatusChange.getIssueStatus().getId());
+        assertNotNull(issueStateAfterStatusChange.getDoneDate());
+    }
     @Test
     public void getGeneralIssuesInfoByUserID_returnsUserIssuesTest() {
 

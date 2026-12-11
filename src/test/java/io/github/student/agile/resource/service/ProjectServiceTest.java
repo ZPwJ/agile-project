@@ -1,4 +1,4 @@
-package io.github.student.agile.service;
+package io.github.student.agile.resource.service;
 
 import io.github.student.agile.builder.ProjectBuilder;
 import io.github.student.agile.builder.UserBuilder;
@@ -11,8 +11,6 @@ import io.github.student.agile.resource.dto.UserDTO;
 import io.github.student.agile.resource.repository.BacklogRepository;
 import io.github.student.agile.resource.repository.IssueRepository;
 import io.github.student.agile.resource.repository.ProjectRepository;
-import io.github.student.agile.resource.service.ProjectService;
-import io.github.student.agile.resource.service.UserService;
 import jakarta.transaction.Transactional;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.BeforeEach;

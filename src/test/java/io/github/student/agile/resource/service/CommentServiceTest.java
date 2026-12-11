@@ -1,4 +1,4 @@
-package io.github.student.agile.service;
+package io.github.student.agile.resource.service;
 
 import io.github.student.agile.builder.IssueBuilder;
 import io.github.student.agile.config.TestConfiguration;
@@ -8,8 +8,6 @@ import io.github.student.agile.resource.dto.CommentDTO;
 import io.github.student.agile.resource.dto.request.CommentMRO;
 import io.github.student.agile.resource.repository.CommentRepository;
 import io.github.student.agile.resource.repository.IssueRepository;
-import io.github.student.agile.resource.service.CommentService;
-import io.github.student.agile.resource.service.UserService;
 import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

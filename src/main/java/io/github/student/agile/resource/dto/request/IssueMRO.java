@@ -4,6 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 @Data
 @Builder
@@ -14,6 +15,11 @@ public class IssueMRO {
     private Integer issueID;
     private String name;
     private String description;
+    @Schema(
+            description = "Estymacja zadania wyrażona w story points (SP). Jest to względna miara pracy, a nie liczba godzin ani dni.",
+            example = "5",
+            nullable = true
+    )
     private Integer estimation;
     private Integer projectID;
     private Integer issueTypeID;

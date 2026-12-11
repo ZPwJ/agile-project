@@ -1,4 +1,4 @@
-package io.github.student.agile.service;
+package io.github.student.agile.resource.service;
 
 import io.github.student.agile.config.TestConfiguration;
 import io.github.student.agile.resource.domain.IssuePriority;
@@ -7,10 +7,6 @@ import io.github.student.agile.resource.domain.IssueType;
 import io.github.student.agile.resource.repository.IssuePriorityRepository;
 import io.github.student.agile.resource.repository.IssueStatusRepository;
 import io.github.student.agile.resource.repository.IssueTypeRepository;
-import io.github.student.agile.resource.service.IssuePriorityService;
-import io.github.student.agile.resource.service.IssueStatusService;
-import io.github.student.agile.resource.service.IssueTypeService;
-import io.github.student.agile.resource.service.UserService;
 import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
